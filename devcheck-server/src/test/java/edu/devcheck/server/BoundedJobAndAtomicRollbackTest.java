@@ -1,0 +1,316 @@
+package edu.devcheck.server;
+
+import edu.devcheck.server.dto.ApiDtos.AcceptanceReportDto;
+import edu.devcheck.server.dto.ApiDtos.ChangeFactDto;
+import edu.devcheck.server.dto.ApiDtos.ChangeJobDto;
+import edu.devcheck.server.dto.ApiDtos.CriterionDto;
+import edu.devcheck.server.dto.ApiDtos.CriterionInputDto;
+import edu.devcheck.server.dto.ApiDtos.CriterionRefDto;
+import edu.devcheck.server.dto.ApiDtos.DraftJobDto;
+import edu.devcheck.server.dto.ApiDtos.JobDto;
+import edu.devcheck.server.dto.ApiDtos.MappingDto;
+import edu.devcheck.server.dto.ApiDtos.ProjectDto;
+import edu.devcheck.server.dto.ApiDtos.ProjectInputDto;
+import edu.devcheck.server.dto.ApiDtos.ReportFileDto;
+import edu.devcheck.server.dto.ApiDtos.SnapshotDto;
+import edu.devcheck.server.dto.ApiDtos.SnapshotInputDto;
+import edu.devcheck.server.dto.ApiDtos.SourceChunkDto;
+import edu.devcheck.server.dto.ApiDtos.SourceFileDto;
+import edu.devcheck.server.dto.ApiDtos.SuggestionDto;
+import edu.devcheck.server.dto.ApiDtos.TestRunDto;
+import edu.devcheck.server.entity.AnalysisJobEntity;
+import edu.devcheck.server.spi.ChangeJobHandler;
+import edu.devcheck.server.spi.DraftJobHandler;
+import edu.devcheck.server.spi.JobFaultInjector;
+import edu.devcheck.server.spi.JobFaultInjector.FaultInjectedRollbackException;
+import edu.devcheck.server.support.DevCheckApiException;
+import edu.devcheck.server.support.DevCheckJson;
+import edu.devcheck.server.support.OpenApiSchemaValidator;
+import org.junit.jupiter.api.Test;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class BoundedJobAndAtomicRollbackTest {
+    private static final String SHA_A = "a".repeat(64);
+    private static final String COMMIT_SHA = "d".repeat(40);
+
+    @Test
+    void enforcesBoundedConcurrencyNonTransactionalHandlerWaitAndTimeoutIsolation() throws Exception {
+        try (TestServerStack stack = TestServerStack.create("concurrency_" + UUID.randomUUID(), 2, 350L, 16)) {
+            Fixture fixture = seedProjectWithCriterionAndSnapshot(stack);
+            AtomicBoolean handlerSawActiveTransaction = new AtomicBoolean(false);
+            CountDownLatch releaseFast = new CountDownLatch(1);
+            CountDownLatch twoEntered = new CountDownLatch(2);
+
+            stack.handlerRegistry.registerDraftHandler(req -> {
+                if (stack.txRunner.isCurrentThreadInTransaction()) {
+                    handlerSawActiveTransaction.set(true);
+                }
+                String key = req.input().jobRequest().idempotencyKey();
+                if (key.startsWith("timeout")) {
+                    Thread.sleep(2_000L);
+                } else {
+                    twoEntered.countDown();
+                    releaseFast.await(2, TimeUnit.SECONDS);
+                }
+                return new DraftJobHandler.Candidate(
+                        "src/test/java/demo/PriceTest.java",
+                        "package demo; class PriceTest {}",
+                        List.of("src-1"),
+                        "unit-test-handler");
+            });
+
+            JobDto fast1 = stack.jobCoordinator.submitDraftJob(fixture.projectId(),
+                    new DraftJobDto(fixture.snapshotId(), "AC-01", 1, "fast-1"), Map.of());
+            JobDto fast2 = stack.jobCoordinator.submitDraftJob(fixture.projectId(),
+                    new DraftJobDto(fixture.snapshotId(), "AC-01", 1, "fast-2"), Map.of());
+            assertTrue(twoEntered.await(2, TimeUnit.SECONDS));
+
+            // Third job submitted while 2 workers are busy MUST remain QUEUED until a slot frees
+            JobDto queued3 = stack.jobCoordinator.submitDraftJob(fixture.projectId(),
+                    new DraftJobDto(fixture.snapshotId(), "AC-01", 1, "fast-3"), Map.of());
+            assertEquals("QUEUED", stack.jobCoordinator.getJob(queued3.jobId()).status());
+
+            // Fourth job times out while normal jobs complete
+            JobDto slowTimeout = stack.jobCoordinator.submitDraftJob(fixture.projectId(),
+                    new DraftJobDto(fixture.snapshotId(), "AC-01", 1, "timeout-4"), Map.of());
+
+            releaseFast.countDown();
+
+            JobDto completed1 = awaitTerminalJob(stack, fast1.jobId(), Duration.ofSeconds(3));
+            JobDto completed2 = awaitTerminalJob(stack, fast2.jobId(), Duration.ofSeconds(3));
+            JobDto completed3 = awaitTerminalJob(stack, queued3.jobId(), Duration.ofSeconds(3));
+            JobDto timedOut4 = awaitTerminalJob(stack, slowTimeout.jobId(), Duration.ofSeconds(3));
+
+            assertFalse(handlerSawActiveTransaction.get(), "External AnalysisHandler must run outside DB transactions");
+            assertTrue(stack.jobCoordinator.peakRunningCount() <= 2, "Active running jobs must respect maxConcurrency=2");
+
+            assertEquals("SUCCEEDED", completed1.status());
+            assertEquals("REVIEW_REQUIRED", completed1.draft().status());
+            OpenApiSchemaValidator.validateNode(DevCheckJson.mapper().valueToTree(completed1), "Job");
+
+            assertEquals("SUCCEEDED", completed2.status());
+            assertEquals("SUCCEEDED", completed3.status());
+
+            assertEquals("TIMEOUT", timedOut4.status());
+            assertNotNull(timedOut4.error());
+            assertEquals("MODEL_TIMEOUT", timedOut4.error().code());
+            assertNull(timedOut4.draft());
+            OpenApiSchemaValidator.validateNode(DevCheckJson.mapper().valueToTree(timedOut4), "Job");
+        }
+    }
+
+    @Test
+    void enforcesIdempotencySamePayloadVsConflictOnDraftChangeAndTestRuns() throws Exception {
+        try (TestServerStack stack = TestServerStack.create("idempotency_" + UUID.randomUUID(), 2, 3_000L, 16)) {
+            Fixture fixture = seedProjectWithCriterionAndSnapshot(stack);
+            AtomicInteger draftInvocations = new AtomicInteger(0);
+            AtomicInteger changeInvocations = new AtomicInteger(0);
+
+            stack.handlerRegistry.registerDraftHandler(req -> {
+                draftInvocations.incrementAndGet();
+                return new DraftJobHandler.Candidate(
+                        "src/test/java/demo/IdemTest.java",
+                        "package demo; class IdemTest {}",
+                        List.of("src-1"),
+                        "test-model");
+            });
+            stack.handlerRegistry.registerChangeHandler(req -> {
+                changeInvocations.incrementAndGet();
+                return new ChangeJobHandler.Candidate(
+                        req.input().jobRequest().changes(),
+                        List.of(),
+                        List.of(new SuggestionDto("Run mvn test", List.of("src-1"))),
+                        "test-model");
+            });
+            stack.handlerRegistry.enableScriptedTestHandlers(); // registers RunEvaluationHandler too
+
+            // Draft job idempotency
+            DraftJobDto draftReq = new DraftJobDto(fixture.snapshotId(), "AC-01", 1, "idem-draft-1");
+            JobDto firstDraft = stack.jobCoordinator.submitDraftJob(fixture.projectId(), draftReq, Map.of());
+            JobDto duplicateDraft = stack.jobCoordinator.submitDraftJob(fixture.projectId(), draftReq, Map.of());
+            assertEquals(firstDraft.jobId(), duplicateDraft.jobId());
+
+            JobDto finishedDraft = awaitTerminalJob(stack, firstDraft.jobId(), Duration.ofSeconds(3));
+            assertEquals("SUCCEEDED", finishedDraft.status());
+            assertEquals(1, draftInvocations.get(), "Duplicate idempotencyKey must not invoke handler twice");
+            assertEquals(1, stack.testDraftRepository.findByProject(fixture.projectId()).size());
+
+            // Same idempotencyKey after completion also returns the single finished job
+            JobDto postCompletionDup = stack.jobCoordinator.submitDraftJob(fixture.projectId(), draftReq, Map.of());
+            assertEquals(firstDraft.jobId(), postCompletionDup.jobId());
+            assertEquals("SUCCEEDED", postCompletionDup.status());
+
+            // Same idempotencyKey with different payload -> 409 SNAPSHOT_CONFLICT
+            SnapshotDto secondSnap = stack.projectRepository.createSnapshot(
+                    fixture.projectId(),
+                    new SnapshotInputDto(
+                            List.of(new SourceFileDto("src/main/java/demo/Price.java", "e".repeat(64))),
+                            List.of()),
+                    null);
+            DraftJobDto conflictingDraftReq = new DraftJobDto(secondSnap.snapshotId(), "AC-01", 1, "idem-draft-1");
+            DevCheckApiException conflictEx = assertThrows(DevCheckApiException.class,
+                    () -> stack.jobCoordinator.submitDraftJob(fixture.projectId(), conflictingDraftReq, Map.of()));
+            assertEquals(409, conflictEx.httpStatus());
+            assertEquals("SNAPSHOT_CONFLICT", conflictEx.code());
+
+            // Change job idempotency & conflict
+            ChangeJobDto changeReq = new ChangeJobDto(
+                    COMMIT_SHA,
+                    "tree-snap-1",
+                    "idem-change-1",
+                    List.of(new ChangeFactDto("c1", "src/A.java", "MODIFIED", List.of("UNSTAGED"), null, List.of("src-1"))),
+                    List.of(),
+                    List.of(new SourceChunkDto("src-1", "src/A.java", 1, "class A {}")));
+            JobDto change1 = stack.jobCoordinator.submitChangeJob(fixture.projectId(), changeReq, Map.of());
+            JobDto change2 = stack.jobCoordinator.submitChangeJob(fixture.projectId(), changeReq, Map.of());
+            assertEquals(change1.jobId(), change2.jobId());
+            JobDto finishedChange = awaitTerminalJob(stack, change1.jobId(), Duration.ofSeconds(3));
+            assertEquals("SUCCEEDED", finishedChange.status());
+            assertNotNull(finishedChange.changeReport());
+            assertEquals(1, changeInvocations.get());
+            assertEquals(1, stack.changeReportRepository.findByFilters(fixture.projectId(), COMMIT_SHA, null).size());
+
+            ChangeJobDto conflictingChangeReq = new ChangeJobDto(
+                    COMMIT_SHA, "tree-snap-DIFFERENT", "idem-change-1", List.of(), List.of(), List.of());
+            DevCheckApiException changeConflict = assertThrows(DevCheckApiException.class,
+                    () -> stack.jobCoordinator.submitChangeJob(fixture.projectId(), conflictingChangeReq, Map.of()));
+            assertEquals(409, changeConflict.httpStatus());
+
+            // TestRun idempotency & conflict
+            stack.projectRepository.saveMapping(fixture.projectId(),
+                    new MappingDto("AC-01", 1, List.of("demo.PriceTest#ok"), "reviewer-1"));
+            TestRunDto runReq = new TestRunDto(
+                    "run-idem-1", fixture.snapshotId(), SHA_A, SHA_A, SHA_A, SHA_A, SHA_A,
+                    true, 0, "FINISHED",
+                    List.of(new CriterionRefDto("AC-01", 1)),
+                    List.of(new ReportFileDto("target/surefire-reports/TEST-Price.xml", SHA_A, "<testsuite/>")));
+            List<AcceptanceReportDto> reports1 = stack.testRunRepository.submitRun(fixture.projectId(), runReq);
+            List<AcceptanceReportDto> reports2 = stack.testRunRepository.submitRun(fixture.projectId(), runReq);
+            assertEquals(1, reports1.size());
+            assertEquals("VERIFIED", reports1.get(0).status());
+            assertEquals(reports1, reports2);
+
+            TestRunDto conflictingRun = new TestRunDto(
+                    "run-idem-1", fixture.snapshotId(), SHA_A, SHA_A, SHA_A, SHA_A, SHA_A,
+                    true, 1, "FINISHED",
+                    List.of(new CriterionRefDto("AC-01", 1)),
+                    List.of(new ReportFileDto("target/surefire-reports/TEST-Price.xml", SHA_A, "<testsuite/>")));
+            DevCheckApiException runConflict = assertThrows(DevCheckApiException.class,
+                    () -> stack.testRunRepository.submitRun(fixture.projectId(), conflictingRun));
+            assertEquals(409, runConflict.httpStatus());
+        }
+    }
+
+    @Test
+    void rollsBackResultAndAuditEventAtomicallyInShortTransactionOnFaultInjection() throws Exception {
+        try (TestServerStack stack = TestServerStack.create("rollback_" + UUID.randomUUID(), 2, 3_000L, 16)) {
+            Fixture fixture = seedProjectWithCriterionAndSnapshot(stack);
+
+            // 1. Direct short-transaction rollback verification (both BEFORE_AUDIT and AFTER_AUDIT)
+            DraftJobDto directReq = new DraftJobDto(fixture.snapshotId(), "AC-01", 1, "direct-tx-key");
+            var created = stack.analysisJobRepository.createOrGetDraftJobInShortTx(
+                    fixture.projectId(), directReq, true);
+            String directJobId = created.job().jobId();
+            stack.analysisJobRepository.markRunningInShortTx(directJobId, 5_000L);
+
+            DraftJobHandler.Candidate candidate1 = new DraftJobHandler.Candidate(
+                    "src/test/java/demo/Rollback1Test.java",
+                    "package demo; class Rollback1Test {}",
+                    List.of("src-1"),
+                    "test-model");
+
+            JobFaultInjector injector = new JobFaultInjector();
+            injector.armForJobId(directJobId, JobFaultInjector.Mode.FAIL_BEFORE_AUDIT);
+            assertThrows(FaultInjectedRollbackException.class, () ->
+                    stack.analysisJobRepository.completeDraftSuccessInShortTx(
+                            directJobId, fixture.snapshotId(), "AC-01", 1, candidate1, injector));
+
+            // Verify job stayed RUNNING, 0 TestDraft rows, 0 AuditEvent rows
+            AnalysisJobEntity afterBeforeAuditRollback = stack.analysisJobRepository.findEntityById(directJobId).orElseThrow();
+            assertEquals("RUNNING", afterBeforeAuditRollback.getStatus());
+            assertNull(afterBeforeAuditRollback.getDraftId());
+            assertEquals(0, stack.testDraftRepository.findByProject(fixture.projectId()).size());
+            assertEquals(0, stack.auditEventRepository.findByJobId(directJobId).size());
+
+            // Now test FAIL_AFTER_AUDIT (both TestDraft and AuditEvent flushed to DB, then rolled back together!)
+            DraftJobHandler.Candidate candidate2 = new DraftJobHandler.Candidate(
+                    "src/test/java/demo/Rollback2Test.java",
+                    "package demo; class Rollback2Test {}",
+                    List.of("src-1"),
+                    "test-model");
+            injector.armForJobId(directJobId, JobFaultInjector.Mode.FAIL_AFTER_AUDIT);
+            assertThrows(FaultInjectedRollbackException.class, () ->
+                    stack.analysisJobRepository.completeDraftSuccessInShortTx(
+                            directJobId, fixture.snapshotId(), "AC-01", 1, candidate2, injector));
+
+            AnalysisJobEntity afterPostAuditRollback = stack.analysisJobRepository.findEntityById(directJobId).orElseThrow();
+            assertEquals("RUNNING", afterPostAuditRollback.getStatus());
+            assertEquals(0, stack.testDraftRepository.findByProject(fixture.projectId()).size());
+            assertEquals(0, stack.auditEventRepository.findByJobId(directJobId).size());
+
+            // 2. End-to-end async coordinator verification with scripted test handlers enabled
+            stack.handlerRegistry.enableScriptedTestHandlers();
+            JobDto asyncRollbackJob = stack.jobCoordinator.submitDraftJob(
+                    fixture.projectId(),
+                    new DraftJobDto(fixture.snapshotId(), "AC-01", 1, "async-rollback-key"),
+                    Map.of());
+            JobDto terminal = awaitTerminalJob(stack, asyncRollbackJob.jobId(), Duration.ofSeconds(3));
+            assertEquals("FAILED", terminal.status());
+            assertNull(terminal.draft());
+            assertNotNull(terminal.error());
+            assertEquals("TRANSACTION_ROLLED_BACK", terminal.error().code());
+            assertEquals(0, stack.testDraftRepository.findByProject(fixture.projectId()).size());
+            assertEquals(0, stack.auditEventRepository.findByJobId(asyncRollbackJob.jobId()).size());
+        }
+    }
+
+    private record Fixture(String projectId, String snapshotId) {
+    }
+
+    private static Fixture seedProjectWithCriterionAndSnapshot(TestServerStack stack) {
+        ProjectDto project = stack.projectRepository.createProject(new ProjectInputDto("Test Project"));
+        CriterionDto crit = stack.projectRepository.saveCriterion(
+                project.projectId(),
+                new CriterionInputDto("AC-01", "Price must be >= 0", 0, List.of("src/main/java/demo/Price.java")));
+        assertEquals(1, crit.revision());
+        SnapshotDto snapshot = stack.projectRepository.createSnapshot(
+                project.projectId(),
+                new SnapshotInputDto(
+                        List.of(new SourceFileDto("src/main/java/demo/Price.java", SHA_A)),
+                        List.of(new SourceChunkDto("src-1", "src/main/java/demo/Price.java", 1, "package demo;"))),
+                null);
+        return new Fixture(project.projectId(), snapshot.snapshotId());
+    }
+
+    private static JobDto awaitTerminalJob(TestServerStack stack, String jobId, Duration timeout)
+            throws InterruptedException {
+        Instant deadline = Instant.now().plus(timeout);
+        List<String> seenStates = new ArrayList<>();
+        while (Instant.now().isBefore(deadline)) {
+            JobDto job = stack.jobCoordinator.getJob(jobId);
+            seenStates.add(job.status());
+            if ("SUCCEEDED".equals(job.status()) || "FAILED".equals(job.status()) || "TIMEOUT".equals(job.status())) {
+                return job;
+            }
+            Thread.sleep(20L);
+        }
+        throw new AssertionError("Job " + jobId + " did not reach terminal state; seen=" + seenStates);
+    }
+}

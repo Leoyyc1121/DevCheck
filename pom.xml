@@ -11,6 +11,8 @@
 
     <modules>
         <module>devcheck-contracts</module>
+        <module>devcheck-server</module>
+        <module>devcheck-it</module>
     </modules>
 
     <properties>
@@ -20,6 +22,8 @@
         <jackson.version>2.20.1</jackson.version>
         <jakarta-ee.version>10.0.0</jakarta-ee.version>
         <javafx.version>21.0.11</javafx.version>
+        <postgresql.version>42.7.5</postgresql.version>
+        <skipITs>true</skipITs>
     </properties>
 
     <dependencyManagement>
@@ -65,7 +69,21 @@
                     <artifactId>maven-failsafe-plugin</artifactId>
                     <version>3.5.4</version>
                 </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-war-plugin</artifactId>
+                    <version>3.4.0</version>
+                </plugin>
             </plugins>
         </pluginManagement>
     </build>
+
+    <profiles>
+        <profile>
+            <id>integration</id>
+            <properties>
+                <skipITs>false</skipITs>
+            </properties>
+        </profile>
+    </profiles>
 </project>
