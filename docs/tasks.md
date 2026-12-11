@@ -8,26 +8,26 @@
 
 同阶段没有Issue之间的启动或独立检查依赖。AI可在单个工作包内顺序实施多项子步骤，不再为每个小步骤建Issue。独立开发可用前阶段已交付的固定契约/测试替身；真实功能验收必须接入真实组件，不能用替身替代。
 
-| 工作包 | GitHub Issue | Milestone | 实施工作 | 人类责任人/复核人 | 开工前置 |
+| 工作包 | GitHub Issue | Milestone | 实施工作 | 实施人 / 复核人 | 开工前置 |
 | --- | --- | --- | --- | --- | --- |
-| [DEV-002](#dev-002) | [#1](https://github.com/Leoyyc1121/DevCheck/issues/1) | [M1](https://github.com/Leoyyc1121/DevCheck/milestone/1) | 完成 Jakarta EE 数据平台、版本存储与作业框架 | B/C | 基础工程发布 |
-| [DEV-003](#dev-003) | [#2](https://github.com/Leoyyc1121/DevCheck/issues/2) | [M1](https://github.com/Leoyyc1121/DevCheck/milestone/1) | 完成桌面验收工作流与本地受控执行能力 | A/B | 基础工程发布 |
-| [DEV-004](#dev-004) | [#3](https://github.com/Leoyyc1121/DevCheck/issues/3) | [M2](https://github.com/Leoyyc1121/DevCheck/milestone/2) | 完成真实模型接入、测试草稿与合规解释 | C/D | M1完整验收通过 |
-| [DEV-005](#dev-005) | [#4](https://github.com/Leoyyc1121/DevCheck/issues/4) | [M2](https://github.com/Leoyyc1121/DevCheck/milestone/2) | 完成真实测试证据解析与确定性验收引擎 | D/A | M1完整验收通过 |
-| [DEV-006](#dev-006) | [#5](https://github.com/Leoyyc1121/DevCheck/issues/5) | [M2](https://github.com/Leoyyc1121/DevCheck/milestone/2) | 完成 Git 工作区差异与可追溯影响事实引擎 | D/A | M1完整验收通过 |
-| [DEV-007](#dev-007) | [#6](https://github.com/Leoyyc1121/DevCheck/issues/6) | [M3](https://github.com/Leoyyc1121/DevCheck/milestone/3) | 完成变更分析后端、来源约束与验证建议 | C/D | M2完整验收通过 |
-| [DEV-008](#dev-008) | [#7](https://github.com/Leoyyc1121/DevCheck/issues/7) | [M3](https://github.com/Leoyyc1121/DevCheck/milestone/3) | 完成变更报告界面与全产品异常体验 | A/B | M2完整验收通过 |
-| [DEV-009](#dev-009) | [#8](https://github.com/Leoyyc1121/DevCheck/issues/8) | [M4](https://github.com/Leoyyc1121/DevCheck/milestone/4) | 完成全面测试、覆盖率、CI 与发布候选回归 | D/A | M3完整验收通过 |
-| [DEV-010](#dev-010) | [#9](https://github.com/Leoyyc1121/DevCheck/issues/9) | [M4](https://github.com/Leoyyc1121/DevCheck/milestone/4) | 完成后端与数据库容器化及隔离复现 | B/C | M3完整验收通过 |
-| [DEV-011](#dev-011) | [#10](https://github.com/Leoyyc1121/DevCheck/issues/10) | [M4](https://github.com/Leoyyc1121/DevCheck/milestone/4) | 完成真实模型质量评估与阶段 AI4SE 审计 | C/D | M3完整验收通过 |
-| [DEV-012](#dev-012) | [#11](https://github.com/Leoyyc1121/DevCheck/issues/11) | [M5](https://github.com/Leoyyc1121/DevCheck/milestone/5) | 完成英文交付、五阶段证据与四人演示 | A/B | M4完整验收通过 |
+| [DEV-002](#dev-002) | [#1](https://github.com/Leoyyc1121/DevCheck/issues/1) | [M1](https://github.com/Leoyyc1121/DevCheck/milestone/1) | 完成 Jakarta EE 数据平台、版本存储与作业框架 | `part2` / `part3` | 基础工程发布 |
+| [DEV-003](#dev-003) | [#2](https://github.com/Leoyyc1121/DevCheck/issues/2) | [M1](https://github.com/Leoyyc1121/DevCheck/milestone/1) | 完成桌面验收工作流与本地受控执行能力 | `part1` / `part2` | 基础工程发布 |
+| [DEV-004](#dev-004) | [#3](https://github.com/Leoyyc1121/DevCheck/issues/3) | [M2](https://github.com/Leoyyc1121/DevCheck/milestone/2) | 完成真实模型接入、测试草稿与合规解释 | `part3` / `part4` | M1完整验收通过 |
+| [DEV-005](#dev-005) | [#4](https://github.com/Leoyyc1121/DevCheck/issues/4) | [M2](https://github.com/Leoyyc1121/DevCheck/milestone/2) | 完成真实测试证据解析与确定性验收引擎 | `part4` / `part1` | M1完整验收通过 |
+| [DEV-006](#dev-006) | [#5](https://github.com/Leoyyc1121/DevCheck/issues/5) | [M2](https://github.com/Leoyyc1121/DevCheck/milestone/2) | 完成 Git 工作区差异与可追溯影响事实引擎 | `part4` / `part1` | M1完整验收通过 |
+| [DEV-007](#dev-007) | [#6](https://github.com/Leoyyc1121/DevCheck/issues/6) | [M3](https://github.com/Leoyyc1121/DevCheck/milestone/3) | 完成变更分析后端、来源约束与验证建议 | `part3` / `part4` | M2完整验收通过 |
+| [DEV-008](#dev-008) | [#7](https://github.com/Leoyyc1121/DevCheck/issues/7) | [M3](https://github.com/Leoyyc1121/DevCheck/milestone/3) | 完成变更报告界面与全产品异常体验 | `part1` / `part2` | M2完整验收通过 |
+| [DEV-009](#dev-009) | [#8](https://github.com/Leoyyc1121/DevCheck/issues/8) | [M4](https://github.com/Leoyyc1121/DevCheck/milestone/4) | 完成全面测试、覆盖率、CI 与发布候选回归 | `part4` / `part1` | M3完整验收通过 |
+| [DEV-010](#dev-010) | [#9](https://github.com/Leoyyc1121/DevCheck/issues/9) | [M4](https://github.com/Leoyyc1121/DevCheck/milestone/4) | 完成后端与数据库容器化及隔离复现 | `part2` / `part3` | M3完整验收通过 |
+| [DEV-011](#dev-011) | [#10](https://github.com/Leoyyc1121/DevCheck/issues/10) | [M4](https://github.com/Leoyyc1121/DevCheck/milestone/4) | 完成真实模型质量评估与阶段 AI4SE 审计 | `part3` / `part4` | M3完整验收通过 |
+| [DEV-012](#dev-012) | [#11](https://github.com/Leoyyc1121/DevCheck/issues/11) | [M5](https://github.com/Leoyyc1121/DevCheck/milestone/5) | 完成英文交付、五阶段证据与四人演示 | `part1` / `part2` | M4完整验收通过 |
 
 ## 发布与领取
 
 基座已推送到公开的 [GitHub 仓库](https://github.com/Leoyyc1121/DevCheck)。11 个实施任务已挂入 [M1–M5](https://github.com/Leoyyc1121/DevCheck/milestones)。M1 有两项 `ready` 任务，后续任务标记为 `waiting-for-milestone`。
 
 1. 仓库负责人进入 [Settings → Collaborators](https://github.com/Leoyyc1121/DevCheck/settings/access)，用 **Add people** 邀请组员。组员接受邀请后，可领取 Issue 和推送工作分支。
-2. 组员打开 [可领取的 Issue](https://github.com/Leoyyc1121/DevCheck/issues?q=is%3Aissue%20is%3Aopen%20label%3Aready)，在 **Assignees** 选自己，从 `main` 创建 `feature/dev-xxx-short-name` 分支。
+2. 组员打开 [可领取的 Issue](https://github.com/Leoyyc1121/DevCheck/issues?q=is%3Aissue%20is%3Aopen%20label%3Aready)，按自己的 `part1`–`part4` 标签筛选，在 **Assignees** 选自己，再从 `main` 创建 `feature/dev-xxx-short-name` 分支。
 3. 完成后推送分支，向 `main` 开 PR。附实际测试证据并更新 [AI4SE 记录](decisions.md)，在 PR 正文写 `Closes #1` 等实际 GitHub Issue 编号。复核和所需验证通过后合并，GitHub 自动关闭对应 Issue。
 4. 本阶段集成验收通过后，仓库负责人关闭该 Milestone，并把下一阶段的任务标签从 `waiting-for-milestone` 改为 `ready`。标签更新由阶段负责人执行。
 
@@ -61,12 +61,12 @@ AI 负责设计细化、实现、测试、修复和文档。四名成员负责�
 
 | 成员 | 人类责任范围 | 主负责工作包 | 答辩部分 |
 | --- | --- | --- | --- |
-| A | 桌面/本地用户流程、异常体验、英文交付与演示整合 | DEV-003、DEV-008、DEV-012 | 创意、桌面审核与真实验收、手册与交付 |
-| B | 发布前基座、Jakarta EE/DB/作业平台、容器化 | DEV-002、DEV-010 | 多层架构、数据/事务、部署与容器实测 |
-| C | 真实LLM、草稿/解释/变更建议、效果与AI4SE审计 | DEV-004、DEV-007、DEV-011 | SE4AI正负例、效果数据、团队指导验证AI |
-| D | 确定性证据、Git事实/影响、全面测试/CI/回归 | DEV-005、DEV-006、DEV-009 | 判定证据、Git分析、故障反例与全面测试 |
+| `part1` | 桌面/本地用户流程、异常体验、英文交付与演示整合 | DEV-003、DEV-008、DEV-012 | 创意、桌面审核与真实验收、手册与交付 |
+| `part2` | 发布前基座、Jakarta EE/DB/作业平台、容器化 | DEV-002、DEV-010 | 多层架构、数据/事务、部署与容器实测 |
+| `part3` | 真实LLM、草稿/解释/变更建议、效果与AI4SE审计 | DEV-004、DEV-007、DEV-011 | SE4AI正负例、效果数据、团队指导验证AI |
+| `part4` | 确定性证据、Git事实/影响、全面测试/CI/回归 | DEV-005、DEV-006、DEV-009 | 判定证据、Git分析、故障反例与全面测试 |
 
-主复核轮转：A→B、B→C、C→D、D→A；跨模块接口再请相关责任人。成员实际身份与截止日待填写。项目负责人承担发布前工作，领取人以 GitHub Issue 的实际指派为准。
+复核由 `part1` 交给 `part2`、`part2` 交给 `part3`、`part3` 交给 `part4`、`part4` 交给 `part1`。跨模块复核可请相关负责人参与。成员实际身份与截止日待填写。项目负责人承担发布前工作，实际领取人以 GitHub 的 Assignees 为准。
 
 同阶段 Issue 可以独立开始并完成各自检查。阶段验收时合并候选版本，做真实集成与必要回归，由非作者复核并记录 commit、环境、命令、结果及证据路径。M4 和 M5 由四人共同确认。下一阶段所需接口、替身、构建、样本和环境必须齐备，才可通过上一阶段验收。M1 至 M5 的产品验收在对应实现完成后记录。
 
@@ -160,7 +160,7 @@ AI 负责设计细化、实现、测试、修复和文档。四名成员负责�
 
 - 状态：OPEN（计划，未实施/未验收）
 - 执行者：领取成员，可使用 AI 实施与验证
-- 人类责任人：B；主复核人：C
+- 实施人：`part2`。复核人：`part3`。
 - Milestone：M1
 - entryGate：基础工程发布
 - 前置工作：项目负责人发布 [基座](#发布与领取)。
@@ -230,7 +230,7 @@ M2的AI、证据工作包可各自注册处理器和复用仓储；不需要补�
 
 - 状态：OPEN（计划，未实施/未验收）
 - 执行者：领取成员，可使用 AI 实施与验证
-- 人类责任人：A；主复核人：B
+- 实施人：`part1`。复核人：`part2`。
 - Milestone：M1
 - entryGate：基础工程发布
 - 前置工作：项目负责人发布 [基座](#发布与领取)。
@@ -299,7 +299,7 @@ M2已有完整调用界面、人工审核/映射、真实本地执行与报告�
 
 - 状态：OPEN（计划，未实施/未验收）
 - 执行者：领取成员，可使用 AI 实施与验证
-- 人类责任人：C；主复核人：D
+- 实施人：`part3`。复核人：`part4`。
 - Milestone：M2
 - entryGate：M1完整验收通过
 - 前阶段工作包：[DEV-002](#dev-002)、[DEV-003](#dev-003)。即使这些包已合并，仍需entryGate真实集成和就绪检查通过。
@@ -366,7 +366,7 @@ M3可直接复用真实/Fake模型、输出与来源校验、有限任务基础�
 
 - 状态：OPEN（计划，未实施/未验收）
 - 执行者：领取成员，可使用 AI 实施与验证
-- 人类责任人：D；主复核人：A
+- 实施人：`part4`。复核人：`part1`。
 - Milestone：M2
 - entryGate：M1完整验收通过
 - 前阶段工作包：[DEV-002](#dev-002)、[DEV-003](#dev-003)。即使这些包已合并，仍需entryGate真实集成和就绪检查通过。
@@ -434,7 +434,7 @@ M3/M4已能获得不可被模型覆盖的真实AC状态、证据与历史；M2�
 
 - 状态：OPEN（计划，未实施/未验收）
 - 执行者：领取成员，可使用 AI 实施与验证
-- 人类责任人：D；主复核人：A
+- 实施人：`part4`。复核人：`part1`。
 - Milestone：M2
 - entryGate：M1完整验收通过
 - 前阶段工作包：[DEV-002](#dev-002)、[DEV-003](#dev-003)。即使这些包已合并，仍需entryGate真实集成和就绪检查通过。
@@ -502,7 +502,7 @@ M3的变更建议后端与桌面报告页可同时使用真实差异引擎、固
 
 - 状态：OPEN（计划，未实施/未验收）
 - 执行者：领取成员，可使用 AI 实施与验证
-- 人类责任人：C；主复核人：D
+- 实施人：`part3`。复核人：`part4`。
 - Milestone：M3
 - entryGate：M2完整验收通过
 - 前阶段工作包：[DEV-004](#dev-004)、[DEV-005](#dev-005)、[DEV-006](#dev-006)。即使这些包已合并，仍需entryGate真实集成和就绪检查通过。
@@ -569,7 +569,7 @@ M4已具备最终真实变更功能、来源验证与历史数据，效果评估
 
 - 状态：OPEN（计划，未实施/未验收）
 - 执行者：领取成员，可使用 AI 实施与验证
-- 人类责任人：A；主复核人：B
+- 实施人：`part1`。复核人：`part2`。
 - Milestone：M3
 - entryGate：M2完整验收通过
 - 前阶段工作包：[DEV-004](#dev-004)、[DEV-005](#dev-005)、[DEV-006](#dev-006)。即使这些包已合并，仍需entryGate真实集成和就绪检查通过。
@@ -636,7 +636,7 @@ M4测试和真实模型评估面对完整UI与业务流程；无需先补图形�
 
 - 状态：OPEN（计划，未实施/未验收）
 - 执行者：领取成员，可使用 AI 实施与验证
-- 人类责任人：D；主复核人：A
+- 实施人：`part4`。复核人：`part1`。
 - Milestone：M4
 - entryGate：M3完整验收通过
 - 前阶段工作包：[DEV-007](#dev-007)、[DEV-008](#dev-008)。即使这些包已合并，仍需entryGate真实集成和就绪检查通过。
@@ -705,7 +705,7 @@ M5直接拿到完整测试证据和候选版本，不再等待测试体系建设
 
 - 状态：OPEN（计划，未实施/未验收）
 - 执行者：领取成员，可使用 AI 实施与验证
-- 人类责任人：B；主复核人：C
+- 实施人：`part2`。复核人：`part3`。
 - Milestone：M4
 - entryGate：M3完整验收通过
 - 前阶段工作包：[DEV-007](#dev-007)、[DEV-008](#dev-008)。即使这些包已合并，仍需entryGate真实集成和就绪检查通过。
@@ -772,7 +772,7 @@ M5可直接按已验证部署步骤制作英文手册和解压复现，不再等
 
 - 状态：OPEN（计划，未实施/未验收）
 - 执行者：领取成员，可使用 AI 实施与验证
-- 人类责任人：C；主复核人：D
+- 实施人：`part3`。复核人：`part4`。
 - Milestone：M4
 - entryGate：M3完整验收通过
 - 前阶段工作包：[DEV-007](#dev-007)、[DEV-008](#dev-008)。即使这些包已合并，仍需entryGate真实集成和就绪检查通过。
@@ -840,7 +840,7 @@ M5已有真实效果、缺陷/局限、前四阶段AI4SE与所有报告输入；
 
 - 状态：OPEN（计划，未实施/未验收）
 - 执行者：领取成员，可使用 AI 实施与验证
-- 人类责任人：A；主复核人：B
+- 实施人：`part1`。复核人：`part2`。
 - Milestone：M5
 - entryGate：M4完整验收通过
 - 前阶段工作包：[DEV-009](#dev-009)、[DEV-010](#dev-010)、[DEV-011](#dev-011)。即使这些包已合并，仍需entryGate真实集成和就绪检查通过。
