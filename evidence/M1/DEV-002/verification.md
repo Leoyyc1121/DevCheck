@@ -1,0 +1,46 @@
+# DEV-002 独立验证记录 · Jakarta EE 数据平台、版本存储与作业框架
+
+日期为 `2026-12-11`（独立质量门禁复测完成于 `2026-12-11T17:01:28+08:00`）。工作范围为 Milestone M1 的后端工作包 [DEV-002](../../../docs/tasks.md#dev-002)（实施角色 `part2`，待复核角色 `part3`）。
+
+## 1. 验证环境与版本信息
+
+| 项目 | 实际记录 |
+| --- | --- |
+| Git 分支与实现提交 | `feature/dev-002-data-job-platform`（基准 `main` `84ecf72`；实现提交 `9f7bb33aa71a72804a2ba94c43fceea49941b221`，导出补丁 [9f7bb33.patch](9f7bb33.patch)） |
+| 操作系统 | macOS `26.5.1` (`aarch64`) |
+| JDK | Oracle JDK `25.0.4.1`（`JAVA_HOME=/Library/Java/JavaVirtualMachines/jdk-25.jdk/Contents/Home`，编译目标 `--release 21`） |
+| 构建工具 | Apache Maven `3.9.11`（`3e54c93a704957b63ee3494413a2b544fd3d825b`，通过 `./mvnw`） |
+| Jakarta EE 应用服务器 | WildFly `35.0.1.Final`（Weld `5.1.4`、RESTEasy `6.2.11.Final`；`devcheck-server` 以 `ROOT.war` 部署至 `http://127.0.0.1:8080`，JTA 数据源 `java:jboss/datasources/DevCheckDS`） |
+| 数据库与驱动 | PostgreSQL `16.16`（经 `deploy/compose.dev.yaml` 运行于 `jdbc:postgresql://127.0.0.1:55432/devcheck`，用户 `devcheck`，JDBC 驱动 `org.postgresql:postgresql:42.7.5`） |
+| 凭据与脱敏说明 | 数据库密码仅由进程环境变量 `DEV_CHECK_DB_PASSWORD` 传入；WildFly `standalone.xml` 使用 `${env.DEV_CHECK_DB_PASSWORD}` 占位符并移除内置 H2 `ExampleDS`，源码、配置与日志零明文凭据 |
+
+## 2. 实际执行命令、退出码与测试统计
+
+脱敏后的完整测试套件与用例耗时清单见 [test-and-it-summary.txt](test-and-it-summary.txt)。
+
+| 序号 | 实际执行命令 | 退出码 | 测试统计与关键输出 |
+| --- | --- | --- | --- |
+| 1 | `JAVA_HOME=/Library/Java/JavaVirtualMachines/jdk-25.jdk/Contents/Home ./mvnw -B -ntp clean test` | `0` | `BUILD SUCCESS`（`4.717 s`）。Surefire 共运行 **17** 个测试（`devcheck-contracts` 3、`devcheck-server` 10、`devcheck-it` 4），失败 `0`、错误 `0`、跳过 `0`。 |
+| 2 | `DEV_CHECK_DB_PASSWORD=<REDACTED> JAVA_HOME=/Library/Java/JavaVirtualMachines/jdk-25.jdk/Contents/Home ./mvnw -B -ntp -pl devcheck-it -am verify -Pintegration` | `0` | `BUILD SUCCESS`（`21.704 s`）。Reactor 内 Surefire 运行 **17** 个测试全部通过；Failsafe（`edu.devcheck.it.DevCheckPlatformIT`）针对真实 WildFly `35.0.1.Final` + PostgreSQL `16.16` 运行 **7** 个全栈集成测试（`14.33 s`），失败 `0`、错误 `0`、跳过 `0`，所有 HTTP 响应实时对照 `/openapi.json` 校验通过。 |
+| 3 | `DEV_CHECK_DB_PASSWORD=<REDACTED> JAVA_HOME=/Library/Java/JavaVirtualMachines/jdk-25.jdk/Contents/Home ./devcheck-it/scripts/dev-env.sh <start\|status\|stop>` | `0` | 独立环境生命周期入口实测通过：`start` 自动确认 PostgreSQL 16 就绪并部署 `ROOT.war`，`/api/health/live` 与 `/api/health/ready` 返回 `HTTP 200 {"status":"UP","mode":"REAL"}`，`stop` 干净终止 WildFly 进程。 |
+
+## 3. AC 与 DEV-002 完成条件逐项核验
+
+| 检查项 / AC | 验证方法与测试入口 | 实测观察结果 | 结论 |
+| --- | --- | --- | --- |
+| PostgreSQL 启动、幂等迁移与连通性 | `DevCheckPlatformIT#schemaMigrationAndHealthEndpointsWorkInRealMode`、`VersionedStorageAndRestContractTest` | WAR 启动时 `StartupInitializer` 自动幂等执行 `deploy/db/V1__init_schema.sql`，PostgreSQL 中存在 `schema_migrations` 及全部 11 张领域表（`projects`、`acceptance_criteria`、`source_snapshots`、`test_drafts`、`acceptance_mappings`、`test_runs`、`test_evidences`、`acceptance_reports`、`analysis_jobs`、`change_reports`、`audit_events`）。`/api/health/live` 与 `/api/health/ready` 返回 `200 {"status":"UP","mode":"REAL"}`（严禁 `FIXTURE`）；隔离指向不可达数据库端口时 `/api/health/ready` 真实返回 `503 {"status":"DOWN","mode":"REAL"}`。 | 通过 |
+| OpenAPI 17 个操作与严格输入校验 | `OpenApiAndDtoValidationTest`、`DevCheckPlatformIT#projectCrudNotFoundAndStrictJsonValidation`、`OpenApiContractValidatorTest` | 17 个 REST 操作路径、状态码（`200`/`201`/`202`/`400`/`404`/`409`/`503`）及 `{code, message, requestId}` 错误协议与 `openapi.json` 一致；未知项目返回 `404 NOT_FOUND`，坏 JSON、空字符串、类型强转及未知额外字段（`additionalProperties: false`）均返回 `400 INVALID_INPUT`。包含 RESTEasy `ResourceBuilder` 公共无参构造器回归测试。 | 通过 |
+| **AC-03**：AC 创建、去重、非空与版本递增 | `DevCheckPlatformIT#ac03AndAc04CriteriaRevisioningSnapshotsAndMappings`、`VersionedStorageAndRestContractTest` | `expectedRevision=0` 创建 `rev 1`；重复创建相同 `acId` 返回 `409 SNAPSHOT_CONFLICT`，空文本返回 `400 INVALID_INPUT`；`expectedRevision=1` 正常编辑递增为 `rev 2`，原 `rev 1` 映射保留在 `revision=1` 下，不自动冒充 `rev 2` 当前映射。 | 通过 |
+| **AC-04**：历史版本绑定与不可变源码快照 | `DevCheckPlatformIT#ac03AndAc04CriteriaRevisioningSnapshotsAndMappings` | 读取最新 AC 返回 `rev 2`，带 `?revision=1` 精确返回历史 `rev 1` 原文；源码快照 `S1`、`S2` 独立持久化不可变；过期 `expectedRevision`、重复 manifest 路径或冲突快照写入均返回 `409 SNAPSHOT_CONFLICT` 且不覆盖已有记录；人工确认映射支持按 `acId` 与 `revision` 精确查询。 | 通过 |
+| M1 默认生产保护（`503 NOT_IMPLEMENTED`）与公开 SPI | `DevCheckPlatformIT#m1DefaultProductionModeRejectsUnimplementedHandlersAndQueriesRealDb` | 默认生产启动（未开启测试处理器开关）下，`POST /draft-jobs`、`POST /change-jobs`、`POST /runs` 在完成请求体与项目/快照/版本校验后明确返回 `503 {"code":"NOT_IMPLEMENTED",...}`，绝不返回 `FIXTURE` 假成功报告；`GET /acceptance-reports` 与 `GET /change-reports` 真实查询 PostgreSQL。已公开 `AnalysisHandlerRegistry`、`DraftJobHandler`、`ChangeJobHandler`、`RunEvaluationHandler` 及全部仓储供 M2/M3 注册接入。 | 通过 |
+| **AC-18**：有界异步作业状态机、并发与超时隔离 | `DevCheckPlatformIT#ac18AsyncJobLifecycleBoundedConcurrencyAndTimeoutIsolation`、`BoundedJobAndAtomicRollbackTest` | 显式以 `-Ddevcheck.test.handlers=enabled` 启动受控测试处理器后，异步提交返回 `202` 并经 `/api/jobs/{jobId}` 跟踪 `QUEUED -> RUNNING -> SUCCEEDED \| FAILED \| TIMEOUT`。在 `maxConcurrency=2` 与短超时边界下，慢任务触发 `TIMEOUT`（`error.code="MODEL_TIMEOUT"`，无半成品草稿）不阻塞并发正常任务独立完成 `SUCCEEDED`；处理器异常任务正确收口为 `FAILED`（`error.code="INVALID_DRAFT"`）。 | 通过 |
+| **AC-19**：事务外等待、短事务原子回滚与幂等键 | `DevCheckPlatformIT#ac19IdempotencyAndShortTransactionAtomicRollback`、`BoundedJobAndAtomicRollbackTest` | 外部 `AnalysisHandler.analyze(...)` 在数据库事务外执行；结果实体（`TestDraft`/`ChangeReport`）、作业完成态与 `AuditEvent` 在单一 `REQUIRES_NEW` 短 JTA 事务内提交。注入 `ROLLBACK_BEFORE_AUDIT` 与 `ROLLBACK_AFTER_AUDIT` 异常后，直接核查 PostgreSQL 证实结果表与 `audit_events` 表均回滚为 `0` 行残留（作业标为 `FAILED`/`TRANSACTION_ROLLED_BACK`）。相同 `idempotencyKey` + 相同请求幂等返回同一作业且仅存单份结果与审计；相同 `idempotencyKey` + 不同请求负载返回 `409 SNAPSHOT_CONFLICT`。 | 通过 |
+| **AC-17**：WildFly 服务重启与 PostgreSQL 历史恢复 | `DevCheckPlatformIT#ac17ServerRestartPreservesAllVersionedHistorySnapshotsMappingsAndJobs` | 在写入项目、AC `rev 1`/`rev 2`、快照 `S1`/`S2`、映射 `rev 1`/`rev 2`、已完成作业及草稿/变更/验收报告后，完整停止 WildFly 35 进程并以默认生产模式重新启动新 JVM 连接同一 PostgreSQL 16：验证 `503 NOT_IMPLEMENTED` 生产保护恢复生效，且通过 REST 完整读回上述全部历史版本、快照、映射、作业与报告，无内存态丢失（启动时亦支持将中断的运行中任务收口为 `FAILED`/`SERVER_RESTARTED`）。 | 通过 |
+
+## 4. 独立检查边界与未执行项说明
+
+- **本包独立检查与测试替身范围**：本次验证均运行于真实 WildFly `35.0.1.Final` 与真实 PostgreSQL `16.16` 之上。由于真实 LLM 草稿/解释处理器（`DEV-004`）、Surefire 确定性验收引擎（`DEV-005`）和变更建议处理器（`DEV-007`）属于 M2/M3 工作包，本次针对 `AC-18`、`AC-19` 及报告持久化链路的集成测试仅在测试阶段通过显式 JVM 参数 `-Ddevcheck.test.handlers=enabled` 启用受控脚本处理器（`ScriptedTestHandlers`）以验证通用作业调度、并发超时、幂等与短事务回滚机制；默认生产模式严格关闭该开关并返回 `503 NOT_IMPLEMENTED`。
+- **尚未执行的跨包与后续阶段验证**：
+  1. **M1 跨包桌面联调与复核**：同阶段 [DEV-003](../../../docs/tasks.md#dev-003)（JavaFX 桌面端与本地受控 Maven 执行）由 `part1` 独立实施；JavaFX 桌面端接入本包真实后端的基础 CRUD 联调及 `part3` 人工复核留待 M1 Milestone 阶段集成验收（`evidence/M1/acceptance.md`）。
+  2. **M2/M3 真实业务处理器闭环**：真实模型 HTTP 调用、Surefire XML 安全解析与三态确定性判定、Git 工作区差异与变更建议闭环将在 M2/M3 接入本包公开 SPI 后实测。
+  3. **Git 提交、变更补丁与 PR**：实现代码已在本地 `feature/dev-002-data-job-platform` 分支提交为 `9f7bb33aa71a72804a2ba94c43fceea49941b221`，并由 `git show --format=fuller --stat --patch 9f7bb33aa71a72804a2ba94c43fceea49941b221` 导出脱敏变更补丁 [9f7bb33.patch](9f7bb33.patch)；远程分支推送与 GitHub PR 待用户确认推送与创建 PR。

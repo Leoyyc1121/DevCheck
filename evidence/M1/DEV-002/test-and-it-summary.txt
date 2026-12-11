@@ -1,0 +1,75 @@
+# DEV-002 Sanitized Test & Integration Summary Log
+# Date: 2026-12-11
+# Branch: feature/dev-002-data-job-platform (base HEAD: 84ecf72)
+# OS: macOS 26.5.1 (aarch64)
+# JDK: 25.0.4.1 (Oracle Corporation, --release 21)
+# Maven: Apache Maven 3.9.11 (./mvnw)
+# App Server: WildFly 35.0.1.Final (Weld 5.1.4, RESTEasy 6.2.11.Final, ROOT.war on http://127.0.0.1:8080)
+# Database: PostgreSQL 16.16 (jdbc:postgresql://127.0.0.1:55432/devcheck, driver org.postgresql:postgresql:42.7.5)
+# Credentials: DEV_CHECK_DB_PASSWORD=<REDACTED> (zero plaintext secrets in config or logs)
+
+================================================================================
+1. Unit & Component Test Execution (Surefire)
+Command:
+  JAVA_HOME=/Library/Java/JavaVirtualMachines/jdk-25.jdk/Contents/Home ./mvnw -B -ntp clean test
+Finished: 2026-12-11T16:59:59+08:00
+Total Time: 4.717 s
+Exit Code: 0 (BUILD SUCCESS)
+Summary: Tests run: 17, Failures: 0, Errors: 0, Skipped: 0
+
+[devcheck-contracts] edu.devcheck.contracts.ContractSmokeTest — Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.244 s
+  - PASS edu.devcheck.contracts.ContractSmokeTest#rejectsUnknownRoutesAndScenarios (0.110 s)
+  - PASS edu.devcheck.contracts.ContractSmokeTest#allOpenApiOperationsHaveExactlyOneReachableFixtureAndDeclaredStatuses (0.052 s)
+  - PASS edu.devcheck.contracts.ContractSmokeTest#fixturesExposeReviewAndThreeDeterministicAcceptanceStates (0.005 s)
+
+[devcheck-server] edu.devcheck.server.BoundedJobAndAtomicRollbackTest — Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.638 s
+  - PASS edu.devcheck.server.BoundedJobAndAtomicRollbackTest#enforcesIdempotencySamePayloadVsConflictOnDraftChangeAndTestRuns (1.042 s)
+  - PASS edu.devcheck.server.BoundedJobAndAtomicRollbackTest#rollsBackResultAndAuditEventAtomicallyInShortTransactionOnFaultInjection (0.126 s)
+  - PASS edu.devcheck.server.BoundedJobAndAtomicRollbackTest#enforcesBoundedConcurrencyNonTransactionalHandlerWaitAndTimeoutIsolation (0.463 s)
+
+[devcheck-server] edu.devcheck.server.OpenApiAndDtoValidationTest — Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.034 s
+  - PASS edu.devcheck.server.OpenApiAndDtoValidationTest#enforcesChunkItemBoundsAndValidatesComplexPayloads (0.009 s)
+  - PASS edu.devcheck.server.OpenApiAndDtoValidationTest#rejectsBlankStringsMalformedJsonAndPatternViolations (0.001 s)
+  - PASS edu.devcheck.server.OpenApiAndDtoValidationTest#rejectsUnknownAdditionalPropertiesAndTypeCoercion (0.001 s)
+  - PASS edu.devcheck.server.OpenApiAndDtoValidationTest#serverModeNeverAllowsFixtureAndSanitizerRedactsSecrets (0.000 s)
+  - PASS edu.devcheck.server.OpenApiAndDtoValidationTest#resteasyResourceBuilderResolvesPublicConstructorsOnAllJaxRsResources (0.018 s)
+
+[devcheck-server] edu.devcheck.server.VersionedStorageAndRestContractTest — Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.213 s
+  - PASS edu.devcheck.server.VersionedStorageAndRestContractTest#healthLiveAndReadyReflectRealDatabaseConnectivityAndNeverReturnFixture (0.064 s)
+  - PASS edu.devcheck.server.VersionedStorageAndRestContractTest#enforcesCriterionVersioningSnapshotImmutabilityMappingsAndDefault503Guard (0.147 s)
+
+[devcheck-it] edu.devcheck.it.env.WildFlyConfigPatcherTest — Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.055 s
+  - PASS edu.devcheck.it.env.WildFlyConfigPatcherTest#patchesStandaloneXmlToPostgresWithoutEmbeddingPlaintextSecrets(Path) (0.042 s)
+  - PASS edu.devcheck.it.env.WildFlyConfigPatcherTest#installsPostgresModuleDescriptor(Path) (0.004 s)
+
+[devcheck-it] edu.devcheck.it.support.OpenApiContractValidatorTest — Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.077 s
+  - PASS edu.devcheck.it.support.OpenApiContractValidatorTest#rejectsExtraFieldsUndeclaredStatusAndMissingRequiredFields (0.011 s)
+  - PASS edu.devcheck.it.support.OpenApiContractValidatorTest#acceptsValidOpenApiResponses (0.001 s)
+
+================================================================================
+2. Full-Stack WildFly 35 + PostgreSQL 16 Integration & Restart Suite (Failsafe)
+Command:
+  DEV_CHECK_DB_PASSWORD=<REDACTED> JAVA_HOME=/Library/Java/JavaVirtualMachines/jdk-25.jdk/Contents/Home ./mvnw -B -ntp -pl devcheck-it -am verify -Pintegration
+Finished: 2026-12-11T17:01:28+08:00
+Total Time: 21.704 s
+Exit Code: 0 (BUILD SUCCESS)
+Reactor Surefire Summary: Tests run: 17, Failures: 0, Errors: 0, Skipped: 0
+Failsafe Summary (failsafe-summary.xml): completed=7, failures=0, errors=0, skipped=0
+
+[devcheck-it] edu.devcheck.it.DevCheckPlatformIT — Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 14.329 s
+  - PASS @Order(1) edu.devcheck.it.DevCheckPlatformIT#schemaMigrationAndHealthEndpointsWorkInRealMode (2.888 s)
+  - PASS @Order(2) edu.devcheck.it.DevCheckPlatformIT#projectCrudNotFoundAndStrictJsonValidation (0.116 s)
+  - PASS @Order(3) edu.devcheck.it.DevCheckPlatformIT#ac03AndAc04CriteriaRevisioningSnapshotsAndMappings (0.178 s)
+  - PASS @Order(4) edu.devcheck.it.DevCheckPlatformIT#m1DefaultProductionModeRejectsUnimplementedHandlersAndQueriesRealDb (0.055 s)
+  - PASS @Order(5) edu.devcheck.it.DevCheckPlatformIT#ac18AsyncJobLifecycleBoundedConcurrencyAndTimeoutIsolation (3.879 s)
+  - PASS @Order(6) edu.devcheck.it.DevCheckPlatformIT#ac19IdempotencyAndShortTransactionAtomicRollback (0.511 s)
+  - PASS @Order(7) edu.devcheck.it.DevCheckPlatformIT#ac17ServerRestartPreservesAllVersionedHistorySnapshotsMappingsAndJobs (3.287 s)
+
+================================================================================
+3. Standalone Runtime Lifecycle CLI Verification
+Command:
+  DEV_CHECK_DB_PASSWORD=<REDACTED> JAVA_HOME=/Library/Java/JavaVirtualMachines/jdk-25.jdk/Contents/Home ./devcheck-it/scripts/dev-env.sh <start|status|stop>
+Observed Result:
+  - start  -> PostgreSQL 16.16 healthy on 127.0.0.1:55432; WildFly 35.0.1.Final deployed ROOT.war on http://127.0.0.1:8080
+  - status -> GET /api/health/live = HTTP 200 {"status":"UP","mode":"REAL"}; GET /api/health/ready = HTTP 200 {"status":"UP","mode":"REAL"}
+  - stop   -> WildFly process terminated cleanly (STOPPED), exit code 0
