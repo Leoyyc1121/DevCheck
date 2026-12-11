@@ -43,4 +43,4 @@
 - **尚未执行的跨包与后续阶段验证**：
   1. **M1 跨包桌面联调与复核**：同阶段 [DEV-003](../../../docs/tasks.md#dev-003)（JavaFX 桌面端与本地受控 Maven 执行）由 `part1` 独立实施；JavaFX 桌面端接入本包真实后端的基础 CRUD 联调及 `part3` 人工复核留待 M1 Milestone 阶段集成验收（`evidence/M1/acceptance.md`）。
   2. **M2/M3 真实业务处理器闭环**：真实模型 HTTP 调用、Surefire XML 安全解析与三态确定性判定、Git 工作区差异与变更建议闭环将在 M2/M3 接入本包公开 SPI 后实测。
-  3. **Git 提交、变更补丁与 PR**：实现代码已在本地 `feature/dev-002-data-job-platform` 分支提交为 `9f7bb33aa71a72804a2ba94c43fceea49941b221`，并由 `git show --format=fuller --stat --patch 9f7bb33aa71a72804a2ba94c43fceea49941b221` 导出脱敏变更补丁 [9f7bb33.patch](9f7bb33.patch)；远程分支推送与 GitHub PR 待用户确认推送与创建 PR。
+  3. **Git 提交、变更补丁与 PR**：实现代码已提交为 `9f7bb33aa71a72804a2ba94c43fceea49941b221`（由 `git show --format=fuller --stat --patch 9f7bb33aa71a72804a2ba94c43fceea49941b221` 导出脱敏变更补丁 [9f7bb33.patch](9f7bb33.patch)），并已推送至远程分支 `origin/feature/dev-002-data-job-platform`、开启 [PR #12](https://github.com/Leoyyc1121/DevCheck/pull/12)（`Closes #1`）；PR 合并与跨包联调待 `part3` 复核与 M1 阶段集成验收。
