@@ -1,0 +1,2002 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "DevCheck local HTTP contract",
+    "version": "0.1.0",
+    "description": "Development fixture responses are examples. A production server must base run states on real evidence."
+  },
+  "servers": [
+    {
+      "url": "http://127.0.0.1:8080",
+      "description": "Jakarta EE server, WAR deployed as ROOT"
+    },
+    {
+      "url": "http://127.0.0.1:18080",
+      "description": "Read-only fixture server"
+    }
+  ],
+  "paths": {
+    "/api/health/live": {
+      "get": {
+        "summary": "Process health",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                },
+                "example": {
+                  "status": "UP",
+                  "mode": "FIXTURE"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/health/ready": {
+      "get": {
+        "summary": "Readiness",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                },
+                "example": {
+                  "status": "UP",
+                  "mode": "FIXTURE"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Alternative response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                },
+                "example": {
+                  "status": "DOWN",
+                  "mode": "FIXTURE"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects": {
+      "get": {
+        "summary": "List projects",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Project"
+                  }
+                },
+                "example": [
+                  {
+                    "projectId": "project-demo",
+                    "name": "DevCheck Demo",
+                    "createdAt": "2026-12-11T08:00:00Z"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "Create a project",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProjectInput"
+              },
+              "example": {
+                "name": "DevCheck Demo"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Project"
+                },
+                "example": {
+                  "projectId": "project-demo",
+                  "name": "DevCheck Demo",
+                  "createdAt": "2026-12-11T08:00:00Z"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{projectId}": {
+      "get": {
+        "summary": "Read project, current criteria and latest snapshot",
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectState"
+                },
+                "example": {
+                  "project": {
+                    "projectId": "project-demo",
+                    "name": "DevCheck Demo",
+                    "createdAt": "2026-12-11T08:00:00Z"
+                  },
+                  "criteria": [
+                    {
+                      "acId": "AC-DEMO-01",
+                      "revision": 1,
+                      "text": "拒绝负价格",
+                      "selectedPaths": [
+                        "src/main/java/demo/Price.java"
+                      ]
+                    }
+                  ],
+                  "latestSnapshotId": "snapshot-demo"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_FOUND",
+                  "message": "Resource not found",
+                  "requestId": "fixture"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{projectId}/criteria": {
+      "post": {
+        "summary": "Create or update a criterion with expectedRevision (0 for creation)",
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CriterionInput"
+              },
+              "example": {
+                "acId": "AC-DEMO-01",
+                "text": "拒绝负价格",
+                "expectedRevision": 0,
+                "selectedPaths": [
+                  "src/main/java/demo/Price.java"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Criterion"
+                },
+                "example": {
+                  "acId": "AC-DEMO-01",
+                  "revision": 1,
+                  "text": "拒绝负价格",
+                  "selectedPaths": [
+                    "src/main/java/demo/Price.java"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "SNAPSHOT_CONFLICT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "SNAPSHOT_CONFLICT",
+                  "message": "Revision or snapshot changed",
+                  "requestId": "fixture"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{projectId}/criteria/{acId}": {
+      "get": {
+        "summary": "Get a criterion version, current by default",
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "acId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "revision",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Criterion"
+                },
+                "example": {
+                  "acId": "AC-DEMO-01",
+                  "revision": 1,
+                  "text": "拒绝负价格",
+                  "selectedPaths": [
+                    "src/main/java/demo/Price.java"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_FOUND",
+                  "message": "Resource not found",
+                  "requestId": "fixture"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{projectId}/snapshots": {
+      "post": {
+        "summary": "Create immutable source snapshot",
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SnapshotInput"
+              },
+              "example": {
+                "manifest": [
+                  {
+                    "path": "src/main/java/demo/Price.java",
+                    "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                  }
+                ],
+                "chunks": [
+                  {
+                    "sourceId": "src-price-1",
+                    "path": "src/main/java/demo/Price.java",
+                    "startLine": 1,
+                    "text": "package demo;"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Snapshot"
+                },
+                "example": {
+                  "snapshotId": "snapshot-demo",
+                  "manifest": [
+                    {
+                      "path": "src/main/java/demo/Price.java",
+                      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                    }
+                  ],
+                  "chunks": [
+                    {
+                      "sourceId": "src-price-1",
+                      "path": "src/main/java/demo/Price.java",
+                      "startLine": 1,
+                      "text": "package demo;"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "SNAPSHOT_CONFLICT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "SNAPSHOT_CONFLICT",
+                  "message": "Revision or snapshot changed",
+                  "requestId": "fixture"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{projectId}/snapshots/{snapshotId}": {
+      "get": {
+        "summary": "Read immutable source snapshot",
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "snapshotId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Snapshot"
+                },
+                "example": {
+                  "snapshotId": "snapshot-demo",
+                  "manifest": [
+                    {
+                      "path": "src/main/java/demo/Price.java",
+                      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                    }
+                  ],
+                  "chunks": [
+                    {
+                      "sourceId": "src-price-1",
+                      "path": "src/main/java/demo/Price.java",
+                      "startLine": 1,
+                      "text": "package demo;"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_FOUND",
+                  "message": "Resource not found",
+                  "requestId": "fixture"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{projectId}/mappings": {
+      "post": {
+        "summary": "Save the human-reviewed AC-to-testcase mapping",
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Mapping"
+              },
+              "example": {
+                "acId": "AC-DEMO-01",
+                "revision": 1,
+                "requiredTestcaseKeys": [
+                  "demo.PriceTest#rejectsNegative"
+                ],
+                "reviewer": "fixture-reviewer"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Mapping"
+                },
+                "example": {
+                  "acId": "AC-DEMO-01",
+                  "revision": 1,
+                  "requiredTestcaseKeys": [
+                    "demo.PriceTest#rejectsNegative"
+                  ],
+                  "reviewer": "fixture-reviewer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "SNAPSHOT_CONFLICT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "SNAPSHOT_CONFLICT",
+                  "message": "Revision or snapshot changed",
+                  "requestId": "fixture"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "summary": "Read current or revision-specific mappings",
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "acId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "revision",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Mapping"
+                  }
+                },
+                "example": [
+                  {
+                    "acId": "AC-DEMO-01",
+                    "revision": 1,
+                    "requiredTestcaseKeys": [
+                      "demo.PriceTest#rejectsNegative"
+                    ],
+                    "reviewer": "fixture-reviewer"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{projectId}/draft-jobs": {
+      "post": {
+        "summary": "Submit asynchronous draft job",
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DraftJob"
+              },
+              "example": {
+                "snapshotId": "snapshot-demo",
+                "acId": "AC-DEMO-01",
+                "revision": 1,
+                "idempotencyKey": "draft-request-demo"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                },
+                "example": {
+                  "jobId": "job-draft-demo",
+                  "status": "QUEUED",
+                  "kind": "DRAFT"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "SNAPSHOT_CONFLICT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "SNAPSHOT_CONFLICT",
+                  "message": "Revision or snapshot changed",
+                  "requestId": "fixture"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "NOT_IMPLEMENTED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_IMPLEMENTED",
+                  "message": "Handler not registered",
+                  "requestId": "fixture"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/jobs/{jobId}": {
+      "get": {
+        "summary": "Poll a job and read its typed result on success",
+        "parameters": [
+          {
+            "name": "jobId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                },
+                "example": {
+                  "jobId": "job-draft-demo",
+                  "status": "SUCCEEDED",
+                  "kind": "DRAFT",
+                  "draft": {
+                    "draftId": "draft-demo",
+                    "snapshotId": "snapshot-demo",
+                    "acId": "AC-DEMO-01",
+                    "revision": 1,
+                    "status": "REVIEW_REQUIRED",
+                    "relativeTestPath": "src/test/java/demo/PriceTest.java",
+                    "code": "package demo;",
+                    "draftHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                    "sourceRefs": [
+                      "src-price-1"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "NOT_FOUND",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_FOUND",
+                  "message": "Resource not found",
+                  "requestId": "fixture"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{projectId}/runs": {
+      "post": {
+        "summary": "Submit original run evidence; compute and persist acceptance reports",
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestRun"
+              },
+              "example": {
+                "runId": "run-demo",
+                "snapshotId": "snapshot-demo",
+                "testSuiteHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "sourceHashBefore": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "sourceHashAfter": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "testHashBefore": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "testHashAfter": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "complete": true,
+                "exitCode": 0,
+                "runStatus": "FINISHED",
+                "criteria": [
+                  {
+                    "acId": "AC-DEMO-01",
+                    "revision": 1
+                  }
+                ],
+                "reports": [
+                  {
+                    "path": "target/surefire-reports/TEST-demo.PriceTest.xml",
+                    "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                    "xml": "<testsuite/>"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AcceptanceReport"
+                  }
+                },
+                "example": [
+                  {
+                    "runId": "run-demo",
+                    "snapshotId": "snapshot-demo",
+                    "acId": "AC-DEMO-01",
+                    "revision": 1,
+                    "status": "VERIFIED",
+                    "reasonCodes": [],
+                    "evidenceIds": [
+                      "evidence-fixture-1"
+                    ],
+                    "explanation": "Fixture response"
+                  }
+                ]
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "SNAPSHOT_CONFLICT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "SNAPSHOT_CONFLICT",
+                  "message": "Revision or snapshot changed",
+                  "requestId": "fixture"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "NOT_IMPLEMENTED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_IMPLEMENTED",
+                  "message": "Handler not registered",
+                  "requestId": "fixture"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{projectId}/acceptance-reports": {
+      "get": {
+        "summary": "Read acceptance reports for a project, optionally by run or snapshot",
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "runId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "snapshotId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "acId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "revision",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AcceptanceReport"
+                  }
+                },
+                "example": [
+                  {
+                    "runId": "run-demo",
+                    "snapshotId": "snapshot-demo",
+                    "acId": "AC-DEMO-01",
+                    "revision": 1,
+                    "status": "VERIFIED",
+                    "reasonCodes": [],
+                    "evidenceIds": [
+                      "evidence-fixture-1"
+                    ],
+                    "explanation": "Fixture response"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{projectId}/change-jobs": {
+      "post": {
+        "summary": "Submit asynchronous Git impact-explanation job",
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeJob"
+              },
+              "example": {
+                "baselineCommitSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "workingTreeSnapshotId": "tree-demo",
+                "idempotencyKey": "change-request-demo",
+                "changes": [
+                  {
+                    "changeId": "change-1",
+                    "path": "src/main/java/demo/Price.java",
+                    "type": "MODIFIED",
+                    "layers": [
+                      "UNSTAGED"
+                    ],
+                    "sourceRefs": [
+                      "src-price-1"
+                    ]
+                  }
+                ],
+                "impacts": [
+                  {
+                    "impactId": "impact-1",
+                    "path": "src/main/java/demo/Order.java",
+                    "reason": "Imports Price",
+                    "sourceRefs": [
+                      "src-price-1"
+                    ]
+                  }
+                ],
+                "sources": [
+                  {
+                    "sourceId": "src-price-1",
+                    "path": "src/main/java/demo/Price.java",
+                    "startLine": 1,
+                    "text": "package demo;"
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                },
+                "example": {
+                  "jobId": "job-change-demo",
+                  "status": "QUEUED",
+                  "kind": "CHANGE"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "SNAPSHOT_CONFLICT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "SNAPSHOT_CONFLICT",
+                  "message": "Revision or snapshot changed",
+                  "requestId": "fixture"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "NOT_IMPLEMENTED",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "example": {
+                  "code": "NOT_IMPLEMENTED",
+                  "message": "Handler not registered",
+                  "requestId": "fixture"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{projectId}/change-reports": {
+      "get": {
+        "summary": "List change reports, optionally filtered by SHA or snapshot",
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "baselineCommitSha",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "workingTreeSnapshotId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ChangeReport"
+                  }
+                },
+                "example": [
+                  {
+                    "reportId": "change-demo",
+                    "baselineCommitSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                    "workingTreeSnapshotId": "tree-demo",
+                    "changes": [
+                      {
+                        "changeId": "change-1",
+                        "path": "src/main/java/demo/Price.java",
+                        "type": "MODIFIED",
+                        "layers": [
+                          "UNSTAGED"
+                        ],
+                        "sourceRefs": [
+                          "src-price-1"
+                        ]
+                      }
+                    ],
+                    "impacts": [
+                      {
+                        "impactId": "impact-1",
+                        "path": "src/main/java/demo/Order.java",
+                        "reason": "Imports Price",
+                        "sourceRefs": [
+                          "src-price-1"
+                        ]
+                      }
+                    ],
+                    "suggestedChecks": [
+                      {
+                        "text": "Confirm negative price validation",
+                        "sourceRefs": [
+                          "src-price-1"
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "message",
+          "requestId"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 1
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1
+          },
+          "requestId": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "Health": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "status",
+          "mode"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "UP",
+              "DOWN"
+            ]
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "FIXTURE",
+              "FAKE",
+              "REAL"
+            ]
+          }
+        }
+      },
+      "ProjectInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "Project": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "projectId",
+          "name",
+          "createdAt"
+        ],
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ProjectState": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "project",
+          "criteria"
+        ],
+        "properties": {
+          "project": {
+            "$ref": "#/components/schemas/Project"
+          },
+          "criteria": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Criterion"
+            }
+          },
+          "latestSnapshotId": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "CriterionInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "acId",
+          "text",
+          "expectedRevision",
+          "selectedPaths"
+        ],
+        "properties": {
+          "acId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "selectedPaths": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      },
+      "Criterion": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "acId",
+          "revision",
+          "text",
+          "selectedPaths"
+        ],
+        "properties": {
+          "acId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1
+          },
+          "selectedPaths": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      },
+      "SourceFile": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "path",
+          "sha256"
+        ],
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          }
+        }
+      },
+      "SourceChunk": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "sourceId",
+          "path",
+          "startLine",
+          "text"
+        ],
+        "properties": {
+          "sourceId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1
+          },
+          "startLine": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 32768
+          }
+        }
+      },
+      "SnapshotInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "manifest",
+          "chunks"
+        ],
+        "properties": {
+          "manifest": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SourceFile"
+            }
+          },
+          "chunks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SourceChunk"
+            },
+            "maxItems": 8
+          }
+        }
+      },
+      "Snapshot": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "snapshotId",
+          "manifest",
+          "chunks"
+        ],
+        "properties": {
+          "snapshotId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "manifest": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SourceFile"
+            }
+          },
+          "chunks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SourceChunk"
+            },
+            "maxItems": 8
+          }
+        }
+      },
+      "DraftJob": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "snapshotId",
+          "acId",
+          "revision",
+          "idempotencyKey"
+        ],
+        "properties": {
+          "snapshotId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "acId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "Draft": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "draftId",
+          "snapshotId",
+          "acId",
+          "revision",
+          "status",
+          "relativeTestPath",
+          "code",
+          "draftHash",
+          "sourceRefs"
+        ],
+        "properties": {
+          "draftId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "snapshotId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "acId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "REVIEW_REQUIRED",
+              "APPROVED",
+              "REJECTED"
+            ]
+          },
+          "relativeTestPath": {
+            "type": "string",
+            "minLength": 1
+          },
+          "code": {
+            "type": "string",
+            "minLength": 1
+          },
+          "draftHash": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "sourceRefs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      },
+      "Job": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "jobId",
+          "status",
+          "kind"
+        ],
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "QUEUED",
+              "RUNNING",
+              "SUCCEEDED",
+              "FAILED",
+              "TIMEOUT"
+            ]
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "CHANGE"
+            ]
+          },
+          "draft": {
+            "$ref": "#/components/schemas/Draft"
+          },
+          "changeReport": {
+            "$ref": "#/components/schemas/ChangeReport"
+          },
+          "error": {
+            "$ref": "#/components/schemas/Error"
+          }
+        }
+      },
+      "Mapping": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "acId",
+          "revision",
+          "requiredTestcaseKeys",
+          "reviewer"
+        ],
+        "properties": {
+          "acId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "requiredTestcaseKeys": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "reviewer": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "ReportFile": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "path",
+          "sha256",
+          "xml"
+        ],
+        "properties": {
+          "path": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "xml": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "TestRun": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "runId",
+          "snapshotId",
+          "testSuiteHash",
+          "sourceHashBefore",
+          "sourceHashAfter",
+          "testHashBefore",
+          "testHashAfter",
+          "complete",
+          "exitCode",
+          "runStatus",
+          "criteria",
+          "reports"
+        ],
+        "properties": {
+          "runId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "snapshotId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "testSuiteHash": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "sourceHashBefore": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "sourceHashAfter": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "testHashBefore": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "testHashAfter": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "complete": {
+            "type": "boolean"
+          },
+          "exitCode": {
+            "type": "integer"
+          },
+          "runStatus": {
+            "type": "string",
+            "enum": [
+              "FINISHED",
+              "COMPILE_FAILED",
+              "TIMEOUT",
+              "CANCELLED",
+              "SNAPSHOT_CHANGED",
+              "INCOMPLETE"
+            ]
+          },
+          "criteria": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "acId",
+                "revision"
+              ],
+              "properties": {
+                "acId": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "revision": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "reports": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReportFile"
+            }
+          }
+        }
+      },
+      "AcceptanceReport": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "runId",
+          "snapshotId",
+          "acId",
+          "revision",
+          "status",
+          "reasonCodes",
+          "evidenceIds",
+          "explanation"
+        ],
+        "properties": {
+          "runId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "snapshotId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "acId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "VERIFIED",
+              "FAILED",
+              "NEEDS_EVIDENCE"
+            ]
+          },
+          "reasonCodes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "evidenceIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "explanation": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "ChangeFact": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "changeId",
+          "path",
+          "type",
+          "layers",
+          "sourceRefs"
+        ],
+        "properties": {
+          "changeId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "ADDED",
+              "MODIFIED",
+              "DELETED",
+              "RENAMED",
+              "SKIPPED",
+              "NO_NET_CHANGE"
+            ]
+          },
+          "layers": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "COMMITTED",
+                "STAGED",
+                "UNSTAGED",
+                "UNTRACKED"
+              ]
+            }
+          },
+          "oldPath": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sourceRefs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      },
+      "Impact": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "impactId",
+          "path",
+          "reason",
+          "sourceRefs"
+        ],
+        "properties": {
+          "impactId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sourceRefs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      },
+      "ChangeJob": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "baselineCommitSha",
+          "workingTreeSnapshotId",
+          "idempotencyKey",
+          "changes",
+          "impacts",
+          "sources"
+        ],
+        "properties": {
+          "baselineCommitSha": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{40}$"
+          },
+          "workingTreeSnapshotId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "minLength": 1
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChangeFact"
+            }
+          },
+          "impacts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Impact"
+            }
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SourceChunk"
+            }
+          }
+        }
+      },
+      "Suggestion": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "text",
+          "sourceRefs"
+        ],
+        "properties": {
+          "text": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sourceRefs": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      },
+      "ChangeReport": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "reportId",
+          "baselineCommitSha",
+          "workingTreeSnapshotId",
+          "changes",
+          "impacts",
+          "suggestedChecks"
+        ],
+        "properties": {
+          "reportId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "baselineCommitSha": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{40}$"
+          },
+          "workingTreeSnapshotId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChangeFact"
+            }
+          },
+          "impacts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Impact"
+            }
+          },
+          "suggestedChecks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Suggestion"
+            }
+          }
+        }
+      }
+    }
+  }
+}

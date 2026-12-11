@@ -1,0 +1,562 @@
+[
+  {
+    "path": "/api/health/live",
+    "method": "GET",
+    "defaultResponse": {
+      "status": 200,
+      "body": {
+        "status": "UP",
+        "mode": "FIXTURE"
+      }
+    },
+    "scenarios": {}
+  },
+  {
+    "path": "/api/health/ready",
+    "method": "GET",
+    "defaultResponse": {
+      "status": 200,
+      "body": {
+        "status": "UP",
+        "mode": "FIXTURE"
+      }
+    },
+    "scenarios": {
+      "unavailable": {
+        "status": 503,
+        "body": {
+          "status": "DOWN",
+          "mode": "FIXTURE"
+        }
+      }
+    }
+  },
+  {
+    "path": "/api/projects",
+    "method": "GET",
+    "defaultResponse": {
+      "status": 200,
+      "body": [
+        {
+          "projectId": "project-demo",
+          "name": "DevCheck Demo",
+          "createdAt": "2026-12-11T08:00:00Z"
+        }
+      ]
+    },
+    "scenarios": {}
+  },
+  {
+    "path": "/api/projects",
+    "method": "POST",
+    "defaultResponse": {
+      "status": 201,
+      "body": {
+        "projectId": "project-demo",
+        "name": "DevCheck Demo",
+        "createdAt": "2026-12-11T08:00:00Z"
+      }
+    },
+    "scenarios": {}
+  },
+  {
+    "path": "/api/projects/{projectId}",
+    "method": "GET",
+    "defaultResponse": {
+      "status": 200,
+      "body": {
+        "project": {
+          "projectId": "project-demo",
+          "name": "DevCheck Demo",
+          "createdAt": "2026-12-11T08:00:00Z"
+        },
+        "criteria": [
+          {
+            "acId": "AC-DEMO-01",
+            "revision": 1,
+            "text": "拒绝负价格",
+            "selectedPaths": [
+              "src/main/java/demo/Price.java"
+            ]
+          }
+        ],
+        "latestSnapshotId": "snapshot-demo"
+      }
+    },
+    "scenarios": {
+      "missing": {
+        "status": 404,
+        "body": {
+          "code": "NOT_FOUND",
+          "message": "Resource not found",
+          "requestId": "fixture"
+        }
+      }
+    }
+  },
+  {
+    "path": "/api/projects/{projectId}/criteria",
+    "method": "POST",
+    "defaultResponse": {
+      "status": 201,
+      "body": {
+        "acId": "AC-DEMO-01",
+        "revision": 1,
+        "text": "拒绝负价格",
+        "selectedPaths": [
+          "src/main/java/demo/Price.java"
+        ]
+      }
+    },
+    "scenarios": {
+      "conflict": {
+        "status": 409,
+        "body": {
+          "code": "SNAPSHOT_CONFLICT",
+          "message": "Revision or snapshot changed",
+          "requestId": "fixture"
+        }
+      }
+    }
+  },
+  {
+    "path": "/api/projects/{projectId}/criteria/{acId}",
+    "method": "GET",
+    "defaultResponse": {
+      "status": 200,
+      "body": {
+        "acId": "AC-DEMO-01",
+        "revision": 1,
+        "text": "拒绝负价格",
+        "selectedPaths": [
+          "src/main/java/demo/Price.java"
+        ]
+      }
+    },
+    "scenarios": {
+      "missing": {
+        "status": 404,
+        "body": {
+          "code": "NOT_FOUND",
+          "message": "Resource not found",
+          "requestId": "fixture"
+        }
+      }
+    }
+  },
+  {
+    "path": "/api/projects/{projectId}/snapshots",
+    "method": "POST",
+    "defaultResponse": {
+      "status": 201,
+      "body": {
+        "snapshotId": "snapshot-demo",
+        "manifest": [
+          {
+            "path": "src/main/java/demo/Price.java",
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        ],
+        "chunks": [
+          {
+            "sourceId": "src-price-1",
+            "path": "src/main/java/demo/Price.java",
+            "startLine": 1,
+            "text": "package demo;"
+          }
+        ]
+      }
+    },
+    "scenarios": {
+      "conflict": {
+        "status": 409,
+        "body": {
+          "code": "SNAPSHOT_CONFLICT",
+          "message": "Revision or snapshot changed",
+          "requestId": "fixture"
+        }
+      }
+    }
+  },
+  {
+    "path": "/api/projects/{projectId}/snapshots/{snapshotId}",
+    "method": "GET",
+    "defaultResponse": {
+      "status": 200,
+      "body": {
+        "snapshotId": "snapshot-demo",
+        "manifest": [
+          {
+            "path": "src/main/java/demo/Price.java",
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        ],
+        "chunks": [
+          {
+            "sourceId": "src-price-1",
+            "path": "src/main/java/demo/Price.java",
+            "startLine": 1,
+            "text": "package demo;"
+          }
+        ]
+      }
+    },
+    "scenarios": {
+      "missing": {
+        "status": 404,
+        "body": {
+          "code": "NOT_FOUND",
+          "message": "Resource not found",
+          "requestId": "fixture"
+        }
+      }
+    }
+  },
+  {
+    "path": "/api/projects/{projectId}/mappings",
+    "method": "POST",
+    "defaultResponse": {
+      "status": 201,
+      "body": {
+        "acId": "AC-DEMO-01",
+        "revision": 1,
+        "requiredTestcaseKeys": [
+          "demo.PriceTest#rejectsNegative"
+        ],
+        "reviewer": "fixture-reviewer"
+      }
+    },
+    "scenarios": {
+      "conflict": {
+        "status": 409,
+        "body": {
+          "code": "SNAPSHOT_CONFLICT",
+          "message": "Revision or snapshot changed",
+          "requestId": "fixture"
+        }
+      }
+    }
+  },
+  {
+    "path": "/api/projects/{projectId}/mappings",
+    "method": "GET",
+    "defaultResponse": {
+      "status": 200,
+      "body": [
+        {
+          "acId": "AC-DEMO-01",
+          "revision": 1,
+          "requiredTestcaseKeys": [
+            "demo.PriceTest#rejectsNegative"
+          ],
+          "reviewer": "fixture-reviewer"
+        }
+      ]
+    },
+    "scenarios": {}
+  },
+  {
+    "path": "/api/projects/{projectId}/draft-jobs",
+    "method": "POST",
+    "defaultResponse": {
+      "status": 202,
+      "body": {
+        "jobId": "job-draft-demo",
+        "status": "QUEUED",
+        "kind": "DRAFT"
+      }
+    },
+    "scenarios": {
+      "conflict": {
+        "status": 409,
+        "body": {
+          "code": "SNAPSHOT_CONFLICT",
+          "message": "Revision or snapshot changed",
+          "requestId": "fixture"
+        }
+      },
+      "unavailable": {
+        "status": 503,
+        "body": {
+          "code": "NOT_IMPLEMENTED",
+          "message": "Handler not registered",
+          "requestId": "fixture"
+        }
+      }
+    }
+  },
+  {
+    "path": "/api/jobs/{jobId}",
+    "method": "GET",
+    "defaultResponse": {
+      "status": 200,
+      "body": {
+        "jobId": "job-draft-demo",
+        "status": "SUCCEEDED",
+        "kind": "DRAFT",
+        "draft": {
+          "draftId": "draft-demo",
+          "snapshotId": "snapshot-demo",
+          "acId": "AC-DEMO-01",
+          "revision": 1,
+          "status": "REVIEW_REQUIRED",
+          "relativeTestPath": "src/test/java/demo/PriceTest.java",
+          "code": "package demo;",
+          "draftHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "sourceRefs": [
+            "src-price-1"
+          ]
+        }
+      }
+    },
+    "scenarios": {
+      "missing": {
+        "status": 404,
+        "body": {
+          "code": "NOT_FOUND",
+          "message": "Resource not found",
+          "requestId": "fixture"
+        }
+      },
+      "queued": {
+        "status": 200,
+        "body": {
+          "jobId": "job-draft-demo",
+          "status": "QUEUED",
+          "kind": "DRAFT"
+        }
+      },
+      "timeout": {
+        "status": 200,
+        "body": {
+          "jobId": "job-draft-demo",
+          "status": "TIMEOUT",
+          "kind": "DRAFT",
+          "error": {
+            "code": "MODEL_TIMEOUT",
+            "message": "Model did not return",
+            "requestId": "fixture"
+          }
+        }
+      },
+      "change": {
+        "status": 200,
+        "body": {
+          "jobId": "job-change-demo",
+          "status": "SUCCEEDED",
+          "kind": "CHANGE",
+          "changeReport": {
+            "reportId": "change-demo",
+            "baselineCommitSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "workingTreeSnapshotId": "tree-demo",
+            "changes": [
+              {
+                "changeId": "change-1",
+                "path": "src/main/java/demo/Price.java",
+                "type": "MODIFIED",
+                "layers": [
+                  "UNSTAGED"
+                ],
+                "sourceRefs": [
+                  "src-price-1"
+                ]
+              }
+            ],
+            "impacts": [
+              {
+                "impactId": "impact-1",
+                "path": "src/main/java/demo/Order.java",
+                "reason": "Imports Price",
+                "sourceRefs": [
+                  "src-price-1"
+                ]
+              }
+            ],
+            "suggestedChecks": [
+              {
+                "text": "Confirm negative price validation",
+                "sourceRefs": [
+                  "src-price-1"
+                ]
+              }
+            ]
+          }
+        }
+      }
+    }
+  },
+  {
+    "path": "/api/projects/{projectId}/runs",
+    "method": "POST",
+    "defaultResponse": {
+      "status": 201,
+      "body": [
+        {
+          "runId": "run-demo",
+          "snapshotId": "snapshot-demo",
+          "acId": "AC-DEMO-01",
+          "revision": 1,
+          "status": "VERIFIED",
+          "reasonCodes": [],
+          "evidenceIds": [
+            "evidence-fixture-1"
+          ],
+          "explanation": "Fixture response"
+        }
+      ]
+    },
+    "scenarios": {
+      "conflict": {
+        "status": 409,
+        "body": {
+          "code": "SNAPSHOT_CONFLICT",
+          "message": "Revision or snapshot changed",
+          "requestId": "fixture"
+        }
+      },
+      "unavailable": {
+        "status": 503,
+        "body": {
+          "code": "NOT_IMPLEMENTED",
+          "message": "Handler not registered",
+          "requestId": "fixture"
+        }
+      }
+    }
+  },
+  {
+    "path": "/api/projects/{projectId}/acceptance-reports",
+    "method": "GET",
+    "defaultResponse": {
+      "status": 200,
+      "body": [
+        {
+          "runId": "run-demo",
+          "snapshotId": "snapshot-demo",
+          "acId": "AC-DEMO-01",
+          "revision": 1,
+          "status": "VERIFIED",
+          "reasonCodes": [],
+          "evidenceIds": [
+            "evidence-fixture-1"
+          ],
+          "explanation": "Fixture response"
+        }
+      ]
+    },
+    "scenarios": {
+      "failed": {
+        "status": 200,
+        "body": [
+          {
+            "runId": "run-demo",
+            "snapshotId": "snapshot-demo",
+            "acId": "AC-DEMO-01",
+            "revision": 1,
+            "status": "FAILED",
+            "reasonCodes": [
+              "TEST_FAILED"
+            ],
+            "evidenceIds": [
+              "evidence-fixture-1"
+            ],
+            "explanation": "Fixture: assertion failed"
+          }
+        ]
+      },
+      "missingEvidence": {
+        "status": 200,
+        "body": [
+          {
+            "runId": "run-demo",
+            "snapshotId": "snapshot-demo",
+            "acId": "AC-DEMO-01",
+            "revision": 1,
+            "status": "NEEDS_EVIDENCE",
+            "reasonCodes": [
+              "NO_MAPPING"
+            ],
+            "evidenceIds": [],
+            "explanation": "Fixture: missing mapping"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "path": "/api/projects/{projectId}/change-jobs",
+    "method": "POST",
+    "defaultResponse": {
+      "status": 202,
+      "body": {
+        "jobId": "job-change-demo",
+        "status": "QUEUED",
+        "kind": "CHANGE"
+      }
+    },
+    "scenarios": {
+      "conflict": {
+        "status": 409,
+        "body": {
+          "code": "SNAPSHOT_CONFLICT",
+          "message": "Revision or snapshot changed",
+          "requestId": "fixture"
+        }
+      },
+      "unavailable": {
+        "status": 503,
+        "body": {
+          "code": "NOT_IMPLEMENTED",
+          "message": "Handler not registered",
+          "requestId": "fixture"
+        }
+      }
+    }
+  },
+  {
+    "path": "/api/projects/{projectId}/change-reports",
+    "method": "GET",
+    "defaultResponse": {
+      "status": 200,
+      "body": [
+        {
+          "reportId": "change-demo",
+          "baselineCommitSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "workingTreeSnapshotId": "tree-demo",
+          "changes": [
+            {
+              "changeId": "change-1",
+              "path": "src/main/java/demo/Price.java",
+              "type": "MODIFIED",
+              "layers": [
+                "UNSTAGED"
+              ],
+              "sourceRefs": [
+                "src-price-1"
+              ]
+            }
+          ],
+          "impacts": [
+            {
+              "impactId": "impact-1",
+              "path": "src/main/java/demo/Order.java",
+              "reason": "Imports Price",
+              "sourceRefs": [
+                "src-price-1"
+              ]
+            }
+          ],
+          "suggestedChecks": [
+            {
+              "text": "Confirm negative price validation",
+              "sourceRefs": [
+                "src-price-1"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "scenarios": {}
+  }
+]

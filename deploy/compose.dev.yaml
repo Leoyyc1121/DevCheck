@@ -1,0 +1,19 @@
+name: devcheck-dev
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: devcheck
+      POSTGRES_USER: devcheck
+      POSTGRES_PASSWORD: ${DEV_CHECK_DB_PASSWORD:?Set DEV_CHECK_DB_PASSWORD for local development}
+    ports:
+      - "127.0.0.1:${DEV_CHECK_DB_PORT:-55432}:5432"
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "devcheck", "-d", "devcheck"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+    volumes:
+      - postgres-dev:/var/lib/postgresql/data
+volumes:
+  postgres-dev:
