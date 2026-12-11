@@ -2,7 +2,7 @@
 
 DevCheck 面向交付 Java/Maven 项目的开发者。用户录入验收条件并选取源码，AI 起草 JUnit 5 测试，用户审核后在本机运行。软件根据真实测试报告判定通过、失败或缺少证据。用户也能比较 Git 基准分支和当前工作区，查看改动、可能影响及验证建议。
 
-需求分析和设计由项目负责人完成。这次交付的是发布前基座。组员从 [DEV-002 后端](docs/tasks.md#dev-002) 或 [DEV-003 桌面](docs/tasks.md#dev-003) 开始，两包可独立开发。其余 Issue 按 Milestone 验收结果开工。
+需求分析和设计由项目负责人完成。当前基座已推送到 GitHub。组员按 [领取流程](docs/tasks.md#发布与领取) 从 [DEV-002 后端](https://github.com/Leoyyc1121/DevCheck/issues/1) 或 [DEV-003 桌面](https://github.com/Leoyyc1121/DevCheck/issues/2) 开始，两包可独立开发。其余 Issue 按 [Milestone](https://github.com/Leoyyc1121/DevCheck/milestones) 验收结果开工。
 
 | 文档 | 内容 |
 | --- | --- |

@@ -4,31 +4,32 @@
 
 ## 阶段开工规则
 
-基础工程推送后，M1 的 DEV-002 和 DEV-003 可同时开工。M1 验收后，M2 全部 Issue 开工，后续阶段以此类推。判断条件是上阶段**完整关口通过**，包含代码、契约、真实集成、测试替身、环境与下阶段交付检查，不能只看Issue已合并。
+基础工程已推送。M1 的 DEV-002 和 DEV-003 可以同时开工。M1 验收后，M2 全部 Issue 开工，后续阶段以此类推。判断条件是上阶段**完整关口通过**，包含代码、契约、真实集成、测试替身、环境与下阶段交付检查，不能只看Issue已合并。
 
 同阶段没有Issue之间的启动或独立检查依赖。AI可在单个工作包内顺序实施多项子步骤，不再为每个小步骤建Issue。独立开发可用前阶段已交付的固定契约/测试替身；真实功能验收必须接入真实组件，不能用替身替代。
 
-| 工作包 | Milestone | 实施工作 | 人类责任人/复核人 | 开工前置 |
-| --- | --- | --- | --- | --- |
-| [DEV-002](#dev-002) | M1 | 完成 Jakarta EE 数据平台、版本存储与作业框架 | B/C | 基础工程发布 |
-| [DEV-003](#dev-003) | M1 | 完成桌面验收工作流与本地受控执行能力 | A/B | 基础工程发布 |
-| [DEV-004](#dev-004) | M2 | 完成真实模型接入、测试草稿与合规解释 | C/D | M1完整验收通过 |
-| [DEV-005](#dev-005) | M2 | 完成真实测试证据解析与确定性验收引擎 | D/A | M1完整验收通过 |
-| [DEV-006](#dev-006) | M2 | 完成 Git 工作区差异与可追溯影响事实引擎 | D/A | M1完整验收通过 |
-| [DEV-007](#dev-007) | M3 | 完成变更分析后端、来源约束与验证建议 | C/D | M2完整验收通过 |
-| [DEV-008](#dev-008) | M3 | 完成变更报告界面与全产品异常体验 | A/B | M2完整验收通过 |
-| [DEV-009](#dev-009) | M4 | 完成全面测试、覆盖率、CI 与发布候选回归 | D/A | M3完整验收通过 |
-| [DEV-010](#dev-010) | M4 | 完成后端与数据库容器化及隔离复现 | B/C | M3完整验收通过 |
-| [DEV-011](#dev-011) | M4 | 完成真实模型质量评估与阶段 AI4SE 审计 | C/D | M3完整验收通过 |
-| [DEV-012](#dev-012) | M5 | 完成英文交付、五阶段证据与四人演示 | A/B | M4完整验收通过 |
+| 工作包 | GitHub Issue | Milestone | 实施工作 | 人类责任人/复核人 | 开工前置 |
+| --- | --- | --- | --- | --- | --- |
+| [DEV-002](#dev-002) | [#1](https://github.com/Leoyyc1121/DevCheck/issues/1) | [M1](https://github.com/Leoyyc1121/DevCheck/milestone/1) | 完成 Jakarta EE 数据平台、版本存储与作业框架 | B/C | 基础工程发布 |
+| [DEV-003](#dev-003) | [#2](https://github.com/Leoyyc1121/DevCheck/issues/2) | [M1](https://github.com/Leoyyc1121/DevCheck/milestone/1) | 完成桌面验收工作流与本地受控执行能力 | A/B | 基础工程发布 |
+| [DEV-004](#dev-004) | [#3](https://github.com/Leoyyc1121/DevCheck/issues/3) | [M2](https://github.com/Leoyyc1121/DevCheck/milestone/2) | 完成真实模型接入、测试草稿与合规解释 | C/D | M1完整验收通过 |
+| [DEV-005](#dev-005) | [#4](https://github.com/Leoyyc1121/DevCheck/issues/4) | [M2](https://github.com/Leoyyc1121/DevCheck/milestone/2) | 完成真实测试证据解析与确定性验收引擎 | D/A | M1完整验收通过 |
+| [DEV-006](#dev-006) | [#5](https://github.com/Leoyyc1121/DevCheck/issues/5) | [M2](https://github.com/Leoyyc1121/DevCheck/milestone/2) | 完成 Git 工作区差异与可追溯影响事实引擎 | D/A | M1完整验收通过 |
+| [DEV-007](#dev-007) | [#6](https://github.com/Leoyyc1121/DevCheck/issues/6) | [M3](https://github.com/Leoyyc1121/DevCheck/milestone/3) | 完成变更分析后端、来源约束与验证建议 | C/D | M2完整验收通过 |
+| [DEV-008](#dev-008) | [#7](https://github.com/Leoyyc1121/DevCheck/issues/7) | [M3](https://github.com/Leoyyc1121/DevCheck/milestone/3) | 完成变更报告界面与全产品异常体验 | A/B | M2完整验收通过 |
+| [DEV-009](#dev-009) | [#8](https://github.com/Leoyyc1121/DevCheck/issues/8) | [M4](https://github.com/Leoyyc1121/DevCheck/milestone/4) | 完成全面测试、覆盖率、CI 与发布候选回归 | D/A | M3完整验收通过 |
+| [DEV-010](#dev-010) | [#9](https://github.com/Leoyyc1121/DevCheck/issues/9) | [M4](https://github.com/Leoyyc1121/DevCheck/milestone/4) | 完成后端与数据库容器化及隔离复现 | B/C | M3完整验收通过 |
+| [DEV-011](#dev-011) | [#10](https://github.com/Leoyyc1121/DevCheck/issues/10) | [M4](https://github.com/Leoyyc1121/DevCheck/milestone/4) | 完成真实模型质量评估与阶段 AI4SE 审计 | C/D | M3完整验收通过 |
+| [DEV-012](#dev-012) | [#11](https://github.com/Leoyyc1121/DevCheck/issues/11) | [M5](https://github.com/Leoyyc1121/DevCheck/milestone/5) | 完成英文交付、五阶段证据与四人演示 | A/B | M4完整验收通过 |
 
 ## 发布与领取
 
-项目负责人在本地完成需求、设计、Maven Wrapper、公共契约、HTTP 替身和 PostgreSQL 开发配置。发布前以 [README 的构建命令](../README.md#本地启动) 和 [检查证据](../evidence/pre-release/verification.md) 核对。基础仓库与实施 Issue 的远程发布尚待执行。
+基座已推送到公开的 [GitHub 仓库](https://github.com/Leoyyc1121/DevCheck)。11 个实施任务已挂入 [M1–M5](https://github.com/Leoyyc1121/DevCheck/milestones)。M1 有两项 `ready` 任务，后续任务标记为 `waiting-for-milestone`。
 
-发布时先把基座推到仓库默认分支，再按 M1–M5 建立对应 Milestone。在 GitHub 以 `DEV-xxx · 本节标题` 创建 Issue，正文采用本页对应章节的接手清单、完成条件、检查方式和阶段交付。线上正文中的相对文档链接用默认分支的文件链接或永久链接替换。发布 DEV-002 至 DEV-012。默认保留未指派，获得仓库访问权限的成员按分工领取。DEV-002 和 DEV-003 最先领取，后续 Issue 可预先发布，其开工条件仍以表中前置验收为准。
-
-领取时从默认分支创建自己的工作分支，PR 引用实际 GitHub Issue 编号。提交时附验收记录和本包的 AI 对话摘要。单包完成并通过阶段集成后再关闭对应 Issue。
+1. 仓库负责人进入 [Settings → Collaborators](https://github.com/Leoyyc1121/DevCheck/settings/access)，用 **Add people** 邀请组员。组员接受邀请后，可领取 Issue 和推送工作分支。
+2. 组员打开 [可领取的 Issue](https://github.com/Leoyyc1121/DevCheck/issues?q=is%3Aissue%20is%3Aopen%20label%3Aready)，在 **Assignees** 选自己，从 `main` 创建 `feature/dev-xxx-short-name` 分支。
+3. 完成后推送分支，向 `main` 开 PR。附实际测试证据并更新 [AI4SE 记录](decisions.md)，在 PR 正文写 `Closes #1` 等实际 GitHub Issue 编号。复核和所需验证通过后合并，GitHub 自动关闭对应 Issue。
+4. 本阶段集成验收通过后，仓库负责人关闭该 Milestone，并把下一阶段的任务标签从 `waiting-for-milestone` 改为 `ready`。标签更新由阶段负责人执行。
 
 ## 如何完成一个工作包
 
@@ -65,7 +66,7 @@ AI 负责设计细化、实现、测试、修复和文档。四名成员负责�
 | C | 真实LLM、草稿/解释/变更建议、效果与AI4SE审计 | DEV-004、DEV-007、DEV-011 | SE4AI正负例、效果数据、团队指导验证AI |
 | D | 确定性证据、Git事实/影响、全面测试/CI/回归 | DEV-005、DEV-006、DEV-009 | 判定证据、Git分析、故障反例与全面测试 |
 
-主复核轮转：A→B、B→C、C→D、D→A；跨模块接口再请相关责任人。成员实际身份与截止日待填写。项目负责人承担发布前工作，领取人仍以仓库中实际选择为准。
+主复核轮转：A→B、B→C、C→D、D→A；跨模块接口再请相关责任人。成员实际身份与截止日待填写。项目负责人承担发布前工作，领取人以 GitHub Issue 的实际指派为准。
 
 同阶段 Issue 可以独立开始并完成各自检查。阶段验收时合并候选版本，做真实集成与必要回归，由非作者复核并记录 commit、环境、命令、结果及证据路径。M4 和 M5 由四人共同确认。下一阶段所需接口、替身、构建、样本和环境必须齐备，才可通过上一阶段验收。M1 至 M5 的产品验收在对应实现完成后记录。
 
@@ -165,7 +166,7 @@ AI 负责设计细化、实现、测试、修复和文档。四名成员负责�
 - 前置工作：项目负责人发布 [基座](#发布与领取)。
 - 同阶段Issue依赖：无
 - AC：AC-03、AC-04、AC-17、AC-18、AC-19，定义见 [Issue 总表的验收条件](spec.md#逐条验收条件)
-- 远程Issue/PR：尚未创建
+- 远程 Issue：[GitHub #1](https://github.com/Leoyyc1121/DevCheck/issues/1)。
 
 ### 接手清单
 
@@ -235,7 +236,7 @@ M2的AI、证据工作包可各自注册处理器和复用仓储；不需要补�
 - 前置工作：项目负责人发布 [基座](#发布与领取)。
 - 同阶段Issue依赖：无
 - AC：AC-01、AC-02、AC-03、AC-04、AC-07、AC-08、AC-09、AC-10、AC-11、AC-18、AC-20，定义见 [Issue 总表的验收条件](spec.md#逐条验收条件)
-- 远程Issue/PR：尚未创建
+- 远程 Issue：[GitHub #2](https://github.com/Leoyyc1121/DevCheck/issues/2)。
 
 ### 接手清单
 
@@ -304,7 +305,7 @@ M2已有完整调用界面、人工审核/映射、真实本地执行与报告�
 - 前阶段工作包：[DEV-002](#dev-002)、[DEV-003](#dev-003)。即使这些包已合并，仍需entryGate真实集成和就绪检查通过。
 - 同阶段Issue依赖：无
 - AC：AC-05、AC-06、AC-07、AC-13、AC-18、AC-20，定义见 [Issue 总表的验收条件](spec.md#逐条验收条件)
-- 远程Issue/PR：尚未创建
+- 远程 Issue：[GitHub #3](https://github.com/Leoyyc1121/DevCheck/issues/3)。
 
 ### 接手清单
 
@@ -371,7 +372,7 @@ M3可直接复用真实/Fake模型、输出与来源校验、有限任务基础�
 - 前阶段工作包：[DEV-002](#dev-002)、[DEV-003](#dev-003)。即使这些包已合并，仍需entryGate真实集成和就绪检查通过。
 - 同阶段Issue依赖：无
 - AC：AC-04、AC-10、AC-11、AC-12、AC-13、AC-22，定义见 [Issue 总表的验收条件](spec.md#逐条验收条件)
-- 远程Issue/PR：尚未创建
+- 远程 Issue：[GitHub #4](https://github.com/Leoyyc1121/DevCheck/issues/4)。
 
 ### 接手清单
 
@@ -439,7 +440,7 @@ M3/M4已能获得不可被模型覆盖的真实AC状态、证据与历史；M2�
 - 前阶段工作包：[DEV-002](#dev-002)、[DEV-003](#dev-003)。即使这些包已合并，仍需entryGate真实集成和就绪检查通过。
 - 同阶段Issue依赖：无
 - AC：AC-02、AC-14、AC-15、AC-16，定义见 [Issue 总表的验收条件](spec.md#逐条验收条件)
-- 远程Issue/PR：尚未创建
+- 远程 Issue：[GitHub #5](https://github.com/Leoyyc1121/DevCheck/issues/5)。
 
 ### 接手清单
 
@@ -507,7 +508,7 @@ M3的变更建议后端与桌面报告页可同时使用真实差异引擎、固
 - 前阶段工作包：[DEV-004](#dev-004)、[DEV-005](#dev-005)、[DEV-006](#dev-006)。即使这些包已合并，仍需entryGate真实集成和就绪检查通过。
 - 同阶段Issue依赖：无
 - AC：AC-04、AC-05、AC-06、AC-13、AC-14、AC-16、AC-17、AC-18，定义见 [Issue 总表的验收条件](spec.md#逐条验收条件)
-- 远程Issue/PR：尚未创建
+- 远程 Issue：[GitHub #6](https://github.com/Leoyyc1121/DevCheck/issues/6)。
 
 ### 接手清单
 
@@ -574,7 +575,7 @@ M4已具备最终真实变更功能、来源验证与历史数据，效果评估
 - 前阶段工作包：[DEV-004](#dev-004)、[DEV-005](#dev-005)、[DEV-006](#dev-006)。即使这些包已合并，仍需entryGate真实集成和就绪检查通过。
 - 同阶段Issue依赖：无
 - AC：AC-01、AC-04、AC-08、AC-12、AC-14、AC-16、AC-17、AC-18、AC-22，定义见 [Issue 总表的验收条件](spec.md#逐条验收条件)
-- 远程Issue/PR：尚未创建
+- 远程 Issue：[GitHub #7](https://github.com/Leoyyc1121/DevCheck/issues/7)。
 
 ### 接手清单
 
@@ -641,7 +642,7 @@ M4测试和真实模型评估面对完整UI与业务流程；无需先补图形�
 - 前阶段工作包：[DEV-007](#dev-007)、[DEV-008](#dev-008)。即使这些包已合并，仍需entryGate真实集成和就绪检查通过。
 - 同阶段Issue依赖：无
 - AC：AC-21、AC-22，定义见 [Issue 总表的验收条件](spec.md#逐条验收条件)
-- 远程Issue/PR：尚未创建
+- 远程 Issue：[GitHub #8](https://github.com/Leoyyc1121/DevCheck/issues/8)。
 
 ### 接手清单
 
@@ -710,7 +711,7 @@ M5直接拿到完整测试证据和候选版本，不再等待测试体系建设
 - 前阶段工作包：[DEV-007](#dev-007)、[DEV-008](#dev-008)。即使这些包已合并，仍需entryGate真实集成和就绪检查通过。
 - 同阶段Issue依赖：无
 - AC：AC-24、AC-25，定义见 [Issue 总表的验收条件](spec.md#逐条验收条件)
-- 远程Issue/PR：尚未创建
+- 远程 Issue：[GitHub #9](https://github.com/Leoyyc1121/DevCheck/issues/9)。
 
 ### 接手清单
 
@@ -777,7 +778,7 @@ M5可直接按已验证部署步骤制作英文手册和解压复现，不再等
 - 前阶段工作包：[DEV-007](#dev-007)、[DEV-008](#dev-008)。即使这些包已合并，仍需entryGate真实集成和就绪检查通过。
 - 同阶段Issue依赖：无
 - AC：AC-05、AC-06、AC-20、AC-23、AC-27，定义见 [Issue 总表的验收条件](spec.md#逐条验收条件)
-- 远程Issue/PR：尚未创建
+- 远程 Issue：[GitHub #10](https://github.com/Leoyyc1121/DevCheck/issues/10)。
 
 ### 接手清单
 
@@ -845,7 +846,7 @@ M5已有真实效果、缺陷/局限、前四阶段AI4SE与所有报告输入；
 - 前阶段工作包：[DEV-009](#dev-009)、[DEV-010](#dev-010)、[DEV-011](#dev-011)。即使这些包已合并，仍需entryGate真实集成和就绪检查通过。
 - 同阶段Issue依赖：无
 - AC：AC-23、AC-24、AC-25、AC-26、AC-27、AC-28，定义见 [Issue 总表的验收条件](spec.md#逐条验收条件)
-- 远程Issue/PR：尚未创建
+- 远程 Issue：[GitHub #11](https://github.com/Leoyyc1121/DevCheck/issues/11)。
 
 ### 接手清单
 

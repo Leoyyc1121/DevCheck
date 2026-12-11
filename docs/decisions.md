@@ -63,15 +63,15 @@ AC 的硬边界是人工批准本机写入/执行、实际报告与源码/测试
 
 **交付**
 
-负责人明确本轮仅完成发布前准备。AI 整理了 11 个可复制发布的实施 Issue、5 个 Milestone、领取顺序和启动说明。远程仓库、推送、GitHub Issue、组员仓库访问以及最终课程提交均待后续实际操作。
+负责人在基座验收后要求推送并创建仓库、Issue 和 Milestone。AI 创建 GitHub 仓库，把本地提交 `87fa1ab6637a2c2fee15a6990941d93b523c4d8c` 推到 `main`，按 DEV 编号发布 11 项任务并挂入 M1–M5。负责人随后确认公开仓库，AI 更新可见性后用未登录的 Git 查询读到了 `main`。已检查各 Issue 的阶段和标签，组员邀请及最终 Canvas 提交由负责人后续办理。
 
-- 产出：[发布与领取说明](tasks.md#发布与领取)、[本地启动](../README.md#本地启动)。提交或发布后在此补真实链接、决定、验证和相关 Git commit。
+- 发布证据：[仓库](https://github.com/Leoyyc1121/DevCheck)、[Issues](https://github.com/Leoyyc1121/DevCheck/issues)、[Milestones](https://github.com/Leoyyc1121/DevCheck/milestones)、[首个推送的分支提交](https://github.com/Leoyyc1121/DevCheck/commit/87fa1ab6637a2c2fee15a6990941d93b523c4d8c) 与 [Git 变更补丁](../evidence/pre-release/3c7acbb.patch)。领取方式见 [发布与领取](tasks.md#发布与领取)。
 
 ## 发布前工作
 
 负责人说明需求分析和设计由自己完成，要求 AI 协助把基础工程搭好，等发布后让组员直接领取实际实施任务，并将自己在发布前的工作纳入记录。AI 将原设计与搭建工单移出待发布列表，保留实施编号 DEV-002 至 DEV-012。已有需求和设计纳入 `spec.md` 与 `design.md`，由可构建的公共契约、样例和开发配置承接。
 
-负责人随后说明还没有发 Git，让 AI 先完成发布前的操作，特别是文档。AI 依此整理了开工条件、完整工单正文、阶段验收、README 和本记录，并验证 Maven 构建与 HTTP 替身，形成可推送的本地提交 `3c7acbb`。待实际发布后，再补推送、Issue 链接及组员领取或授权结果。相关事实与检查见 [发布前验证](../evidence/pre-release/verification.md)。
+负责人随后说明还没有发 Git，让 AI 先完成发布前的操作，特别是文档。AI 依此整理了开工条件、完整工单正文、阶段验收、README 和本记录，并验证 Maven 构建与 HTTP 替身，形成可推送的本地提交 `3c7acbb`。后来已执行仓库发布，实际结果见 [交付](#delivery)。相关事实与检查见 [发布前验证](../evidence/pre-release/verification.md)。
 
 ## 按 Issue 的对话与决定
 
