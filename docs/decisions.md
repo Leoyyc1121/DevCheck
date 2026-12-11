@@ -30,7 +30,7 @@ AC 的硬边界是人工批准本机写入/执行、实际报告与源码/测试
 | 人工已明确 | 四人分工、AI 执行、粗粒度工作包、阶段就绪规则、每包 1–3 段、按需创建代码目录 |
 | 实施前团队确认 | 成员身份与排期、Jakarta EE 运行时部署配置、模型服务和预算，以及产品最终验收 |
 | 实际验证 | 已读取正式任务书并走查计划。规格保留 28 条 AC，发布列表包含 11 个实施 Issue 和 5 个 Milestone，五个 AI4SE 阶段均有记录位置。产品实测待执行。 |
-| Git commit、补丁 | 待项目实际提交后补记 |
+| Git commit、补丁 | 本地基座 `3c7acbb71979759f6b1af00afe651b0e14af7f94` · [变更补丁](../evidence/pre-release/3c7acbb.patch) |
 
 ## Design and planning
 
@@ -40,7 +40,7 @@ AC 的硬边界是人工批准本机写入/执行、实际报告与源码/测试
 
 - 产出：[技术设计](design.md)、[共享 HTTP 契约](../devcheck-contracts/src/main/resources/openapi.json)、[实施与领取计划](tasks.md)。
 - 核验：发布清单只含 DEV-002 至 DEV-012。DEV-002 可按真实数据库配置开发，DEV-003 可按固定替身独立开发。
-- 相关交流：[发布前工作](#发布前工作)。关联 commit 在本地基座提交后补记。
+- 相关交流：[发布前工作](#发布前工作)。设计与契约基线见本地提交 `3c7acbb` 和 [变更补丁](../evidence/pre-release/3c7acbb.patch)。
 
 ## Implementation
 
@@ -49,7 +49,7 @@ AC 的硬边界是人工批准本机写入/执行、实际报告与源码/测试
 负责人委托 AI 搭建发布前基座。新增 Maven Wrapper、根 POM、共享契约模块、17 个 HTTP 操作的开发样例、只监听本机的替身及 PostgreSQL 16 开发配置。后端、桌面与其他产品实现留给 DEV-002 至 DEV-012。
 
 - 产出：[根构建](../pom.xml)、[公共契约](../devcheck-contracts/pom.xml)、[数据库开发配置](../deploy/compose.dev.yaml)。
-- 核验：见 [发布前验证](../evidence/pre-release/verification.md)。关联 commit 在本地基座提交后补记。
+- 核验：见 [发布前验证](../evidence/pre-release/verification.md)。基座实现见本地提交 `3c7acbb`。
 
 ## Testing and review
 
@@ -57,7 +57,7 @@ AC 的硬边界是人工批准本机写入/执行、实际报告与源码/测试
 
 用 Temurin JDK 21 和 Maven 3.9.11 执行 `mvnw clean verify`。3 个测试通过、失败 0、错误 0、跳过 0。覆盖 17 个 HTTP 操作、所声明的替身错误场景、三态验收和未知路由。替身结果只计为基座验证。真实 Jakarta EE / PostgreSQL 整体联调由 DEV-002 实施。
 
-- 证据：[发布前验证](../evidence/pre-release/verification.md)。关联 commit 在本地基座提交后补记。
+- 证据：[发布前验证](../evidence/pre-release/verification.md)，已纳入本地提交 `3c7acbb`。
 
 ## Delivery
 
@@ -71,7 +71,7 @@ AC 的硬边界是人工批准本机写入/执行、实际报告与源码/测试
 
 负责人说明需求分析和设计由自己完成，要求 AI 协助把基础工程搭好，等发布后让组员直接领取实际实施任务，并将自己在发布前的工作纳入记录。AI 将原设计与搭建工单移出待发布列表，保留实施编号 DEV-002 至 DEV-012。已有需求和设计纳入 `spec.md` 与 `design.md`，由可构建的公共契约、样例和开发配置承接。
 
-负责人随后说明还没有发 Git，让 AI 先完成发布前的操作，特别是文档。AI 依此整理了开工条件、完整工单正文、阶段验收、README 和本记录，并验证 Maven 构建与 HTTP 替身。待仓库实际发布后，再补推送、Issue 链接及组员领取或授权结果。相关事实与检查见 [发布前验证](../evidence/pre-release/verification.md)。
+负责人随后说明还没有发 Git，让 AI 先完成发布前的操作，特别是文档。AI 依此整理了开工条件、完整工单正文、阶段验收、README 和本记录，并验证 Maven 构建与 HTTP 替身，形成可推送的本地提交 `3c7acbb`。待实际发布后，再补推送、Issue 链接及组员领取或授权结果。相关事实与检查见 [发布前验证](../evidence/pre-release/verification.md)。
 
 ## 按 Issue 的对话与决定
 

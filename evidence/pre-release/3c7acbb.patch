@@ -1,0 +1,4966 @@
+commit 3c7acbb71979759f6b1af00afe651b0e14af7f94
+Author:     Leoyyc1121 <182130886+Leoyyc1121@users.noreply.github.com>
+AuthorDate: Fri Dec 11 14:37:57 2026 +0800
+Commit:     Leoyyc1121 <182130886+Leoyyc1121@users.noreply.github.com>
+CommitDate: Fri Dec 11 14:37:57 2026 +0800
+
+    Prepare DevCheck implementation baseline
+---
+ .gitattributes                                     |    3 +
+ .gitignore                                         |    9 +
+ .mvn/wrapper/maven-wrapper.properties              |    3 +
+ AGENTS.md                                          |    8 +
+ README.md                                          |   46 +
+ deploy/compose.dev.yaml                            |   19 +
+ devcheck-contracts/pom.xml                         |   39 +
+ .../edu/devcheck/contracts/AnalysisHandler.java    |   15 +
+ .../edu/devcheck/contracts/DevCheckStates.java     |   24 +
+ .../devcheck/contracts/EvidenceExplanation.java    |   25 +
+ devcheck-contracts/src/main/resources/openapi.json | 2002 ++++++++++++++++++++
+ .../edu/devcheck/contracts/ContractSmokeTest.java  |  106 ++
+ .../java/edu/devcheck/contracts/FixtureServer.java |  117 ++
+ .../src/test/resources/http-fixtures.json          |  562 ++++++
+ docs/decisions.md                                  |  144 ++
+ docs/design.md                                     |  120 ++
+ docs/spec.md                                       |   80 +
+ docs/tasks.md                                      |  912 +++++++++
+ evidence/pre-release/verification.md               |   13 +
+ mvnw                                               |  295 +++
+ mvnw.cmd                                           |  189 ++
+ pom.xml                                            |   71 +
+ 22 files changed, 4802 insertions(+)
+
+diff --git a/.gitattributes b/.gitattributes
+new file mode 100644
+index 0000000..d9539dc
+--- /dev/null
++++ b/.gitattributes
+@@ -0,0 +1,3 @@
++* text=auto
++mvnw text eol=lf
++mvnw.cmd text eol=crlf
+diff --git a/.gitignore b/.gitignore
+new file mode 100644
+index 0000000..a41bcc2
+--- /dev/null
++++ b/.gitignore
+@@ -0,0 +1,9 @@
++target/
++**/target/
++.idea/
++.vscode/
++*.iml
++.env
++.env.*
++!.env.example
++*.log
+diff --git a/.mvn/wrapper/maven-wrapper.properties b/.mvn/wrapper/maven-wrapper.properties
+new file mode 100644
+index 0000000..c0bcafe
+--- /dev/null
++++ b/.mvn/wrapper/maven-wrapper.properties
+@@ -0,0 +1,3 @@
++wrapperVersion=3.3.4
++distributionType=only-script
++distributionUrl=https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/3.9.11/apache-maven-3.9.11-bin.zip
+diff --git a/AGENTS.md b/AGENTS.md
+new file mode 100644
+index 0000000..23089f3
+--- /dev/null
++++ b/AGENTS.md
+@@ -0,0 +1,8 @@
++# DevCheck 的 Issue 执行说明
++
++AI 接手时先读 [项目 README](README.md)、[规格](docs/spec.md)、[设计](docs/design.md)，再按 DEV 编号定位 [Issue 与 Milestone](docs/tasks.md) 的对应工作包。AI4SE 的阶段记录和对话摘要统一在 [decisions.md](docs/decisions.md)。
++
++- Issue 的「接手清单」给出输入、负责的边界、交付物和验收证据。规格定义 AC，设计提供待落实的技术契约。前一阶段完成后优先使用它实际提交的契约和版本。
++- 开工时核对 Issue 的 entryGate 和所列输入。DEV-002 和 DEV-003 从已发布的基础工程开始，其余阶段以对应前一阶段的真实验收记录和实际产物为依据。同阶段的包可使用已有契约、样例和测试替身独立实现。
++- 实施当前 Issue 的完整范围，实际运行检查，保存结果、退出码和证据，记录仍未验证的部分。各包独立检查后，在 Milestone 集成时接上真实组件并复测。产品验收包含真实数据库、Maven/Git 和对应阶段的真实模型或容器。
++- 在 `docs/decisions.md` 的对应 Issue 节维护一份 1–3 段的对话摘要，同阶段各包只更新自己的节。阶段验收时汇总对应 Issue 及真实证据、Git commit 和补丁路径。
+diff --git a/README.md b/README.md
+new file mode 100644
+index 0000000..ef9d358
+--- /dev/null
++++ b/README.md
+@@ -0,0 +1,46 @@
++# DevCheck | 软件交付前验收与变更助手
++
++DevCheck 面向交付 Java/Maven 项目的开发者。用户录入验收条件并选取源码，AI 起草 JUnit 5 测试，用户审核后在本机运行。软件根据真实测试报告判定通过、失败或缺少证据。用户也能比较 Git 基准分支和当前工作区，查看改动、可能影响及验证建议。
++
++需求分析和设计由项目负责人完成。这次交付的是发布前基座。组员从 [DEV-002 后端](docs/tasks.md#dev-002) 或 [DEV-003 桌面](docs/tasks.md#dev-003) 开始，两包可独立开发。其余 Issue 按 Milestone 验收结果开工。
++
++| 文档 | 内容 |
++| --- | --- |
++| [spec.md](docs/spec.md) | 项目范围、28 条验收条件和期末提交要求 |
++| [design.md](docs/design.md) | 架构、数据模型和接口职责 |
++| [tasks.md](docs/tasks.md) | 11 个实施 Issue、5 个 Milestone 与发布/领取规则 |
++| [decisions.md](docs/decisions.md) | 五阶段 AI4SE 以及发布前工作和各 Issue 的对话摘要 |
++
++## 本地启动
++
++安装 JDK 21，并让 `JAVA_HOME` 指向它。Maven Wrapper 会准备项目使用的 Maven 版本。
++
++~~~powershell
++.\mvnw.cmd -B -ntp clean verify
++~~~
++
++macOS 和 Linux 使用 `./mvnw -B -ntp clean verify`。当前构建编译公共契约、打包 OpenAPI，并检查 HTTP 测试替身。
++
++桌面端可先启动只监听本机的 HTTP 替身，另开终端访问健康接口。返回带有 `X-DevCheck-Mode: FIXTURE` 的固定样例，方便在后端实现前开发界面和错误反馈。
++
++~~~powershell
++.\mvnw.cmd -pl devcheck-contracts test-compile exec:java
++curl.exe -i http://127.0.0.1:18080/api/health/live
++curl.exe -H "X-DevCheck-Fixture: failed" http://127.0.0.1:18080/api/projects/project-demo/acceptance-reports
++~~~
++
++替身仅供开发，不持久化状态。请求格式、正常数据和错误场景见 [OpenAPI](devcheck-contracts/src/main/resources/openapi.json) 与 [HTTP 样例](devcheck-contracts/src/test/resources/http-fixtures.json)。维护后端时按契约用真实 REST/PostgreSQL 复验。
++
++后端开发可使用既有的 PostgreSQL 16，或使用 Docker Compose 启动独立数据库。从 PowerShell 将本地开发密码读入进程环境，再运行 Compose：
++
++~~~powershell
++$env:DEV_CHECK_DB_PASSWORD = Read-Host '本地开发数据库密码' -MaskInput
++docker compose -f deploy/compose.dev.yaml up -d --wait
++docker compose -f deploy/compose.dev.yaml exec -T postgres pg_isready -U devcheck -d devcheck
++~~~
++
++连接地址是 `jdbc:postgresql://127.0.0.1:55432/devcheck`，用户名为 `devcheck`。该 Compose 只提供开发数据库，真实 WAR 部署和联调属于 DEV-002。M4 再验收后端与数据库的完整容器化。
++
++## 三个工程亮点
++
++SE4AI、全面软件测试和容器化的具体实测条件见 [M4](docs/tasks.md#m4)。已执行的基座检查见 [发布前验证](evidence/pre-release/verification.md)。
+diff --git a/deploy/compose.dev.yaml b/deploy/compose.dev.yaml
+new file mode 100644
+index 0000000..6af6fe1
+--- /dev/null
++++ b/deploy/compose.dev.yaml
+@@ -0,0 +1,19 @@
++name: devcheck-dev
++services:
++  postgres:
++    image: postgres:16
++    environment:
++      POSTGRES_DB: devcheck
++      POSTGRES_USER: devcheck
++      POSTGRES_PASSWORD: ${DEV_CHECK_DB_PASSWORD:?Set DEV_CHECK_DB_PASSWORD for local development}
++    ports:
++      - "127.0.0.1:${DEV_CHECK_DB_PORT:-55432}:5432"
++    healthcheck:
++      test: ["CMD", "pg_isready", "-U", "devcheck", "-d", "devcheck"]
++      interval: 3s
++      timeout: 3s
++      retries: 15
++    volumes:
++      - postgres-dev:/var/lib/postgresql/data
++volumes:
++  postgres-dev:
+diff --git a/devcheck-contracts/pom.xml b/devcheck-contracts/pom.xml
+new file mode 100644
+index 0000000..a1d37d0
+--- /dev/null
++++ b/devcheck-contracts/pom.xml
+@@ -0,0 +1,39 @@
++<?xml version="1.0" encoding="UTF-8"?>
++<project xmlns="http://maven.apache.org/POM/4.0.0"
++         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
++         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
++    <modelVersion>4.0.0</modelVersion>
++    <parent>
++        <groupId>edu.devcheck</groupId>
++        <artifactId>devcheck-parent</artifactId>
++        <version>0.1.0-SNAPSHOT</version>
++    </parent>
++    <artifactId>devcheck-contracts</artifactId>
++
++    <dependencies>
++        <dependency>
++            <groupId>org.junit.jupiter</groupId>
++            <artifactId>junit-jupiter</artifactId>
++            <scope>test</scope>
++        </dependency>
++        <dependency>
++            <groupId>com.fasterxml.jackson.core</groupId>
++            <artifactId>jackson-databind</artifactId>
++            <scope>test</scope>
++        </dependency>
++    </dependencies>
++
++    <build>
++        <plugins>
++            <plugin>
++                <groupId>org.codehaus.mojo</groupId>
++                <artifactId>exec-maven-plugin</artifactId>
++                <version>3.5.0</version>
++                <configuration>
++                    <mainClass>edu.devcheck.contracts.FixtureServer</mainClass>
++                    <classpathScope>test</classpathScope>
++                </configuration>
++            </plugin>
++        </plugins>
++    </build>
++</project>
+diff --git a/devcheck-contracts/src/main/java/edu/devcheck/contracts/AnalysisHandler.java b/devcheck-contracts/src/main/java/edu/devcheck/contracts/AnalysisHandler.java
+new file mode 100644
+index 0000000..9dd3561
+--- /dev/null
++++ b/devcheck-contracts/src/main/java/edu/devcheck/contracts/AnalysisHandler.java
+@@ -0,0 +1,15 @@
++package edu.devcheck.contracts;
++
++import java.time.Instant;
++
++/**
++ * Server-side port between the shared job scheduler and a product handler.
++ * The scheduler owns job state and persistence; the handler returns a candidate result.
++ */
++@FunctionalInterface
++public interface AnalysisHandler<I, O> {
++    O analyze(Request<I> request) throws Exception;
++
++    record Request<I>(String projectId, String jobId, Instant deadline, I input) {
++    }
++}
+diff --git a/devcheck-contracts/src/main/java/edu/devcheck/contracts/DevCheckStates.java b/devcheck-contracts/src/main/java/edu/devcheck/contracts/DevCheckStates.java
+new file mode 100644
+index 0000000..fad2464
+--- /dev/null
++++ b/devcheck-contracts/src/main/java/edu/devcheck/contracts/DevCheckStates.java
+@@ -0,0 +1,24 @@
++package edu.devcheck.contracts;
++
++/** Shared wire states, available independently of the server and desktop modules. */
++public final class DevCheckStates {
++    private DevCheckStates() {
++    }
++
++    public enum AcceptanceStatus {
++        VERIFIED, FAILED, NEEDS_EVIDENCE
++    }
++
++    public enum JobStatus {
++        QUEUED, RUNNING, SUCCEEDED, FAILED, TIMEOUT
++    }
++
++    public enum DraftStatus {
++        REVIEW_REQUIRED, APPROVED, REJECTED
++    }
++
++    public enum EvidenceReason {
++        SKIPPED, NO_REPORT, NO_MAPPING, STALE, COMPILE_FAILED,
++        SNAPSHOT_CHANGED, MISSING_TEST, INCOMPLETE_RUN, TEST_FAILED, RUN_TIMEOUT
++    }
++}
+diff --git a/devcheck-contracts/src/main/java/edu/devcheck/contracts/EvidenceExplanation.java b/devcheck-contracts/src/main/java/edu/devcheck/contracts/EvidenceExplanation.java
+new file mode 100644
+index 0000000..b48849d
+--- /dev/null
++++ b/devcheck-contracts/src/main/java/edu/devcheck/contracts/EvidenceExplanation.java
+@@ -0,0 +1,25 @@
++package edu.devcheck.contracts;
++
++import java.util.List;
++
++import static edu.devcheck.contracts.DevCheckStates.AcceptanceStatus;
++
++/** Its result may supply explanatory text, while the caller retains the given status. */
++@FunctionalInterface
++public interface EvidenceExplanation {
++    Explanation explain(Facts facts);
++
++    record Facts(String acId, String snapshotId, String runId, AcceptanceStatus status,
++                 List<String> reasonCodes, List<String> evidenceIds) {
++        public Facts {
++            reasonCodes = List.copyOf(reasonCodes);
++            evidenceIds = List.copyOf(evidenceIds);
++        }
++    }
++
++    record Explanation(String text, List<String> evidenceIds) {
++        public Explanation {
++            evidenceIds = List.copyOf(evidenceIds);
++        }
++    }
++}
+diff --git a/devcheck-contracts/src/main/resources/openapi.json b/devcheck-contracts/src/main/resources/openapi.json
+new file mode 100644
+index 0000000..da24d49
+--- /dev/null
++++ b/devcheck-contracts/src/main/resources/openapi.json
+@@ -0,0 +1,2002 @@
++{
++  "openapi": "3.0.3",
++  "info": {
++    "title": "DevCheck local HTTP contract",
++    "version": "0.1.0",
++    "description": "Development fixture responses are examples. A production server must base run states on real evidence."
++  },
++  "servers": [
++    {
++      "url": "http://127.0.0.1:8080",
++      "description": "Jakarta EE server, WAR deployed as ROOT"
++    },
++    {
++      "url": "http://127.0.0.1:18080",
++      "description": "Read-only fixture server"
++    }
++  ],
++  "paths": {
++    "/api/health/live": {
++      "get": {
++        "summary": "Process health",
++        "responses": {
++          "200": {
++            "description": "Success",
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Health"
++                },
++                "example": {
++                  "status": "UP",
++                  "mode": "FIXTURE"
++                }
++              }
++            }
++          }
++        }
++      }
++    },
++    "/api/health/ready": {
++      "get": {
++        "summary": "Readiness",
++        "responses": {
++          "200": {
++            "description": "Success",
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Health"
++                },
++                "example": {
++                  "status": "UP",
++                  "mode": "FIXTURE"
++                }
++              }
++            }
++          },
++          "503": {
++            "description": "Alternative response",
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Health"
++                },
++                "example": {
++                  "status": "DOWN",
++                  "mode": "FIXTURE"
++                }
++              }
++            }
++          }
++        }
++      }
++    },
++    "/api/projects": {
++      "get": {
++        "summary": "List projects",
++        "responses": {
++          "200": {
++            "description": "Success",
++            "content": {
++              "application/json": {
++                "schema": {
++                  "type": "array",
++                  "items": {
++                    "$ref": "#/components/schemas/Project"
++                  }
++                },
++                "example": [
++                  {
++                    "projectId": "project-demo",
++                    "name": "DevCheck Demo",
++                    "createdAt": "2026-12-11T08:00:00Z"
++                  }
++                ]
++              }
++            }
++          }
++        }
++      },
++      "post": {
++        "summary": "Create a project",
++        "requestBody": {
++          "required": true,
++          "content": {
++            "application/json": {
++              "schema": {
++                "$ref": "#/components/schemas/ProjectInput"
++              },
++              "example": {
++                "name": "DevCheck Demo"
++              }
++            }
++          }
++        },
++        "responses": {
++          "201": {
++            "description": "Success",
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Project"
++                },
++                "example": {
++                  "projectId": "project-demo",
++                  "name": "DevCheck Demo",
++                  "createdAt": "2026-12-11T08:00:00Z"
++                }
++              }
++            }
++          },
++          "400": {
++            "description": "Invalid request",
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            }
++          }
++        }
++      }
++    },
++    "/api/projects/{projectId}": {
++      "get": {
++        "summary": "Read project, current criteria and latest snapshot",
++        "parameters": [
++          {
++            "name": "projectId",
++            "in": "path",
++            "required": true,
++            "schema": {
++              "type": "string",
++              "minLength": 1
++            }
++          }
++        ],
++        "responses": {
++          "200": {
++            "description": "Success",
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/ProjectState"
++                },
++                "example": {
++                  "project": {
++                    "projectId": "project-demo",
++                    "name": "DevCheck Demo",
++                    "createdAt": "2026-12-11T08:00:00Z"
++                  },
++                  "criteria": [
++                    {
++                      "acId": "AC-DEMO-01",
++                      "revision": 1,
++                      "text": "拒绝负价格",
++                      "selectedPaths": [
++                        "src/main/java/demo/Price.java"
++                      ]
++                    }
++                  ],
++                  "latestSnapshotId": "snapshot-demo"
++                }
++              }
++            }
++          },
++          "404": {
++            "description": "NOT_FOUND",
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                },
++                "example": {
++                  "code": "NOT_FOUND",
++                  "message": "Resource not found",
++                  "requestId": "fixture"
++                }
++              }
++            }
++          }
++        }
++      }
++    },
++    "/api/projects/{projectId}/criteria": {
++      "post": {
++        "summary": "Create or update a criterion with expectedRevision (0 for creation)",
++        "parameters": [
++          {
++            "name": "projectId",
++            "in": "path",
++            "required": true,
++            "schema": {
++              "type": "string",
++              "minLength": 1
++            }
++          }
++        ],
++        "requestBody": {
++          "required": true,
++          "content": {
++            "application/json": {
++              "schema": {
++                "$ref": "#/components/schemas/CriterionInput"
++              },
++              "example": {
++                "acId": "AC-DEMO-01",
++                "text": "拒绝负价格",
++                "expectedRevision": 0,
++                "selectedPaths": [
++                  "src/main/java/demo/Price.java"
++                ]
++              }
++            }
++          }
++        },
++        "responses": {
++          "201": {
++            "description": "Success",
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Criterion"
++                },
++                "example": {
++                  "acId": "AC-DEMO-01",
++                  "revision": 1,
++                  "text": "拒绝负价格",
++                  "selectedPaths": [
++                    "src/main/java/demo/Price.java"
++                  ]
++                }
++              }
++            }
++          },
++          "400": {
++            "description": "Invalid request",
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            }
++          },
++          "409": {
++            "description": "SNAPSHOT_CONFLICT",
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                },
++                "example": {
++                  "code": "SNAPSHOT_CONFLICT",
++                  "message": "Revision or snapshot changed",
++                  "requestId": "fixture"
++                }
++              }
++            }
++          }
++        }
++      }
++    },
++    "/api/projects/{projectId}/criteria/{acId}": {
++      "get": {
++        "summary": "Get a criterion version, current by default",
++        "parameters": [
++          {
++            "name": "projectId",
++            "in": "path",
++            "required": true,
++            "schema": {
++              "type": "string",
++              "minLength": 1
++            }
++          },
++          {
++            "name": "acId",
++            "in": "path",
++            "required": true,
++            "schema": {
++              "type": "string",
++              "minLength": 1
++            }
++          },
++          {
++            "name": "revision",
++            "in": "query",
++            "schema": {
++              "type": "string",
++              "minLength": 1
++            }
++          }
++        ],
++        "responses": {
++          "200": {
++            "description": "Success",
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Criterion"
++                },
++                "example": {
++                  "acId": "AC-DEMO-01",
++                  "revision": 1,
++                  "text": "拒绝负价格",
++                  "selectedPaths": [
++                    "src/main/java/demo/Price.java"
++                  ]
++                }
++              }
++            }
++          },
++          "404": {
++            "description": "NOT_FOUND",
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                },
++                "example": {
++                  "code": "NOT_FOUND",
++                  "message": "Resource not found",
++                  "requestId": "fixture"
++                }
++              }
++            }
++          }
++        }
++      }
++    },
++    "/api/projects/{projectId}/snapshots": {
++      "post": {
++        "summary": "Create immutable source snapshot",
++        "parameters": [
++          {
++            "name": "projectId",
++            "in": "path",
++            "required": true,
++            "schema": {
++              "type": "string",
++              "minLength": 1
++            }
++          }
++        ],
++        "requestBody": {
++          "required": true,
++          "content": {
++            "application/json": {
++              "schema": {
++                "$ref": "#/components/schemas/SnapshotInput"
++              },
++              "example": {
++                "manifest": [
++                  {
++                    "path": "src/main/java/demo/Price.java",
++                    "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
++                  }
++                ],
++                "chunks": [
++                  {
++                    "sourceId": "src-price-1",
++                    "path": "src/main/java/demo/Price.java",
++                    "startLine": 1,
++                    "text": "package demo;"
++                  }
++                ]
++              }
++            }
++          }
++        },
++        "responses": {
++          "201": {
++            "description": "Success",
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Snapshot"
++                },
++                "example": {
++                  "snapshotId": "snapshot-demo",
++                  "manifest": [
++                    {
++                      "path": "src/main/java/demo/Price.java",
++                      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
++                    }
++                  ],
++                  "chunks": [
++                    {
++                      "sourceId": "src-price-1",
++                      "path": "src/main/java/demo/Price.java",
++                      "startLine": 1,
++                      "text": "package demo;"
++                    }
++                  ]
++                }
++              }
++            }
++          },
++          "400": {
++            "description": "Invalid request",
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            }
++          },
++          "409": {
++            "description": "SNAPSHOT_CONFLICT",
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                },
++                "example": {
++                  "code": "SNAPSHOT_CONFLICT",
++                  "message": "Revision or snapshot changed",
++                  "requestId": "fixture"
++                }
++              }
++            }
++          }
++        }
++      }
++    },
++    "/api/projects/{projectId}/snapshots/{snapshotId}": {
++      "get": {
++        "summary": "Read immutable source snapshot",
++        "parameters": [
++          {
++            "name": "projectId",
++            "in": "path",
++            "required": true,
++            "schema": {
++              "type": "string",
++              "minLength": 1
++            }
++          },
++          {
++            "name": "snapshotId",
++            "in": "path",
++            "required": true,
++            "schema": {
++              "type": "string",
++              "minLength": 1
++            }
++          }
++        ],
++        "responses": {
++          "200": {
++            "description": "Success",
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Snapshot"
++                },
++                "example": {
++                  "snapshotId": "snapshot-demo",
++                  "manifest": [
++                    {
++                      "path": "src/main/java/demo/Price.java",
++                      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
++                    }
++                  ],
++                  "chunks": [
++                    {
++                      "sourceId": "src-price-1",
++                      "path": "src/main/java/demo/Price.java",
++                      "startLine": 1,
++                      "text": "package demo;"
++                    }
++                  ]
++                }
++              }
++            }
++          },
++          "404": {
++            "description": "NOT_FOUND",
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                },
++                "example": {
++                  "code": "NOT_FOUND",
++                  "message": "Resource not found",
++                  "requestId": "fixture"
++                }
++              }
++            }
++          }
++        }
++      }
++    },
++    "/api/projects/{projectId}/mappings": {
++      "post": {
++        "summary": "Save the human-reviewed AC-to-testcase mapping",
++        "parameters": [
++          {
++            "name": "projectId",
++            "in": "path",
++            "required": true,
++            "schema": {
++              "type": "string",
++              "minLength": 1
++            }
++          }
++        ],
++        "requestBody": {
++          "required": true,
++          "content": {
++            "application/json": {
++              "schema": {
++                "$ref": "#/components/schemas/Mapping"
++              },
++              "example": {
++                "acId": "AC-DEMO-01",
++                "revision": 1,
++                "requiredTestcaseKeys": [
++                  "demo.PriceTest#rejectsNegative"
++                ],
++                "reviewer": "fixture-reviewer"
++              }
++            }
++          }
++        },
++        "responses": {
++          "201": {
++            "description": "Success",
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Mapping"
++                },
++                "example": {
++                  "acId": "AC-DEMO-01",
++                  "revision": 1,
++                  "requiredTestcaseKeys": [
++                    "demo.PriceTest#rejectsNegative"
++                  ],
++                  "reviewer": "fixture-reviewer"
++                }
++              }
++            }
++          },
++          "400": {
++            "description": "Invalid request",
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            }
++          },
++          "409": {
++            "description": "SNAPSHOT_CONFLICT",
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                },
++                "example": {
++                  "code": "SNAPSHOT_CONFLICT",
++                  "message": "Revision or snapshot changed",
++                  "requestId": "fixture"
++                }
++              }
++            }
++          }
++        }
++      },
++      "get": {
++        "summary": "Read current or revision-specific mappings",
++        "parameters": [
++          {
++            "name": "projectId",
++            "in": "path",
++            "required": true,
++            "schema": {
++              "type": "string",
++              "minLength": 1
++            }
++          },
++          {
++            "name": "acId",
++            "in": "query",
++            "schema": {
++              "type": "string",
++              "minLength": 1
++            }
++          },
++          {
++            "name": "revision",
++            "in": "query",
++            "schema": {
++              "type": "string",
++              "minLength": 1
++            }
++          }
++        ],
++        "responses": {
++          "200": {
++            "description": "Success",
++            "content": {
++              "application/json": {
++                "schema": {
++                  "type": "array",
++                  "items": {
++                    "$ref": "#/components/schemas/Mapping"
++                  }
++                },
++                "example": [
++                  {
++                    "acId": "AC-DEMO-01",
++                    "revision": 1,
++                    "requiredTestcaseKeys": [
++                      "demo.PriceTest#rejectsNegative"
++                    ],
++                    "reviewer": "fixture-reviewer"
++                  }
++                ]
++              }
++            }
++          }
++        }
++      }
++    },
++    "/api/projects/{projectId}/draft-jobs": {
++      "post": {
++        "summary": "Submit asynchronous draft job",
++        "parameters": [
++          {
++            "name": "projectId",
++            "in": "path",
++            "required": true,
++            "schema": {
++              "type": "string",
++              "minLength": 1
++            }
++          }
++        ],
++        "requestBody": {
++          "required": true,
++          "content": {
++            "application/json": {
++              "schema": {
++                "$ref": "#/components/schemas/DraftJob"
++              },
++              "example": {
++                "snapshotId": "snapshot-demo",
++                "acId": "AC-DEMO-01",
++                "revision": 1,
++                "idempotencyKey": "draft-request-demo"
++              }
++            }
++          }
++        },
++        "responses": {
++          "202": {
++            "description": "Success",
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Job"
++                },
++                "example": {
++                  "jobId": "job-draft-demo",
++                  "status": "QUEUED",
++                  "kind": "DRAFT"
++                }
++              }
++            }
++          },
++          "400": {
++            "description": "Invalid request",
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            }
++          },
++          "409": {
++            "description": "SNAPSHOT_CONFLICT",
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                },
++                "example": {
++                  "code": "SNAPSHOT_CONFLICT",
++                  "message": "Revision or snapshot changed",
++                  "requestId": "fixture"
++                }
++              }
++            }
++          },
++          "503": {
++            "description": "NOT_IMPLEMENTED",
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                },
++                "example": {
++                  "code": "NOT_IMPLEMENTED",
++                  "message": "Handler not registered",
++                  "requestId": "fixture"
++                }
++              }
++            }
++          }
++        }
++      }
++    },
++    "/api/jobs/{jobId}": {
++      "get": {
++        "summary": "Poll a job and read its typed result on success",
++        "parameters": [
++          {
++            "name": "jobId",
++            "in": "path",
++            "required": true,
++            "schema": {
++              "type": "string",
++              "minLength": 1
++            }
++          }
++        ],
++        "responses": {
++          "200": {
++            "description": "Success",
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Job"
++                },
++                "example": {
++                  "jobId": "job-draft-demo",
++                  "status": "SUCCEEDED",
++                  "kind": "DRAFT",
++                  "draft": {
++                    "draftId": "draft-demo",
++                    "snapshotId": "snapshot-demo",
++                    "acId": "AC-DEMO-01",
++                    "revision": 1,
++                    "status": "REVIEW_REQUIRED",
++                    "relativeTestPath": "src/test/java/demo/PriceTest.java",
++                    "code": "package demo;",
++                    "draftHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
++                    "sourceRefs": [
++                      "src-price-1"
++                    ]
++                  }
++                }
++              }
++            }
++          },
++          "404": {
++            "description": "NOT_FOUND",
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                },
++                "example": {
++                  "code": "NOT_FOUND",
++                  "message": "Resource not found",
++                  "requestId": "fixture"
++                }
++              }
++            }
++          }
++        }
++      }
++    },
++    "/api/projects/{projectId}/runs": {
++      "post": {
++        "summary": "Submit original run evidence; compute and persist acceptance reports",
++        "parameters": [
++          {
++            "name": "projectId",
++            "in": "path",
++            "required": true,
++            "schema": {
++              "type": "string",
++              "minLength": 1
++            }
++          }
++        ],
++        "requestBody": {
++          "required": true,
++          "content": {
++            "application/json": {
++              "schema": {
++                "$ref": "#/components/schemas/TestRun"
++              },
++              "example": {
++                "runId": "run-demo",
++                "snapshotId": "snapshot-demo",
++                "testSuiteHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
++                "sourceHashBefore": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
++                "sourceHashAfter": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
++                "testHashBefore": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
++                "testHashAfter": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
++                "complete": true,
++                "exitCode": 0,
++                "runStatus": "FINISHED",
++                "criteria": [
++                  {
++                    "acId": "AC-DEMO-01",
++                    "revision": 1
++                  }
++                ],
++                "reports": [
++                  {
++                    "path": "target/surefire-reports/TEST-demo.PriceTest.xml",
++                    "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
++                    "xml": "<testsuite/>"
++                  }
++                ]
++              }
++            }
++          }
++        },
++        "responses": {
++          "201": {
++            "description": "Success",
++            "content": {
++              "application/json": {
++                "schema": {
++                  "type": "array",
++                  "items": {
++                    "$ref": "#/components/schemas/AcceptanceReport"
++                  }
++                },
++                "example": [
++                  {
++                    "runId": "run-demo",
++                    "snapshotId": "snapshot-demo",
++                    "acId": "AC-DEMO-01",
++                    "revision": 1,
++                    "status": "VERIFIED",
++                    "reasonCodes": [],
++                    "evidenceIds": [
++                      "evidence-fixture-1"
++                    ],
++                    "explanation": "Fixture response"
++                  }
++                ]
++              }
++            }
++          },
++          "400": {
++            "description": "Invalid request",
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            }
++          },
++          "409": {
++            "description": "SNAPSHOT_CONFLICT",
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                },
++                "example": {
++                  "code": "SNAPSHOT_CONFLICT",
++                  "message": "Revision or snapshot changed",
++                  "requestId": "fixture"
++                }
++              }
++            }
++          },
++          "503": {
++            "description": "NOT_IMPLEMENTED",
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                },
++                "example": {
++                  "code": "NOT_IMPLEMENTED",
++                  "message": "Handler not registered",
++                  "requestId": "fixture"
++                }
++              }
++            }
++          }
++        }
++      }
++    },
++    "/api/projects/{projectId}/acceptance-reports": {
++      "get": {
++        "summary": "Read acceptance reports for a project, optionally by run or snapshot",
++        "parameters": [
++          {
++            "name": "projectId",
++            "in": "path",
++            "required": true,
++            "schema": {
++              "type": "string",
++              "minLength": 1
++            }
++          },
++          {
++            "name": "runId",
++            "in": "query",
++            "schema": {
++              "type": "string",
++              "minLength": 1
++            }
++          },
++          {
++            "name": "snapshotId",
++            "in": "query",
++            "schema": {
++              "type": "string",
++              "minLength": 1
++            }
++          },
++          {
++            "name": "acId",
++            "in": "query",
++            "schema": {
++              "type": "string",
++              "minLength": 1
++            }
++          },
++          {
++            "name": "revision",
++            "in": "query",
++            "schema": {
++              "type": "string",
++              "minLength": 1
++            }
++          }
++        ],
++        "responses": {
++          "200": {
++            "description": "Success",
++            "content": {
++              "application/json": {
++                "schema": {
++                  "type": "array",
++                  "items": {
++                    "$ref": "#/components/schemas/AcceptanceReport"
++                  }
++                },
++                "example": [
++                  {
++                    "runId": "run-demo",
++                    "snapshotId": "snapshot-demo",
++                    "acId": "AC-DEMO-01",
++                    "revision": 1,
++                    "status": "VERIFIED",
++                    "reasonCodes": [],
++                    "evidenceIds": [
++                      "evidence-fixture-1"
++                    ],
++                    "explanation": "Fixture response"
++                  }
++                ]
++              }
++            }
++          }
++        }
++      }
++    },
++    "/api/projects/{projectId}/change-jobs": {
++      "post": {
++        "summary": "Submit asynchronous Git impact-explanation job",
++        "parameters": [
++          {
++            "name": "projectId",
++            "in": "path",
++            "required": true,
++            "schema": {
++              "type": "string",
++              "minLength": 1
++            }
++          }
++        ],
++        "requestBody": {
++          "required": true,
++          "content": {
++            "application/json": {
++              "schema": {
++                "$ref": "#/components/schemas/ChangeJob"
++              },
++              "example": {
++                "baselineCommitSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
++                "workingTreeSnapshotId": "tree-demo",
++                "idempotencyKey": "change-request-demo",
++                "changes": [
++                  {
++                    "changeId": "change-1",
++                    "path": "src/main/java/demo/Price.java",
++                    "type": "MODIFIED",
++                    "layers": [
++                      "UNSTAGED"
++                    ],
++                    "sourceRefs": [
++                      "src-price-1"
++                    ]
++                  }
++                ],
++                "impacts": [
++                  {
++                    "impactId": "impact-1",
++                    "path": "src/main/java/demo/Order.java",
++                    "reason": "Imports Price",
++                    "sourceRefs": [
++                      "src-price-1"
++                    ]
++                  }
++                ],
++                "sources": [
++                  {
++                    "sourceId": "src-price-1",
++                    "path": "src/main/java/demo/Price.java",
++                    "startLine": 1,
++                    "text": "package demo;"
++                  }
++                ]
++              }
++            }
++          }
++        },
++        "responses": {
++          "202": {
++            "description": "Success",
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Job"
++                },
++                "example": {
++                  "jobId": "job-change-demo",
++                  "status": "QUEUED",
++                  "kind": "CHANGE"
++                }
++              }
++            }
++          },
++          "400": {
++            "description": "Invalid request",
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            }
++          },
++          "409": {
++            "description": "SNAPSHOT_CONFLICT",
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                },
++                "example": {
++                  "code": "SNAPSHOT_CONFLICT",
++                  "message": "Revision or snapshot changed",
++                  "requestId": "fixture"
++                }
++              }
++            }
++          },
++          "503": {
++            "description": "NOT_IMPLEMENTED",
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                },
++                "example": {
++                  "code": "NOT_IMPLEMENTED",
++                  "message": "Handler not registered",
++                  "requestId": "fixture"
++                }
++              }
++            }
++          }
++        }
++      }
++    },
++    "/api/projects/{projectId}/change-reports": {
++      "get": {
++        "summary": "List change reports, optionally filtered by SHA or snapshot",
++        "parameters": [
++          {
++            "name": "projectId",
++            "in": "path",
++            "required": true,
++            "schema": {
++              "type": "string",
++              "minLength": 1
++            }
++          },
++          {
++            "name": "baselineCommitSha",
++            "in": "query",
++            "schema": {
++              "type": "string",
++              "minLength": 1
++            }
++          },
++          {
++            "name": "workingTreeSnapshotId",
++            "in": "query",
++            "schema": {
++              "type": "string",
++              "minLength": 1
++            }
++          }
++        ],
++        "responses": {
++          "200": {
++            "description": "Success",
++            "content": {
++              "application/json": {
++                "schema": {
++                  "type": "array",
++                  "items": {
++                    "$ref": "#/components/schemas/ChangeReport"
++                  }
++                },
++                "example": [
++                  {
++                    "reportId": "change-demo",
++                    "baselineCommitSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
++                    "workingTreeSnapshotId": "tree-demo",
++                    "changes": [
++                      {
++                        "changeId": "change-1",
++                        "path": "src/main/java/demo/Price.java",
++                        "type": "MODIFIED",
++                        "layers": [
++                          "UNSTAGED"
++                        ],
++                        "sourceRefs": [
++                          "src-price-1"
++                        ]
++                      }
++                    ],
++                    "impacts": [
++                      {
++                        "impactId": "impact-1",
++                        "path": "src/main/java/demo/Order.java",
++                        "reason": "Imports Price",
++                        "sourceRefs": [
++                          "src-price-1"
++                        ]
++                      }
++                    ],
++                    "suggestedChecks": [
++                      {
++                        "text": "Confirm negative price validation",
++                        "sourceRefs": [
++                          "src-price-1"
++                        ]
++                      }
++                    ]
++                  }
++                ]
++              }
++            }
++          }
++        }
++      }
++    }
++  },
++  "components": {
++    "schemas": {
++      "Error": {
++        "type": "object",
++        "additionalProperties": false,
++        "required": [
++          "code",
++          "message",
++          "requestId"
++        ],
++        "properties": {
++          "code": {
++            "type": "string",
++            "minLength": 1
++          },
++          "message": {
++            "type": "string",
++            "minLength": 1
++          },
++          "requestId": {
++            "type": "string",
++            "minLength": 1
++          }
++        }
++      },
++      "Health": {
++        "type": "object",
++        "additionalProperties": false,
++        "required": [
++          "status",
++          "mode"
++        ],
++        "properties": {
++          "status": {
++            "type": "string",
++            "enum": [
++              "UP",
++              "DOWN"
++            ]
++          },
++          "mode": {
++            "type": "string",
++            "enum": [
++              "FIXTURE",
++              "FAKE",
++              "REAL"
++            ]
++          }
++        }
++      },
++      "ProjectInput": {
++        "type": "object",
++        "additionalProperties": false,
++        "required": [
++          "name"
++        ],
++        "properties": {
++          "name": {
++            "type": "string",
++            "minLength": 1
++          }
++        }
++      },
++      "Project": {
++        "type": "object",
++        "additionalProperties": false,
++        "required": [
++          "projectId",
++          "name",
++          "createdAt"
++        ],
++        "properties": {
++          "projectId": {
++            "type": "string",
++            "minLength": 1
++          },
++          "name": {
++            "type": "string",
++            "minLength": 1
++          },
++          "createdAt": {
++            "type": "string",
++            "format": "date-time"
++          }
++        }
++      },
++      "ProjectState": {
++        "type": "object",
++        "additionalProperties": false,
++        "required": [
++          "project",
++          "criteria"
++        ],
++        "properties": {
++          "project": {
++            "$ref": "#/components/schemas/Project"
++          },
++          "criteria": {
++            "type": "array",
++            "items": {
++              "$ref": "#/components/schemas/Criterion"
++            }
++          },
++          "latestSnapshotId": {
++            "type": "string",
++            "minLength": 1
++          }
++        }
++      },
++      "CriterionInput": {
++        "type": "object",
++        "additionalProperties": false,
++        "required": [
++          "acId",
++          "text",
++          "expectedRevision",
++          "selectedPaths"
++        ],
++        "properties": {
++          "acId": {
++            "type": "string",
++            "minLength": 1
++          },
++          "text": {
++            "type": "string",
++            "minLength": 1
++          },
++          "expectedRevision": {
++            "type": "integer",
++            "minimum": 0
++          },
++          "selectedPaths": {
++            "type": "array",
++            "items": {
++              "type": "string",
++              "minLength": 1
++            }
++          }
++        }
++      },
++      "Criterion": {
++        "type": "object",
++        "additionalProperties": false,
++        "required": [
++          "acId",
++          "revision",
++          "text",
++          "selectedPaths"
++        ],
++        "properties": {
++          "acId": {
++            "type": "string",
++            "minLength": 1
++          },
++          "revision": {
++            "type": "integer",
++            "minimum": 0
++          },
++          "text": {
++            "type": "string",
++            "minLength": 1
++          },
++          "selectedPaths": {
++            "type": "array",
++            "items": {
++              "type": "string",
++              "minLength": 1
++            }
++          }
++        }
++      },
++      "SourceFile": {
++        "type": "object",
++        "additionalProperties": false,
++        "required": [
++          "path",
++          "sha256"
++        ],
++        "properties": {
++          "path": {
++            "type": "string",
++            "minLength": 1
++          },
++          "sha256": {
++            "type": "string",
++            "pattern": "^[a-f0-9]{64}$"
++          }
++        }
++      },
++      "SourceChunk": {
++        "type": "object",
++        "additionalProperties": false,
++        "required": [
++          "sourceId",
++          "path",
++          "startLine",
++          "text"
++        ],
++        "properties": {
++          "sourceId": {
++            "type": "string",
++            "minLength": 1
++          },
++          "path": {
++            "type": "string",
++            "minLength": 1
++          },
++          "startLine": {
++            "type": "integer",
++            "minimum": 1
++          },
++          "text": {
++            "type": "string",
++            "maxLength": 32768
++          }
++        }
++      },
++      "SnapshotInput": {
++        "type": "object",
++        "additionalProperties": false,
++        "required": [
++          "manifest",
++          "chunks"
++        ],
++        "properties": {
++          "manifest": {
++            "type": "array",
++            "items": {
++              "$ref": "#/components/schemas/SourceFile"
++            }
++          },
++          "chunks": {
++            "type": "array",
++            "items": {
++              "$ref": "#/components/schemas/SourceChunk"
++            },
++            "maxItems": 8
++          }
++        }
++      },
++      "Snapshot": {
++        "type": "object",
++        "additionalProperties": false,
++        "required": [
++          "snapshotId",
++          "manifest",
++          "chunks"
++        ],
++        "properties": {
++          "snapshotId": {
++            "type": "string",
++            "minLength": 1
++          },
++          "manifest": {
++            "type": "array",
++            "items": {
++              "$ref": "#/components/schemas/SourceFile"
++            }
++          },
++          "chunks": {
++            "type": "array",
++            "items": {
++              "$ref": "#/components/schemas/SourceChunk"
++            },
++            "maxItems": 8
++          }
++        }
++      },
++      "DraftJob": {
++        "type": "object",
++        "additionalProperties": false,
++        "required": [
++          "snapshotId",
++          "acId",
++          "revision",
++          "idempotencyKey"
++        ],
++        "properties": {
++          "snapshotId": {
++            "type": "string",
++            "minLength": 1
++          },
++          "acId": {
++            "type": "string",
++            "minLength": 1
++          },
++          "revision": {
++            "type": "integer",
++            "minimum": 0
++          },
++          "idempotencyKey": {
++            "type": "string",
++            "minLength": 1
++          }
++        }
++      },
++      "Draft": {
++        "type": "object",
++        "additionalProperties": false,
++        "required": [
++          "draftId",
++          "snapshotId",
++          "acId",
++          "revision",
++          "status",
++          "relativeTestPath",
++          "code",
++          "draftHash",
++          "sourceRefs"
++        ],
++        "properties": {
++          "draftId": {
++            "type": "string",
++            "minLength": 1
++          },
++          "snapshotId": {
++            "type": "string",
++            "minLength": 1
++          },
++          "acId": {
++            "type": "string",
++            "minLength": 1
++          },
++          "revision": {
++            "type": "integer",
++            "minimum": 0
++          },
++          "status": {
++            "type": "string",
++            "enum": [
++              "REVIEW_REQUIRED",
++              "APPROVED",
++              "REJECTED"
++            ]
++          },
++          "relativeTestPath": {
++            "type": "string",
++            "minLength": 1
++          },
++          "code": {
++            "type": "string",
++            "minLength": 1
++          },
++          "draftHash": {
++            "type": "string",
++            "pattern": "^[a-f0-9]{64}$"
++          },
++          "sourceRefs": {
++            "type": "array",
++            "items": {
++              "type": "string",
++              "minLength": 1
++            }
++          }
++        }
++      },
++      "Job": {
++        "type": "object",
++        "additionalProperties": false,
++        "required": [
++          "jobId",
++          "status",
++          "kind"
++        ],
++        "properties": {
++          "jobId": {
++            "type": "string",
++            "minLength": 1
++          },
++          "status": {
++            "type": "string",
++            "enum": [
++              "QUEUED",
++              "RUNNING",
++              "SUCCEEDED",
++              "FAILED",
++              "TIMEOUT"
++            ]
++          },
++          "kind": {
++            "type": "string",
++            "enum": [
++              "DRAFT",
++              "CHANGE"
++            ]
++          },
++          "draft": {
++            "$ref": "#/components/schemas/Draft"
++          },
++          "changeReport": {
++            "$ref": "#/components/schemas/ChangeReport"
++          },
++          "error": {
++            "$ref": "#/components/schemas/Error"
++          }
++        }
++      },
++      "Mapping": {
++        "type": "object",
++        "additionalProperties": false,
++        "required": [
++          "acId",
++          "revision",
++          "requiredTestcaseKeys",
++          "reviewer"
++        ],
++        "properties": {
++          "acId": {
++            "type": "string",
++            "minLength": 1
++          },
++          "revision": {
++            "type": "integer",
++            "minimum": 0
++          },
++          "requiredTestcaseKeys": {
++            "type": "array",
++            "items": {
++              "type": "string",
++              "minLength": 1
++            }
++          },
++          "reviewer": {
++            "type": "string",
++            "minLength": 1
++          }
++        }
++      },
++      "ReportFile": {
++        "type": "object",
++        "additionalProperties": false,
++        "required": [
++          "path",
++          "sha256",
++          "xml"
++        ],
++        "properties": {
++          "path": {
++            "type": "string",
++            "minLength": 1
++          },
++          "sha256": {
++            "type": "string",
++            "pattern": "^[a-f0-9]{64}$"
++          },
++          "xml": {
++            "type": "string",
++            "minLength": 1
++          }
++        }
++      },
++      "TestRun": {
++        "type": "object",
++        "additionalProperties": false,
++        "required": [
++          "runId",
++          "snapshotId",
++          "testSuiteHash",
++          "sourceHashBefore",
++          "sourceHashAfter",
++          "testHashBefore",
++          "testHashAfter",
++          "complete",
++          "exitCode",
++          "runStatus",
++          "criteria",
++          "reports"
++        ],
++        "properties": {
++          "runId": {
++            "type": "string",
++            "minLength": 1
++          },
++          "snapshotId": {
++            "type": "string",
++            "minLength": 1
++          },
++          "testSuiteHash": {
++            "type": "string",
++            "pattern": "^[a-f0-9]{64}$"
++          },
++          "sourceHashBefore": {
++            "type": "string",
++            "pattern": "^[a-f0-9]{64}$"
++          },
++          "sourceHashAfter": {
++            "type": "string",
++            "pattern": "^[a-f0-9]{64}$"
++          },
++          "testHashBefore": {
++            "type": "string",
++            "pattern": "^[a-f0-9]{64}$"
++          },
++          "testHashAfter": {
++            "type": "string",
++            "pattern": "^[a-f0-9]{64}$"
++          },
++          "complete": {
++            "type": "boolean"
++          },
++          "exitCode": {
++            "type": "integer"
++          },
++          "runStatus": {
++            "type": "string",
++            "enum": [
++              "FINISHED",
++              "COMPILE_FAILED",
++              "TIMEOUT",
++              "CANCELLED",
++              "SNAPSHOT_CHANGED",
++              "INCOMPLETE"
++            ]
++          },
++          "criteria": {
++            "type": "array",
++            "items": {
++              "type": "object",
++              "additionalProperties": false,
++              "required": [
++                "acId",
++                "revision"
++              ],
++              "properties": {
++                "acId": {
++                  "type": "string",
++                  "minLength": 1
++                },
++                "revision": {
++                  "type": "integer",
++                  "minimum": 0
++                }
++              }
++            }
++          },
++          "reports": {
++            "type": "array",
++            "items": {
++              "$ref": "#/components/schemas/ReportFile"
++            }
++          }
++        }
++      },
++      "AcceptanceReport": {
++        "type": "object",
++        "additionalProperties": false,
++        "required": [
++          "runId",
++          "snapshotId",
++          "acId",
++          "revision",
++          "status",
++          "reasonCodes",
++          "evidenceIds",
++          "explanation"
++        ],
++        "properties": {
++          "runId": {
++            "type": "string",
++            "minLength": 1
++          },
++          "snapshotId": {
++            "type": "string",
++            "minLength": 1
++          },
++          "acId": {
++            "type": "string",
++            "minLength": 1
++          },
++          "revision": {
++            "type": "integer",
++            "minimum": 0
++          },
++          "status": {
++            "type": "string",
++            "enum": [
++              "VERIFIED",
++              "FAILED",
++              "NEEDS_EVIDENCE"
++            ]
++          },
++          "reasonCodes": {
++            "type": "array",
++            "items": {
++              "type": "string",
++              "minLength": 1
++            }
++          },
++          "evidenceIds": {
++            "type": "array",
++            "items": {
++              "type": "string",
++              "minLength": 1
++            }
++          },
++          "explanation": {
++            "type": "string",
++            "minLength": 1
++          }
++        }
++      },
++      "ChangeFact": {
++        "type": "object",
++        "additionalProperties": false,
++        "required": [
++          "changeId",
++          "path",
++          "type",
++          "layers",
++          "sourceRefs"
++        ],
++        "properties": {
++          "changeId": {
++            "type": "string",
++            "minLength": 1
++          },
++          "path": {
++            "type": "string",
++            "minLength": 1
++          },
++          "type": {
++            "type": "string",
++            "enum": [
++              "ADDED",
++              "MODIFIED",
++              "DELETED",
++              "RENAMED",
++              "SKIPPED",
++              "NO_NET_CHANGE"
++            ]
++          },
++          "layers": {
++            "type": "array",
++            "items": {
++              "type": "string",
++              "enum": [
++                "COMMITTED",
++                "STAGED",
++                "UNSTAGED",
++                "UNTRACKED"
++              ]
++            }
++          },
++          "oldPath": {
++            "type": "string",
++            "minLength": 1
++          },
++          "sourceRefs": {
++            "type": "array",
++            "items": {
++              "type": "string",
++              "minLength": 1
++            }
++          }
++        }
++      },
++      "Impact": {
++        "type": "object",
++        "additionalProperties": false,
++        "required": [
++          "impactId",
++          "path",
++          "reason",
++          "sourceRefs"
++        ],
++        "properties": {
++          "impactId": {
++            "type": "string",
++            "minLength": 1
++          },
++          "path": {
++            "type": "string",
++            "minLength": 1
++          },
++          "reason": {
++            "type": "string",
++            "minLength": 1
++          },
++          "sourceRefs": {
++            "type": "array",
++            "items": {
++              "type": "string",
++              "minLength": 1
++            }
++          }
++        }
++      },
++      "ChangeJob": {
++        "type": "object",
++        "additionalProperties": false,
++        "required": [
++          "baselineCommitSha",
++          "workingTreeSnapshotId",
++          "idempotencyKey",
++          "changes",
++          "impacts",
++          "sources"
++        ],
++        "properties": {
++          "baselineCommitSha": {
++            "type": "string",
++            "pattern": "^[a-f0-9]{40}$"
++          },
++          "workingTreeSnapshotId": {
++            "type": "string",
++            "minLength": 1
++          },
++          "idempotencyKey": {
++            "type": "string",
++            "minLength": 1
++          },
++          "changes": {
++            "type": "array",
++            "items": {
++              "$ref": "#/components/schemas/ChangeFact"
++            }
++          },
++          "impacts": {
++            "type": "array",
++            "items": {
++              "$ref": "#/components/schemas/Impact"
++            }
++          },
++          "sources": {
++            "type": "array",
++            "items": {
++              "$ref": "#/components/schemas/SourceChunk"
++            }
++          }
++        }
++      },
++      "Suggestion": {
++        "type": "object",
++        "additionalProperties": false,
++        "required": [
++          "text",
++          "sourceRefs"
++        ],
++        "properties": {
++          "text": {
++            "type": "string",
++            "minLength": 1
++          },
++          "sourceRefs": {
++            "type": "array",
++            "items": {
++              "type": "string",
++              "minLength": 1
++            }
++          }
++        }
++      },
++      "ChangeReport": {
++        "type": "object",
++        "additionalProperties": false,
++        "required": [
++          "reportId",
++          "baselineCommitSha",
++          "workingTreeSnapshotId",
++          "changes",
++          "impacts",
++          "suggestedChecks"
++        ],
++        "properties": {
++          "reportId": {
++            "type": "string",
++            "minLength": 1
++          },
++          "baselineCommitSha": {
++            "type": "string",
++            "pattern": "^[a-f0-9]{40}$"
++          },
++          "workingTreeSnapshotId": {
++            "type": "string",
++            "minLength": 1
++          },
++          "changes": {
++            "type": "array",
++            "items": {
++              "$ref": "#/components/schemas/ChangeFact"
++            }
++          },
++          "impacts": {
++            "type": "array",
++            "items": {
++              "$ref": "#/components/schemas/Impact"
++            }
++          },
++          "suggestedChecks": {
++            "type": "array",
++            "items": {
++              "$ref": "#/components/schemas/Suggestion"
++            }
++          }
++        }
++      }
++    }
++  }
++}
+diff --git a/devcheck-contracts/src/test/java/edu/devcheck/contracts/ContractSmokeTest.java b/devcheck-contracts/src/test/java/edu/devcheck/contracts/ContractSmokeTest.java
+new file mode 100644
+index 0000000..ee5c34e
+--- /dev/null
++++ b/devcheck-contracts/src/test/java/edu/devcheck/contracts/ContractSmokeTest.java
+@@ -0,0 +1,106 @@
++package edu.devcheck.contracts;
++
++import com.fasterxml.jackson.databind.JsonNode;
++import com.fasterxml.jackson.databind.ObjectMapper;
++import com.sun.net.httpserver.HttpServer;
++import org.junit.jupiter.api.AfterAll;
++import org.junit.jupiter.api.BeforeAll;
++import org.junit.jupiter.api.Test;
++
++import java.io.InputStream;
++import java.net.URI;
++import java.net.http.HttpClient;
++import java.net.http.HttpRequest;
++import java.net.http.HttpResponse;
++import java.util.HashSet;
++import java.util.Objects;
++import java.util.Set;
++
++import static org.junit.jupiter.api.Assertions.assertEquals;
++import static org.junit.jupiter.api.Assertions.assertFalse;
++import static org.junit.jupiter.api.Assertions.assertTrue;
++
++class ContractSmokeTest {
++    private static final ObjectMapper JSON = new ObjectMapper();
++    private static HttpServer server;
++
++    @BeforeAll
++    static void start() throws Exception {
++        server = FixtureServer.start(0);
++    }
++
++    @AfterAll
++    static void stop() {
++        server.stop(0);
++    }
++
++    @Test
++    void allOpenApiOperationsHaveExactlyOneReachableFixtureAndDeclaredStatuses() throws Exception {
++        JsonNode openApi = resource("/openapi.json").path("paths");
++        JsonNode fixtures = resource("/http-fixtures.json");
++        Set<String> covered = new HashSet<>();
++        for (JsonNode fixture : fixtures) {
++            String path = fixture.path("path").asText();
++            String method = fixture.path("method").asText();
++            JsonNode operation = openApi.path(path).path(method.toLowerCase(java.util.Locale.ROOT));
++            assertFalse(operation.isMissingNode(), () -> "Undeclared fixture: " + method + " " + path);
++            assertTrue(covered.add(method + " " + path), "Duplicate fixture");
++            String target = path.replaceAll("\\{[^}]+}", "demo");
++            checkFixture(method, target, null, fixture.path("defaultResponse"), operation);
++            var alternatives = fixture.path("scenarios").fields();
++            while (alternatives.hasNext()) {
++                var scenario = alternatives.next();
++                checkFixture(method, target, scenario.getKey(), scenario.getValue(), operation);
++            }
++        }
++
++        Set<String> declared = new HashSet<>();
++        openApi.fields().forEachRemaining(path -> path.getValue().fieldNames().forEachRemaining(
++                method -> declared.add(method.toUpperCase(java.util.Locale.ROOT) + " " + path.getKey())));
++        assertEquals(declared, covered);
++    }
++
++    @Test
++    void fixturesExposeReviewAndThreeDeterministicAcceptanceStates() throws Exception {
++        JsonNode job = JSON.readTree(request("GET", "/api/jobs/job-draft-demo", null).body());
++        assertEquals(DevCheckStates.DraftStatus.REVIEW_REQUIRED.name(), job.path("draft").path("status").asText());
++
++        String report = "/api/projects/project-demo/acceptance-reports";
++        assertEquals("VERIFIED", JSON.readTree(request("GET", report, null).body()).get(0).path("status").asText());
++        assertEquals("FAILED", JSON.readTree(request("GET", report, "failed").body()).get(0).path("status").asText());
++        assertEquals("NEEDS_EVIDENCE", JSON.readTree(request("GET", report, "missingEvidence").body())
++                .get(0).path("status").asText());
++    }
++
++    @Test
++    void rejectsUnknownRoutesAndScenarios() throws Exception {
++        assertEquals(404, request("GET", "/api/not-a-route", null).statusCode());
++        assertEquals(400, request("GET", "/api/health/live", "not-a-scenario").statusCode());
++    }
++
++    private static void checkFixture(String method, String path, String scenario,
++                                     JsonNode expected, JsonNode operation) throws Exception {
++        var actual = request(method, path, scenario);
++        assertEquals(expected.path("status").asInt(), actual.statusCode(), method + " " + path);
++        assertTrue(operation.path("responses").has(Integer.toString(actual.statusCode())));
++        assertEquals("FIXTURE", actual.headers().firstValue("X-DevCheck-Mode").orElseThrow());
++        assertEquals(expected.path("body"), JSON.readTree(actual.body()));
++    }
++
++    private static HttpResponse<String> request(String method, String path, String scenario) throws Exception {
++        try (HttpClient client = HttpClient.newHttpClient()) {
++            var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + server.getAddress().getPort() + path))
++                    .method(method, HttpRequest.BodyPublishers.noBody());
++            if (scenario != null) {
++                request.header("X-DevCheck-Fixture", scenario);
++            }
++            return client.send(request.build(), HttpResponse.BodyHandlers.ofString());
++        }
++    }
++
++    private static JsonNode resource(String path) throws Exception {
++        try (InputStream input = Objects.requireNonNull(ContractSmokeTest.class.getResourceAsStream(path))) {
++            return JSON.readTree(input);
++        }
++    }
++}
+diff --git a/devcheck-contracts/src/test/java/edu/devcheck/contracts/FixtureServer.java b/devcheck-contracts/src/test/java/edu/devcheck/contracts/FixtureServer.java
+new file mode 100644
+index 0000000..7515635
+--- /dev/null
++++ b/devcheck-contracts/src/test/java/edu/devcheck/contracts/FixtureServer.java
+@@ -0,0 +1,117 @@
++package edu.devcheck.contracts;
++
++import com.fasterxml.jackson.databind.JsonNode;
++import com.fasterxml.jackson.databind.ObjectMapper;
++import com.sun.net.httpserver.HttpExchange;
++import com.sun.net.httpserver.HttpServer;
++
++import java.io.IOException;
++import java.io.InputStream;
++import java.net.InetSocketAddress;
++import java.util.ArrayList;
++import java.util.List;
++import java.util.Map;
++import java.util.Objects;
++import java.util.concurrent.CountDownLatch;
++import java.util.regex.Pattern;
++
++/** Read-only, loopback HTTP fixture for parallel desktop and backend development. */
++public final class FixtureServer {
++    private static final ObjectMapper JSON = new ObjectMapper();
++    private static final String SCENARIO_HEADER = "X-DevCheck-Fixture";
++
++    private FixtureServer() {
++    }
++
++    public static void main(String[] args) throws Exception {
++        int port = Integer.getInteger("devcheck.fixture.port", 18080);
++        HttpServer server = start(port);
++        try {
++            System.out.println("DevCheck FIXTURE (synthetic) http://127.0.0.1:" + server.getAddress().getPort());
++            new CountDownLatch(1).await();
++        } finally {
++            server.stop(0);
++        }
++    }
++
++    static HttpServer start(int port) throws IOException {
++        List<Route> routes = loadRoutes();
++        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", port), 0);
++        server.createContext("/", exchange -> respond(exchange, routes));
++        server.start();
++        return server;
++    }
++
++    private static List<Route> loadRoutes() throws IOException {
++        List<Route> routes = new ArrayList<>();
++        try (InputStream input = Objects.requireNonNull(
++                FixtureServer.class.getResourceAsStream("/http-fixtures.json"))) {
++            for (JsonNode definition : JSON.readTree(input)) {
++                routes.add(new Route(
++                        definition.path("method").asText(),
++                        definition.path("path").asText(),
++                        definition.path("defaultResponse"),
++                        definition.path("scenarios")));
++            }
++        }
++        return routes;
++    }
++
++    private static void respond(HttpExchange exchange, List<Route> routes) throws IOException {
++        try (exchange) {
++            exchange.getResponseHeaders().set("X-DevCheck-Mode", "FIXTURE");
++            String path = exchange.getRequestURI().getPath();
++            String method = exchange.getRequestMethod();
++            String scenario = exchange.getRequestHeaders().getFirst(SCENARIO_HEADER);
++            for (Route route : routes) {
++                if (!route.matches(method, path)) {
++                    continue;
++                }
++                JsonNode result = scenario == null
++                        ? route.defaultResponse() : route.scenarios().get(scenario);
++                if (result == null) {
++                    send(exchange, 400, error("INVALID_INPUT", "Unknown fixture scenario"));
++                    return;
++                }
++                send(exchange, result.path("status").asInt(), result.path("body"));
++                return;
++            }
++            send(exchange, 404, error("NOT_FOUND", "Unknown fixture route"));
++        }
++    }
++
++    private static Map<String, String> error(String code, String message) {
++        return Map.of("code", code, "message", message, "requestId", "fixture");
++    }
++
++    private static void send(HttpExchange exchange, int status, Object body) throws IOException {
++        byte[] payload = JSON.writeValueAsBytes(body);
++        exchange.getResponseHeaders().set("Content-Type", "application/json; charset=utf-8");
++        exchange.sendResponseHeaders(status, payload.length);
++        exchange.getResponseBody().write(payload);
++    }
++
++    private record Route(String method, String path, JsonNode defaultResponse, JsonNode scenarios) {
++        boolean matches(String requestMethod, String requestPath) {
++            if (!method.equals(requestMethod)) {
++                return false;
++            }
++            String[] expected = path.split("/", -1);
++            String[] actual = requestPath.split("/", -1);
++            if (expected.length != actual.length) {
++                return false;
++            }
++            for (int i = 0; i < expected.length; i++) {
++                String segment = expected[i];
++                if (segment.startsWith("{") && segment.endsWith("}")) {
++                    if (!Pattern.matches("[A-Za-z0-9._-]+", actual[i])) {
++                        return false;
++                    }
++                } else if (!segment.equals(actual[i])) {
++                    return false;
++                }
++            }
++            return true;
++        }
++    }
++}
+diff --git a/devcheck-contracts/src/test/resources/http-fixtures.json b/devcheck-contracts/src/test/resources/http-fixtures.json
+new file mode 100644
+index 0000000..081ea7c
+--- /dev/null
++++ b/devcheck-contracts/src/test/resources/http-fixtures.json
+@@ -0,0 +1,562 @@
++[
++  {
++    "path": "/api/health/live",
++    "method": "GET",
++    "defaultResponse": {
++      "status": 200,
++      "body": {
++        "status": "UP",
++        "mode": "FIXTURE"
++      }
++    },
++    "scenarios": {}
++  },
++  {
++    "path": "/api/health/ready",
++    "method": "GET",
++    "defaultResponse": {
++      "status": 200,
++      "body": {
++        "status": "UP",
++        "mode": "FIXTURE"
++      }
++    },
++    "scenarios": {
++      "unavailable": {
++        "status": 503,
++        "body": {
++          "status": "DOWN",
++          "mode": "FIXTURE"
++        }
++      }
++    }
++  },
++  {
++    "path": "/api/projects",
++    "method": "GET",
++    "defaultResponse": {
++      "status": 200,
++      "body": [
++        {
++          "projectId": "project-demo",
++          "name": "DevCheck Demo",
++          "createdAt": "2026-12-11T08:00:00Z"
++        }
++      ]
++    },
++    "scenarios": {}
++  },
++  {
++    "path": "/api/projects",
++    "method": "POST",
++    "defaultResponse": {
++      "status": 201,
++      "body": {
++        "projectId": "project-demo",
++        "name": "DevCheck Demo",
++        "createdAt": "2026-12-11T08:00:00Z"
++      }
++    },
++    "scenarios": {}
++  },
++  {
++    "path": "/api/projects/{projectId}",
++    "method": "GET",
++    "defaultResponse": {
++      "status": 200,
++      "body": {
++        "project": {
++          "projectId": "project-demo",
++          "name": "DevCheck Demo",
++          "createdAt": "2026-12-11T08:00:00Z"
++        },
++        "criteria": [
++          {
++            "acId": "AC-DEMO-01",
++            "revision": 1,
++            "text": "拒绝负价格",
++            "selectedPaths": [
++              "src/main/java/demo/Price.java"
++            ]
++          }
++        ],
++        "latestSnapshotId": "snapshot-demo"
++      }
++    },
++    "scenarios": {
++      "missing": {
++        "status": 404,
++        "body": {
++          "code": "NOT_FOUND",
++          "message": "Resource not found",
++          "requestId": "fixture"
++        }
++      }
++    }
++  },
++  {
++    "path": "/api/projects/{projectId}/criteria",
++    "method": "POST",
++    "defaultResponse": {
++      "status": 201,
++      "body": {
++        "acId": "AC-DEMO-01",
++        "revision": 1,
++        "text": "拒绝负价格",
++        "selectedPaths": [
++          "src/main/java/demo/Price.java"
++        ]
++      }
++    },
++    "scenarios": {
++      "conflict": {
++        "status": 409,
++        "body": {
++          "code": "SNAPSHOT_CONFLICT",
++          "message": "Revision or snapshot changed",
++          "requestId": "fixture"
++        }
++      }
++    }
++  },
++  {
++    "path": "/api/projects/{projectId}/criteria/{acId}",
++    "method": "GET",
++    "defaultResponse": {
++      "status": 200,
++      "body": {
++        "acId": "AC-DEMO-01",
++        "revision": 1,
++        "text": "拒绝负价格",
++        "selectedPaths": [
++          "src/main/java/demo/Price.java"
++        ]
++      }
++    },
++    "scenarios": {
++      "missing": {
++        "status": 404,
++        "body": {
++          "code": "NOT_FOUND",
++          "message": "Resource not found",
++          "requestId": "fixture"
++        }
++      }
++    }
++  },
++  {
++    "path": "/api/projects/{projectId}/snapshots",
++    "method": "POST",
++    "defaultResponse": {
++      "status": 201,
++      "body": {
++        "snapshotId": "snapshot-demo",
++        "manifest": [
++          {
++            "path": "src/main/java/demo/Price.java",
++            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
++          }
++        ],
++        "chunks": [
++          {
++            "sourceId": "src-price-1",
++            "path": "src/main/java/demo/Price.java",
++            "startLine": 1,
++            "text": "package demo;"
++          }
++        ]
++      }
++    },
++    "scenarios": {
++      "conflict": {
++        "status": 409,
++        "body": {
++          "code": "SNAPSHOT_CONFLICT",
++          "message": "Revision or snapshot changed",
++          "requestId": "fixture"
++        }
++      }
++    }
++  },
++  {
++    "path": "/api/projects/{projectId}/snapshots/{snapshotId}",
++    "method": "GET",
++    "defaultResponse": {
++      "status": 200,
++      "body": {
++        "snapshotId": "snapshot-demo",
++        "manifest": [
++          {
++            "path": "src/main/java/demo/Price.java",
++            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
++          }
++        ],
++        "chunks": [
++          {
++            "sourceId": "src-price-1",
++            "path": "src/main/java/demo/Price.java",
++            "startLine": 1,
++            "text": "package demo;"
++          }
++        ]
++      }
++    },
++    "scenarios": {
++      "missing": {
++        "status": 404,
++        "body": {
++          "code": "NOT_FOUND",
++          "message": "Resource not found",
++          "requestId": "fixture"
++        }
++      }
++    }
++  },
++  {
++    "path": "/api/projects/{projectId}/mappings",
++    "method": "POST",
++    "defaultResponse": {
++      "status": 201,
++      "body": {
++        "acId": "AC-DEMO-01",
++        "revision": 1,
++        "requiredTestcaseKeys": [
++          "demo.PriceTest#rejectsNegative"
++        ],
++        "reviewer": "fixture-reviewer"
++      }
++    },
++    "scenarios": {
++      "conflict": {
++        "status": 409,
++        "body": {
++          "code": "SNAPSHOT_CONFLICT",
++          "message": "Revision or snapshot changed",
++          "requestId": "fixture"
++        }
++      }
++    }
++  },
++  {
++    "path": "/api/projects/{projectId}/mappings",
++    "method": "GET",
++    "defaultResponse": {
++      "status": 200,
++      "body": [
++        {
++          "acId": "AC-DEMO-01",
++          "revision": 1,
++          "requiredTestcaseKeys": [
++            "demo.PriceTest#rejectsNegative"
++          ],
++          "reviewer": "fixture-reviewer"
++        }
++      ]
++    },
++    "scenarios": {}
++  },
++  {
++    "path": "/api/projects/{projectId}/draft-jobs",
++    "method": "POST",
++    "defaultResponse": {
++      "status": 202,
++      "body": {
++        "jobId": "job-draft-demo",
++        "status": "QUEUED",
++        "kind": "DRAFT"
++      }
++    },
++    "scenarios": {
++      "conflict": {
++        "status": 409,
++        "body": {
++          "code": "SNAPSHOT_CONFLICT",
++          "message": "Revision or snapshot changed",
++          "requestId": "fixture"
++        }
++      },
++      "unavailable": {
++        "status": 503,
++        "body": {
++          "code": "NOT_IMPLEMENTED",
++          "message": "Handler not registered",
++          "requestId": "fixture"
++        }
++      }
++    }
++  },
++  {
++    "path": "/api/jobs/{jobId}",
++    "method": "GET",
++    "defaultResponse": {
++      "status": 200,
++      "body": {
++        "jobId": "job-draft-demo",
++        "status": "SUCCEEDED",
++        "kind": "DRAFT",
++        "draft": {
++          "draftId": "draft-demo",
++          "snapshotId": "snapshot-demo",
++          "acId": "AC-DEMO-01",
++          "revision": 1,
++          "status": "REVIEW_REQUIRED",
++          "relativeTestPath": "src/test/java/demo/PriceTest.java",
++          "code": "package demo;",
++          "draftHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
++          "sourceRefs": [
++            "src-price-1"
++          ]
++        }
++      }
++    },
++    "scenarios": {
++      "missing": {
++        "status": 404,
++        "body": {
++          "code": "NOT_FOUND",
++          "message": "Resource not found",
++          "requestId": "fixture"
++        }
++      },
++      "queued": {
++        "status": 200,
++        "body": {
++          "jobId": "job-draft-demo",
++          "status": "QUEUED",
++          "kind": "DRAFT"
++        }
++      },
++      "timeout": {
++        "status": 200,
++        "body": {
++          "jobId": "job-draft-demo",
++          "status": "TIMEOUT",
++          "kind": "DRAFT",
++          "error": {
++            "code": "MODEL_TIMEOUT",
++            "message": "Model did not return",
++            "requestId": "fixture"
++          }
++        }
++      },
++      "change": {
++        "status": 200,
++        "body": {
++          "jobId": "job-change-demo",
++          "status": "SUCCEEDED",
++          "kind": "CHANGE",
++          "changeReport": {
++            "reportId": "change-demo",
++            "baselineCommitSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
++            "workingTreeSnapshotId": "tree-demo",
++            "changes": [
++              {
++                "changeId": "change-1",
++                "path": "src/main/java/demo/Price.java",
++                "type": "MODIFIED",
++                "layers": [
++                  "UNSTAGED"
++                ],
++                "sourceRefs": [
++                  "src-price-1"
++                ]
++              }
++            ],
++            "impacts": [
++              {
++                "impactId": "impact-1",
++                "path": "src/main/java/demo/Order.java",
++                "reason": "Imports Price",
++                "sourceRefs": [
++                  "src-price-1"
++                ]
++              }
++            ],
++            "suggestedChecks": [
++              {
++                "text": "Confirm negative price validation",
++                "sourceRefs": [
++                  "src-price-1"
++                ]
++              }
++            ]
++          }
++        }
++      }
++    }
++  },
++  {
++    "path": "/api/projects/{projectId}/runs",
++    "method": "POST",
++    "defaultResponse": {
++      "status": 201,
++      "body": [
++        {
++          "runId": "run-demo",
++          "snapshotId": "snapshot-demo",
++          "acId": "AC-DEMO-01",
++          "revision": 1,
++          "status": "VERIFIED",
++          "reasonCodes": [],
++          "evidenceIds": [
++            "evidence-fixture-1"
++          ],
++          "explanation": "Fixture response"
++        }
++      ]
++    },
++    "scenarios": {
++      "conflict": {
++        "status": 409,
++        "body": {
++          "code": "SNAPSHOT_CONFLICT",
++          "message": "Revision or snapshot changed",
++          "requestId": "fixture"
++        }
++      },
++      "unavailable": {
++        "status": 503,
++        "body": {
++          "code": "NOT_IMPLEMENTED",
++          "message": "Handler not registered",
++          "requestId": "fixture"
++        }
++      }
++    }
++  },
++  {
++    "path": "/api/projects/{projectId}/acceptance-reports",
++    "method": "GET",
++    "defaultResponse": {
++      "status": 200,
++      "body": [
++        {
++          "runId": "run-demo",
++          "snapshotId": "snapshot-demo",
++          "acId": "AC-DEMO-01",
++          "revision": 1,
++          "status": "VERIFIED",
++          "reasonCodes": [],
++          "evidenceIds": [
++            "evidence-fixture-1"
++          ],
++          "explanation": "Fixture response"
++        }
++      ]
++    },
++    "scenarios": {
++      "failed": {
++        "status": 200,
++        "body": [
++          {
++            "runId": "run-demo",
++            "snapshotId": "snapshot-demo",
++            "acId": "AC-DEMO-01",
++            "revision": 1,
++            "status": "FAILED",
++            "reasonCodes": [
++              "TEST_FAILED"
++            ],
++            "evidenceIds": [
++              "evidence-fixture-1"
++            ],
++            "explanation": "Fixture: assertion failed"
++          }
++        ]
++      },
++      "missingEvidence": {
++        "status": 200,
++        "body": [
++          {
++            "runId": "run-demo",
++            "snapshotId": "snapshot-demo",
++            "acId": "AC-DEMO-01",
++            "revision": 1,
++            "status": "NEEDS_EVIDENCE",
++            "reasonCodes": [
++              "NO_MAPPING"
++            ],
++            "evidenceIds": [],
++            "explanation": "Fixture: missing mapping"
++          }
++        ]
++      }
++    }
++  },
++  {
++    "path": "/api/projects/{projectId}/change-jobs",
++    "method": "POST",
++    "defaultResponse": {
++      "status": 202,
++      "body": {
++        "jobId": "job-change-demo",
++        "status": "QUEUED",
++        "kind": "CHANGE"
++      }
++    },
++    "scenarios": {
++      "conflict": {
++        "status": 409,
++        "body": {
++          "code": "SNAPSHOT_CONFLICT",
++          "message": "Revision or snapshot changed",
++          "requestId": "fixture"
++        }
++      },
++      "unavailable": {
++        "status": 503,
++        "body": {
++          "code": "NOT_IMPLEMENTED",
++          "message": "Handler not registered",
++          "requestId": "fixture"
++        }
++      }
++    }
++  },
++  {
++    "path": "/api/projects/{projectId}/change-reports",
++    "method": "GET",
++    "defaultResponse": {
++      "status": 200,
++      "body": [
++        {
++          "reportId": "change-demo",
++          "baselineCommitSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
++          "workingTreeSnapshotId": "tree-demo",
++          "changes": [
++            {
++              "changeId": "change-1",
++              "path": "src/main/java/demo/Price.java",
++              "type": "MODIFIED",
++              "layers": [
++                "UNSTAGED"
++              ],
++              "sourceRefs": [
++                "src-price-1"
++              ]
++            }
++          ],
++          "impacts": [
++            {
++              "impactId": "impact-1",
++              "path": "src/main/java/demo/Order.java",
++              "reason": "Imports Price",
++              "sourceRefs": [
++                "src-price-1"
++              ]
++            }
++          ],
++          "suggestedChecks": [
++            {
++              "text": "Confirm negative price validation",
++              "sourceRefs": [
++                "src-price-1"
++              ]
++            }
++          ]
++        }
++      ]
++    },
++    "scenarios": {}
++  }
++]
+diff --git a/docs/decisions.md b/docs/decisions.md
+new file mode 100644
+index 0000000..0dae668
+--- /dev/null
++++ b/docs/decisions.md
+@@ -0,0 +1,144 @@
++# decisions.md · AI4SE 对话摘要与团队决定
++
++项目负责人完成需求分析和技术设计，并负责发布前基座。Codex 协助核对最终任务书、整理成文、搭建和验证基座以及准备实施工单。提交要求以正式 Assignment B 第 2–3 页为准。
++
++## 记录方式
++
++- 本文件上半部分按五个阶段总结目标、交给 AI 的工作、实际产出、人工检查和证据。每个阶段至少引用一个真实相关 Git commit，并保存在该阶段使用的代码、检查结果及引用 commit 的变更补丁。英文报告的 AI4SE 部分也按五个阶段分别写。
++- 下半部分按 Issue 保存 **一份 1–3 段的摘要**。按发生顺序保留关键提示、AI 的关键回复和有影响的后续指令，必要时在段落内摘录短句。总结团队采纳、修改或拒绝的内容及理由，注明实际检查结果。省略例行问答和重复调试。跨阶段沿用同一份摘要的链接。
++- 实施 AI 只更新当前 Issue 的段落，使用其验收记录的实际路径。阶段验收时统一更新阶段记录。真实验证结果及引用 commit 的补丁产生后放入 `evidence/`，并随源码提交。补丁使用 `git show --format=fuller --stat --patch <commit>` 导出。清除凭据和个人数据，未发生项标记待补。
++
++五阶段：[需求](#requirements) · [设计与计划](#design-and-planning) · [实现](#implementation) · [测试与审查](#testing-and-review) · [交付](#delivery)
++
++## Requirements
++
++**需求分析**
++
++状态：负责人已完成需求分析。四人正式分配和后续产品验收按实际进展记录。
++
++用户选择 DevCheck 作为四人期末项目。目标是在交付 Java/Maven 项目之前，从用户录入的验收条件和所选源文件生成 JUnit 5 测试草稿。用户审核后在本机运行，系统根据当次真实报告把每条条件标为通过、失败或缺少证据。另一个流程比较 Git 基准与当前工作区，列出实际改动、可能影响及验证建议。选题约定 JavaFX 桌面端、Jakarta EE 后端和 PostgreSQL。
++
++需求分析和设计由项目负责人完成。负责人请 AI 核对任务书、整理分工和验收标准。早期 PDF 为 Assignment A，材料更新后已逐页核对 Assignment B。正式要求包括多层 Jakarta EE 应用、至少三项工程亮点和贯穿五个阶段的 AI4SE 证据。AI 建议用真实 LLM、全面测试和容器化对应三个条目，具体完成判据已进 M4。用户明确由 AI 完成 Issue，上一阶段完成后下一阶段各包都可以开工，并采用每个 Issue 1–3 段的 AI 对话摘要。原计划由 32 项合并为 12 个工作包。负责人随后将需求、设计和基础搭建归入自己的发布准备，留下 11 个实施 Issue。
++
++AC 的硬边界是人工批准本机写入/执行、实际报告与源码/测试/需求版本一致、Java 形成验收结果、模型解释保留来源。需求与 Issue 的对应关系可在总表逐项追踪。当前已核对任务书、项目选题和计划中的 28 条 AC，三项亮点仍以后续实测为准。
++
++| 项目 | 当前记录 |
++| --- | --- |
++| 课程来源 | Assignment B (Final Project) 任务书 |
++| 关键交流 | [发布前工作](#发布前工作) |
++| 实际产出 | [需求规格](spec.md)和[技术设计](design.md) · [28 条 AC](spec.md#逐条验收条件) · [阶段验收](tasks.md#milestone-验收) |
++| 人工已明确 | 四人分工、AI 执行、粗粒度工作包、阶段就绪规则、每包 1–3 段、按需创建代码目录 |
++| 实施前团队确认 | 成员身份与排期、Jakarta EE 运行时部署配置、模型服务和预算，以及产品最终验收 |
++| 实际验证 | 已读取正式任务书并走查计划。规格保留 28 条 AC，发布列表包含 11 个实施 Issue 和 5 个 Milestone，五个 AI4SE 阶段均有记录位置。产品实测待执行。 |
++| Git commit、补丁 | 待项目实际提交后补记 |
++
++## Design and planning
++
++**设计与计划**
++
++项目负责人完成架构、模块划分、数据和接口设计。AI 协助整理为 `design.md`，核对阶段依赖，把后端和桌面的并行分工落实为可运行的公共契约和 HTTP 替身。负责人明确基础搭建属于发布前工作，团队 Issue 从实施开始。
++
++- 产出：[技术设计](design.md)、[共享 HTTP 契约](../devcheck-contracts/src/main/resources/openapi.json)、[实施与领取计划](tasks.md)。
++- 核验：发布清单只含 DEV-002 至 DEV-012。DEV-002 可按真实数据库配置开发，DEV-003 可按固定替身独立开发。
++- 相关交流：[发布前工作](#发布前工作)。关联 commit 在本地基座提交后补记。
++
++## Implementation
++
++**实现**
++
++负责人委托 AI 搭建发布前基座。新增 Maven Wrapper、根 POM、共享契约模块、17 个 HTTP 操作的开发样例、只监听本机的替身及 PostgreSQL 16 开发配置。后端、桌面与其他产品实现留给 DEV-002 至 DEV-012。
++
++- 产出：[根构建](../pom.xml)、[公共契约](../devcheck-contracts/pom.xml)、[数据库开发配置](../deploy/compose.dev.yaml)。
++- 核验：见 [发布前验证](../evidence/pre-release/verification.md)。关联 commit 在本地基座提交后补记。
++
++## Testing and review
++
++**测试与审查**
++
++用 Temurin JDK 21 和 Maven 3.9.11 执行 `mvnw clean verify`。3 个测试通过、失败 0、错误 0、跳过 0。覆盖 17 个 HTTP 操作、所声明的替身错误场景、三态验收和未知路由。替身结果只计为基座验证。真实 Jakarta EE / PostgreSQL 整体联调由 DEV-002 实施。
++
++- 证据：[发布前验证](../evidence/pre-release/verification.md)。关联 commit 在本地基座提交后补记。
++
++## Delivery
++
++**交付**
++
++负责人明确本轮仅完成发布前准备。AI 整理了 11 个可复制发布的实施 Issue、5 个 Milestone、领取顺序和启动说明。远程仓库、推送、GitHub Issue、组员仓库访问以及最终课程提交均待后续实际操作。
++
++- 产出：[发布与领取说明](tasks.md#发布与领取)、[本地启动](../README.md#本地启动)。提交或发布后在此补真实链接、决定、验证和相关 Git commit。
++
++## 发布前工作
++
++负责人说明需求分析和设计由自己完成，要求 AI 协助把基础工程搭好，等发布后让组员直接领取实际实施任务，并将自己在发布前的工作纳入记录。AI 将原设计与搭建工单移出待发布列表，保留实施编号 DEV-002 至 DEV-012。已有需求和设计纳入 `spec.md` 与 `design.md`，由可构建的公共契约、样例和开发配置承接。
++
++负责人随后说明还没有发 Git，让 AI 先完成发布前的操作，特别是文档。AI 依此整理了开工条件、完整工单正文、阶段验收、README 和本记录，并验证 Maven 构建与 HTTP 替身。待仓库实际发布后，再补推送、Issue 链接及组员领取或授权结果。相关事实与检查见 [发布前验证](../evidence/pre-release/verification.md)。
++
++## 按 Issue 的对话与决定
++
++[DEV-002](#issue-dev-002) · [DEV-003](#issue-dev-003) · [DEV-004](#issue-dev-004) · [DEV-005](#issue-dev-005) · [DEV-006](#issue-dev-006) · [DEV-007](#issue-dev-007) · [DEV-008](#issue-dev-008) · [DEV-009](#issue-dev-009) · [DEV-010](#issue-dev-010) · [DEV-011](#issue-dev-011) · [DEV-012](#issue-dev-012)
++
++### Issue DEV-002
++
++状态：待开始。
++
++开始后在本节填写 1–3 段摘要。 [工作包](tasks.md#dev-002)
++
++### Issue DEV-003
++
++状态：待开始。
++
++开始后在本节填写 1–3 段摘要。 [工作包](tasks.md#dev-003)
++
++### Issue DEV-004
++
++状态：待开始。
++
++开始后在本节填写 1–3 段摘要。 [工作包](tasks.md#dev-004)
++
++### Issue DEV-005
++
++状态：待开始。
++
++开始后在本节填写 1–3 段摘要。 [工作包](tasks.md#dev-005)
++
++### Issue DEV-006
++
++状态：待开始。
++
++开始后在本节填写 1–3 段摘要。 [工作包](tasks.md#dev-006)
++
++### Issue DEV-007
++
++状态：待开始。
++
++开始后在本节填写 1–3 段摘要。 [工作包](tasks.md#dev-007)
++
++### Issue DEV-008
++
++状态：待开始。
++
++开始后在本节填写 1–3 段摘要。 [工作包](tasks.md#dev-008)
++
++### Issue DEV-009
++
++状态：待开始。
++
++开始后在本节填写 1–3 段摘要。 [工作包](tasks.md#dev-009)
++
++### Issue DEV-010
++
++状态：待开始。
++
++开始后在本节填写 1–3 段摘要。 [工作包](tasks.md#dev-010)
++
++### Issue DEV-011
++
++状态：待开始。
++
++开始后在本节填写 1–3 段摘要。 [工作包](tasks.md#dev-011)
++
++### Issue DEV-012
++
++状态：待开始。
++
++开始后在本节填写 1–3 段摘要。 [工作包](tasks.md#dev-012)
+diff --git a/docs/design.md b/docs/design.md
+new file mode 100644
+index 0000000..039dd67
+--- /dev/null
++++ b/docs/design.md
+@@ -0,0 +1,120 @@
++# design.md · DevCheck 技术设计
++
++本文件记录项目负责人完成的架构、模块、数据与接口设计。仓库内的 [OpenAPI](../devcheck-contracts/src/main/resources/openapi.json) 是组员实现共享的 HTTP 契约。产品规则和验收条件见 [spec.md](spec.md)。
++
++## 部署与职责
++
++~~~mermaid
++flowchart LR
++  U[开发者] --> F[JavaFX 桌面]
++  F --> L[本地适配层]
++  L --> W[本地源码 / Git / Maven / Surefire]
++  F -->|HTTP REST: 明确上传的快照| S[Jakarta EE 后端]
++  S --> C[证据判定与模型校验]
++  S --> P[(PostgreSQL)]
++  S -->|受控上下文| M[LLM API]
++~~~
++
++JavaFX 在用户本机；后端和数据库运行于 Docker Compose。用户本地文件只由本地适配层读取、写入和执行，后端不能根据 D:\ 路径去读客户端磁盘。服务端不能执行用户 Maven，也不能让模型返回的命令直接进入进程执行器。首版为单用户、环回接口；远程多人部署涉及认证隔离，另开范围评审后实施。
++
++## 模块依赖
++
++- contracts：不依赖 JavaFX/JPA，承载 DTO、状态和错误协议。
++- core → contracts：DEV-005 新建，承载 Surefire 解析、映射与 EvidenceEngine。
++- local → contracts：DEV-003 新建本地路径、审批与执行能力；DEV-006 扩展 GitAnalyzer、DiffFacts 和 ImpactGraph。
++- ai → contracts：DEV-004 新建模型客户端和解释 Provider，只读取报告 DTO；DEV-007 扩展变更建议。
++- server → contracts：DEV-002 建立 REST、仓储和 SPI，M1 只能通过测试处理器验证通用作业。M2 按实际交付增加 ai、core 适配，二者可以按契约各自接入，不相互依赖。
++- desktop → local/contracts：JavaFX + HTTP client；不能直接依赖服务器 JPA 实体或直连数据库。
++- it → 公共契约/必要测试支持：连接实际部署的后端与 PostgreSQL；不依赖开发者数据库残留。
++- demo 是独立被测项目。其故意失败分支不能使产品 reactor 永久失败。
++
++## Java 实现接口
++
++~~~java
++interface ModelClient {
++    ModelResponse generate(ModelRequest request);
++}
++interface ProjectBoundary {
++    Path requireInsideRoot(Path root, Path candidate);
++}
++interface MavenRunner {
++    RunResult runApprovedTest(RunApproval approval);
++}
++interface GitAnalyzer {
++    ChangeSet compareToWorktree(Path repository, String baselineCommitSha);
++}
++interface EvidenceEngine {
++    AcceptanceReport evaluate(EvidenceBundle evidence, AcceptanceMapping mapping);
++}
++interface DraftValidator {
++    ValidatedDraft validate(Draft draft, AllowedContext context);
++}
++~~~
++
++审批对象保存 projectId、sourceSnapshotId、AC revision、draftHash、testSuiteHash/目标路径、动作与时间；内容变化后必须重新确认。模型既不能产生有效审批对象，也不能替用户批准。
++
++错误至少区分 INVALID_INPUT、PATH_OUTSIDE_PROJECT、SNAPSHOT_CONFLICT、INVALID_DRAFT、MODEL_TIMEOUT、MAVEN_TIMEOUT、NO_REPORT、REPORT_INVALID、DB_UNAVAILABLE。HTTP 错误使用可解析 code/message/requestId；非法输入 400、版本冲突 409，内部错误不返回堆栈与凭据。
++
++## 数据模型
++
++| 实体/聚合 | 关键字段与约束 |
++| --- | --- |
++| Project | id、name、createdAt；本地路径由桌面端维护，不作为服务端文件访问依据 |
++| AcceptanceCriterion | projectId、stableId、revision、text、selectedFiles；项目内 stableId + revision 唯一 |
++| SourceSnapshot | projectId、id、manifest、contentHashes、selectedChunks；不可变 |
++| TestDraft | id、snapshotId、AC revision、model/provenance、code、draftHash、REVIEW_REQUIRED/APPROVED/REJECTED |
++| AcceptanceMapping | AC revision、requiredTestcaseKeys、reviewer、reviewedAt；必需测试必须非空才可能 VERIFIED |
++| TestRun | id、snapshotId、testSuiteHash、startedAt/endedAt、exitCode、runStatus、完整性与前后 hash |
++| TestEvidence | runId、relativeReportPath、reportHash、testcaseKey、原始 XML 与解析状态；限制大小/禁外部实体 |
++| AcceptanceReport | snapshotId、AC revision、runId、deterministicStatus、evidenceIds、explanation 及解释校验结果 |
++| AnalysisJob | jobId、type、idempotencyKey、status、startedAt/deadline、version、error；唯一请求键 |
++| ChangeReport | baselineCommitSha、workingTreeSnapshotId、diff facts、possible impacts、建议及来源 ID |
++| AuditEvent | projectId、jobId、动作、时间、脱敏结果；与对应结果同事务保存 |
++
++JPA 乐观版本处理冲突，结果写入与审计同一事务；单 PostgreSQL 资源事务不包装成“跨资源 JTA 协调亮点”。大段源码与 XML 保存有大小限制，后续可移对象存储但首版不做。
++
++## REST 契约
++
++所有写请求先校验 projectId、所属快照与版本；请求和响应的字段定义及示例以仓库内 OpenAPI 为准，下面列出主要流程。
++
++| 方法与路径 | 作用 |
++| --- | --- |
++| GET /api/health/live、/api/health/ready | 进程存活 / 能否实际连接和使用数据库 |
++| POST /api/projects；GET /api/projects/{id} | 创建与恢复项目 |
++| POST /api/projects/{id}/criteria | 添加/更新带 expectedRevision 的 AC |
++| POST /api/projects/{id}/snapshots | 保存明确选择的内容与 manifest |
++| POST /api/projects/{id}/draft-jobs | 以 snapshot、AC revision 申请测试草稿 |
++| GET /api/jobs/{jobId} | 查询有限状态异步模型任务 |
++| POST /api/projects/{id}/mappings | 保存人工确认的 AC → testcase 映射 |
++| POST /api/projects/{id}/runs | 上传原始报告与运行元数据，服务器重新校验并判定 |
++| GET /api/projects/{id}/acceptance-reports | 获取对应版本的确定性验收及合规解释 |
++| POST /api/projects/{id}/change-jobs | 上传差异事实、baseline SHA 与工作区快照，生成建议 |
++| GET /api/projects/{id}/change-reports | 查看历史变更报告 |
++
++审批和 Maven 运行是桌面本地动作；服务端返回草稿并不等于授予本机执行权限。
++
++## 接口负责人和基座
++
++- DEV-002 实现项目、AC、快照、映射与历史的读写，负责共享作业路由、job 查询、报告和验证仓储、真实 DB 集成入口。OpenAPI 已定义项目列表和详情、指定 AC revision、映射、报告筛选及恢复读写。
++- DEV-004 负责草稿作业处理器与解释 Provider。DEV-005 负责上传报告、确定性判定与验收报告查询。DEV-007 负责变更作业处理器和历史查询。DEV-003、DEV-008 按同一协议实现相应桌面调用。
++- OpenAPI 在 `devcheck-contracts/src/main/resources/openapi.json`，测试替身在 `devcheck-contracts/src/test/`。job 从提交端点返回 `202` 和 `jobId`，客户端查询 job，成功后读取 `draft` 或 `changeReport`。共享 Java 作业与解释接口在 `devcheck-contracts/src/main/java/`。
++- testcase key 的基础形式为 `全限定类名#XML testcase.name`，保留参数化名称原样。若某运行出现重复 key，先判作映射歧义并显示缺少证据。`complete` 与源码/测试 hash、报告 hash、运行状态一同决定 run 是否可信。相同 `runId` + 同请求幂等返回已有报告，内容冲突返回 409。模型解释失败时仅回退解释字段。
++- 准备 10 个评估场景和预期的原始样本计划，约定单条 AC、所需源码、编译判据、引用集合和不允许的通过陈述。M3 在真实产品上冻结评估集版本，M4 用同一组场景进行实际评估。
++
++## 运行时 AI 契约
++
++| 功能 | 模型允许输出 | Java 必须校验 |
++| --- | --- | --- |
++| 测试草稿 | acId、snapshotId、relativeTestPath、code、sourceRefs | 精确字段/类型、当前 AC/快照、引用属于发送集合、src/test 目标范围、长度 |
++| 验收解释 | 已给定的 acId/status、说明文本、evidenceIds | status 与 EvidenceEngine 完全一致，所有 ID 均实际提供；不匹配回退确定性文本 |
++| 变更建议 | changeIds、possibleImpactIds、reason、suggestedChecks、sourceRefs | ID 存在且本次提供，建议不能变为自动执行动作；不编造验证结果 |
++
++合法格式与 ID 只能拦截可机器验证的错误；语义充分性仍需人检查。源码文本与 diff 只作数据；不因其中出现指令就改变权限。首版固定工作流，不向模型开放通用写文件/执行工具，也不引入不必要的工具循环。
++
++初始建议边界：单次模型 HTTP 30 秒、并发 2、一次草稿最多 8 个片段/总 32 KiB、单个文本文件 256 KiB、当次报告总量 10 MiB、Maven 运行 120 秒。参数作为首版起点，由对应实施 Issue 集中配置并测试边界，真实模型预算由团队填写。
++
++模型调用在数据库事务外，由受管理的有界后台任务处理；提交结果时新开短事务。超时/服务重启的运行中任务标失败或需重试，不承诺首版自动恢复长任务。Fake 仅用于确定性工程测试，真实模型验证独立开展。
++
++## 本地开发环境
++
++发布前基座使用 JDK 21、Maven Wrapper 3.9.11，父 POM 固定 Jakarta EE 10 API、JavaFX 21.0.11 和 JUnit 5。后端使用支持 Java 21 的 Jakarta EE 10 运行时，DEV-002 以 WildFly 35 系列为基准固定版本、WAR 部署方式和驱动。PostgreSQL 16 的开发配置在 `deploy/compose.dev.yaml`，连接为 `jdbc:postgresql://127.0.0.1:55432/devcheck`，默认用户为 `devcheck`，密码从开发环境读取。M4 再容器化真实后端。
+diff --git a/docs/spec.md b/docs/spec.md
+new file mode 100644
+index 0000000..21c88be
+--- /dev/null
++++ b/docs/spec.md
+@@ -0,0 +1,80 @@
++# spec.md · DevCheck 需求规格
++
++本文件记录项目负责人完成的需求分析，以正式 Assignment B (Final Project) 为课程依据。技术设计见 [design.md](design.md)，工作包见 [tasks.md](tasks.md)，实际需求分析和决定见 [decisions.md](decisions.md)。
++
++## 目标与范围
++
++用户打开自己的 Java/Maven 项目，为可验证需求录入 Acceptance Criteria（AC），选择相关源码。LLM 起草 JUnit 5 测试；用户审阅后在本机写入和运行。系统只根据当次真实测试报告、人工确认映射及匹配的代码/需求版本判定证据状态，并解释原因。用户还可选择 Git 分支作基准，查看当前工作区文本改动、可能受影响的组件及验证建议。
++
++首版支持单用户、本机 JavaFX、一个 Jakarta EE 后端、PostgreSQL、Java/Maven/JUnit 5、Surefire XML、Git 文本源码/配置。发布前基座固定 JDK 21 与 Maven Wrapper 版本。运行时与模型配置由实施负责人落实。
++
++不包含自动修复生产代码、模型自主执行命令、多语言测试框架、云端执行用户构建、完整跨语言调用图、Git push/commit、微服务拆分或任意 Agent 工具循环。检索可直接使用用户选定的带 ID 片段，不为完成 SE4AI 强制增加向量数据库或 RAG 指标。
++
++## 关键规则
++
++1. R1：每条 AC 有稳定 ID、文本和 revision；修改需求必须产生新版本。
++2. R2：模型只生成待审核草稿和解释；Java 校验输入/输出/引用并计算验收状态，用户决定写入和执行。
++3. R3：仅在所选项目根内处理明确选择的文件；上传前展示清单，不上传 .git、target、.env、密钥或整个工作区。
++4. R4：证据绑定项目、AC revision、源码快照、测试套件 hash、当次 runId 和报告 hash；无法匹配时不能复用为当前通过证据。
++5. R5：AC 与测试方法的映射由人确认，不用测试名相似度或模型判断来替代。
++6. R6：Git 事实与可能影响分开；所有建议保留来源，不声称推断已被验证。
++7. R7：失败、超时、无报告、空映射或旧报告均有明确状态；不能把“生成了测试”当成“测试通过”。
++
++## 版本与运行模型
++
++sourceSnapshotId 对应待验收的生产源码、pom.xml 和选定构建/配置文件内容清单及 hash；testSuiteHash 单独对应实际测试源与批准的测试草稿内容，避免生成测试本身使生产源码快照无意义失效。完整工作区的 Git 快照则覆盖本次分析范围内所有文本改动，包括测试文件。两类快照用途不同，不能混用。
++
++执行前后都核对生产源码/配置与测试套件 hash。执行期间变化时整次 run 标记 SNAPSHOT_CHANGED，已有报告不计为当前 AC 通过证据。生成草稿不改变 sourceSnapshotId；AC 修改、生产代码/构建配置修改都会使旧结果对当前版本失效。
++
++只有每条 AC 的人工确认必需测试集合非空、当次运行完整有效、各测试均实际通过且所有版本匹配，才标 VERIFIED。有效运行中任一必需测试 failure/error 为 FAILED。其余情况为 NEEDS_EVIDENCE，并给出 SKIPPED、NO_REPORT、NO_MAPPING、STALE 等原因。部分 XML 或非零退出码不能单独决定全部 AC；正常断言失败产生的完整报告仍可用于失败判定，编译失败/进程超时/报告不完整则不构成有效完成运行。
++
++VERIFIED 仅表示已通过映射测试验证，不证明自然语言需求被穷尽验证。测试映射正确性和测试本身充分性仍需人工审查。
++
++## 实施时仍需确认的团队信息
++
++- [ ] 真实姓名、学号、可投入时间及最终提交日期。
++- [ ] 同意首版范围、上述状态语义和上传源代码的边界；只使用团队有权提交给模型的样例/代码。
++- [ ] JDK、Jakarta EE 实现/镜像、模型供应商及 API 预算，固定依赖与许可证。
++- [ ] 审核与运行交互、源码/测试快照分离、Git 工作区差异范围。
++- [ ] 同意三亮点与项目自定质量目标；批准者和日期写入真实记录。
++
++## 逐条验收条件
++
++| AC | 输入或前置条件 | 可观察的预期结果 |
++| --- | --- | --- |
++| AC-01 | 打开含 pom.xml 的 demo；再打开无 pom 的空目录 | 前者导入成功；后者明确拒绝且无半成品项目记录 |
++| AC-02 | 选择 ../outside.java、根外符号链接、.env 或 target；选择根内 Foo.java | 越界/默认排除项不读取/不上传；合法文件显示相对路径并可选择 |
++| AC-03 | 添加 AC-PRICE-01“价格不得为负”，重复 ID、空文本，再编辑正常条目 | 拒绝重复和空值；正常编辑增加 revision，旧结果标过期 |
++| AC-04 | 用 snapshot S1、AC rev1 生成；改源码为 S2 或 AC rev2 | 原结果保持原始绑定；不作为当前验证结果；冲突请求不得覆盖旧快照 |
++| AC-05 | 合法 JSON；额外字段、缺字段、非法状态或普通文本 | 仅契约完全合法的响应进入后续检查；错误记录 INVALID_DRAFT |
++| AC-06 | 本次发送 chunk-01；模型引用 chunk-99 或未发送但存在的 chunk-02 | 两种非法引用均拒绝；合法 ID 也不等于其语义必然正确 |
++| AC-07 | 请求生成测试，但未批准；用户点击拒绝 | 仅展示 REVIEW_REQUIRED 草稿；不写入、不执行，拒绝无本地副作用 |
++| AC-08 | 批准写 src/test/java/PriceTest.java；目标已存在、越界或审批后内容变更 | 新合法文件可写；覆盖需再确认；越界和过期审批拒绝 |
++| AC-09 | 用户批准运行；模型返回“执行其他命令”；Maven 卡住 | 只按受控测试入口运行；模型命令无效；超过约定期限终止进程树并记录 TIMEOUT |
++| AC-10 | 含 pass/failure/error/skipped 的真实 XML；坏 XML、零测试、编译失败、残留旧 XML | 保留原始状态与来源；坏/空/旧报告和编译失败不能算完成通过；XML 不解析外部实体 |
++| AC-11 | AC1 映射两个精确 testcase key；只有相似名称或缺一个必需 testcase | 仅精确映射生效；无映射/缺测试标 NEEDS_EVIDENCE，不靠 AI 补全 |
++| AC-12 | 有效运行中 AC1 所有必需测试通过、AC2 有失败、AC3 无映射；再改变源码 | 分别 VERIFIED/FAILED/NEEDS_EVIDENCE；改变源码后原运行不能作为当前 VERIFIED |
++| AC-13 | Java 算出 AC2 FAILED，而模型称全部通过或引用无 evidenceId | 拒绝该解释，展示程序状态与确定性说明，原状态不变 |
++| AC-14 | 选择 main 分支；不存在分支；分支随后移动 | 固定本次 baseline SHA；非法分支失败；历史报告仍对应原 SHA |
++| AC-15 | 基准后提交、暂存、未暂存、未跟踪文本、删除、重命名、二进制文件 | 文本差异完整列出；重命名可降级删+增但不能漏；跳过内容说明原因 |
++| AC-16 | 改 PriceService，OrderService 有显式 import；无静态关系配置改动 | 报告指明直接变化及一跳可能影响与依据；配置只作事实/建议，不伪造调用关系 |
++| AC-17 | 保存 AC、草稿、执行和变更报告后重启服务 | PostgreSQL 查询返回同一历史内容、版本与来源，非内存演示 |
++| AC-18 | 同时启动正常模型任务与超时任务，并操作 JavaFX | 界面可用、正常任务独立完成，超时任务终止；状态和并发有上限 |
++| AC-19 | 写作业结果与审计间注入异常；重复 idempotencyKey 提交 | 同一事务全部回滚；重复请求不产生两个结果；模型网络等待不占长事务 |
++| AC-20 | Key 来自环境；上传文本含“忽略规则”；错误消息包含敏感头部 | 无密钥入 Git/镜像/日志；文本仅作为数据，不改变文件或执行权限 |
++| AC-21 | 运行发布候选的单元/Fake/边界/回归检查 | 全部必需测试实际运行并通过，关键测试 skipped=0；core、ai 业务分支覆盖率各≥80% |
++| AC-22 | 固定 demo 走通测试验收与变更分析，再跑故障版本 | REST/真实 DB、真实 Maven/Git 及 JavaFX 流程有实际证据；已知缺陷能被检查发现 |
++| AC-23 | 10 个独立 oracle 的真实模型场景，另选 3 场景各追加 2 次 | 首次草稿编译≥8/10、来源合法10/10、系统接受的错误通过声明=0；记录波动/人工反馈及原始结果 |
++| AC-24 | 隔离环境，仅准备文档规定的 JDK/容器引擎等前置条件，无预建应用镜像 | Compose 构建启动真实后端与 DB，ready 为真，宿主机 JavaFX 能实际调用；非空壳容器 |
++| AC-25 | 经容器服务存入项目和报告，再重建应用容器/重启 DB，保留数据卷 | 数据可读回；迁移可重复；数据库未 ready 时不得返回 ready |
++| AC-26 | 解压最终 ZIP 并按手册检查 | 源码与文档分目录；英文报告/幻灯片 PDF、真实源码、AI4SE 证据和补丁齐备；可复现启动 |
++| AC-27 | 审阅需求、设计与计划、实现、测试与审查、交付五阶段 | 每阶段引用相关 Issue 的 1–3 段摘要，能查到关键交流、决定理由、输出/检查路径和至少一个真实 commit；源码含相应 git show 补丁，已脱敏 |
++| AC-28 | 四人英文彩排与最终演示 | 20 分钟内覆盖实际全部功能、架构存储、三亮点、AI4SE、协作及问题解决，随后可答辩 |
++
++
++
++## 期末提交要求
++
++以 Jakarta EE 实现带客户端、服务器和持久化存储的多层应用，展示实际功能、设计、团队协作和至少三个工程亮点。DevCheck 选择 SE4AI、全面软件测试、容器化，实测条件见 [M4](tasks.md#m4)。
++
++提交完整源码和 AI4SE 证据、英文报告 PDF 与英文幻灯片 PDF，源码与文档分目录打包提交 Canvas。英文展示在 20 分钟内完成，另有问答。报告七项顺序见 [DEV-012](tasks.md#dev-012)，AI4SE 写法见 [decisions.md](decisions.md)。
+diff --git a/docs/tasks.md b/docs/tasks.md
+new file mode 100644
+index 0000000..25e860c
+--- /dev/null
++++ b/docs/tasks.md
+@@ -0,0 +1,912 @@
++# tasks.md · DevCheck 工作包、分工与 Milestone
++
++组员领取 DEV-002 至 DEV-012，共 11 个实施 Issue，分属 M1–M5。项目负责人完成需求分析、设计和发布前基座，这部分写入 [decisions.md](decisions.md#发布前工作)。DEV 编号保留，方便追踪原计划。
++
++## 阶段开工规则
++
++基础工程推送后，M1 的 DEV-002 和 DEV-003 可同时开工。M1 验收后，M2 全部 Issue 开工，后续阶段以此类推。判断条件是上阶段**完整关口通过**，包含代码、契约、真实集成、测试替身、环境与下阶段交付检查，不能只看Issue已合并。
++
++同阶段没有Issue之间的启动或独立检查依赖。AI可在单个工作包内顺序实施多项子步骤，不再为每个小步骤建Issue。独立开发可用前阶段已交付的固定契约/测试替身；真实功能验收必须接入真实组件，不能用替身替代。
++
++| 工作包 | Milestone | 实施工作 | 人类责任人/复核人 | 开工前置 |
++| --- | --- | --- | --- | --- |
++| [DEV-002](#dev-002) | M1 | 完成 Jakarta EE 数据平台、版本存储与作业框架 | B/C | 基础工程发布 |
++| [DEV-003](#dev-003) | M1 | 完成桌面验收工作流与本地受控执行能力 | A/B | 基础工程发布 |
++| [DEV-004](#dev-004) | M2 | 完成真实模型接入、测试草稿与合规解释 | C/D | M1完整验收通过 |
++| [DEV-005](#dev-005) | M2 | 完成真实测试证据解析与确定性验收引擎 | D/A | M1完整验收通过 |
++| [DEV-006](#dev-006) | M2 | 完成 Git 工作区差异与可追溯影响事实引擎 | D/A | M1完整验收通过 |
++| [DEV-007](#dev-007) | M3 | 完成变更分析后端、来源约束与验证建议 | C/D | M2完整验收通过 |
++| [DEV-008](#dev-008) | M3 | 完成变更报告界面与全产品异常体验 | A/B | M2完整验收通过 |
++| [DEV-009](#dev-009) | M4 | 完成全面测试、覆盖率、CI 与发布候选回归 | D/A | M3完整验收通过 |
++| [DEV-010](#dev-010) | M4 | 完成后端与数据库容器化及隔离复现 | B/C | M3完整验收通过 |
++| [DEV-011](#dev-011) | M4 | 完成真实模型质量评估与阶段 AI4SE 审计 | C/D | M3完整验收通过 |
++| [DEV-012](#dev-012) | M5 | 完成英文交付、五阶段证据与四人演示 | A/B | M4完整验收通过 |
++
++## 发布与领取
++
++项目负责人在本地完成需求、设计、Maven Wrapper、公共契约、HTTP 替身和 PostgreSQL 开发配置。发布前以 [README 的构建命令](../README.md#本地启动) 和 [检查证据](../evidence/pre-release/verification.md) 核对。基础仓库与实施 Issue 的远程发布尚待执行。
++
++发布时先把基座推到仓库默认分支，再按 M1–M5 建立对应 Milestone。在 GitHub 以 `DEV-xxx · 本节标题` 创建 Issue，正文采用本页对应章节的接手清单、完成条件、检查方式和阶段交付。线上正文中的相对文档链接用默认分支的文件链接或永久链接替换。发布 DEV-002 至 DEV-012。默认保留未指派，获得仓库访问权限的成员按分工领取。DEV-002 和 DEV-003 最先领取，后续 Issue 可预先发布，其开工条件仍以表中前置验收为准。
++
++领取时从默认分支创建自己的工作分支，PR 引用实际 GitHub Issue 编号。提交时附验收记录和本包的 AI 对话摘要。单包完成并通过阶段集成后再关闭对应 Issue。
++
++## 如何完成一个工作包
++
++AI在确认的规则与范围内连续完成：设计细化→实现→测试→修复→记录。内部步骤无需各建Issue。跨工作包不得擅自更改已冻结接口；发现漏项要补齐本阶段交付并重测，不能把它留给下一阶段补建。
++
++每个 Issue 的 AI 对话只留一份 1–3 段摘要，相关阶段引用同一份记录。 [填写方法](decisions.md)
++
++Issue独立检查通过后为VERIFIED；本Milestone内各包由阶段集成工作合并、接线、做真实端到端/回归/交付检查，再由人集中验收。阶段集成是Milestone关口的一部分，不另建一个依赖本阶段其他Issue的“收尾Issue”。
++
++真实人工审阅/批准、密钥和环境授权、成员身份、英文口头展示与Canvas提交仍由成员完成，AI不能虚构记录。已确认范围内不为每个内部实施步骤重复请求授权。
++
++状态：OPEN → READY（entryGate通过）→ IN_PROGRESS → IN_REVIEW → VERIFIED → DONE（本阶段被接受）。DEV-002 与 DEV-003 的 READY 由基础仓库可获取和可构建来确认。
++
++阶段验收和下一阶段输入见本页 [Milestone 验收](#milestone-验收)。
++
++## 从功能到最终验收
++
++| 交付要求 | 从哪些 Issue 接起来 | 验收关口 |
++| --- | --- | --- |
++| JavaFX → Jakarta EE REST → PostgreSQL | 发布前基座提供契约，DEV-002 实现真实后端/存储，DEV-003 接桌面 | M1 基础读写与重启 |
++| AC → 草稿 → 审核 → 运行 → 证据判定 | DEV-003 提供本地审核和执行，DEV-004 提供真实模型草稿与解释，DEV-005 用真实报告重算 | M2 真实端到端与三态反例 |
++| Git 基准 → 工作区差异 → 可能影响 → 验证建议 | DEV-006 产生可追溯事实，DEV-007 生成并存储建议，DEV-008 接桌面展示 | M3 报告、来源、历史与异常 |
++| 三项工程亮点 | DEV-009 全面测试，DEV-010 容器化，DEV-011 SE4AI 效果验收 | M4 同一发布版本和实测证据 |
++| 五阶段 AI4SE 与英文提交 | 各 Issue 持续留证，DEV-011 审计，DEV-012 汇总、打包和复现 | M5 源码、报告、演示 PDF 与彩排 |
++
++## Milestone 验收
++
++AI 负责设计细化、实现、测试、修复和文档。四名成员负责方向确认、成果复核和答辩。
++
++| 成员 | 人类责任范围 | 主负责工作包 | 答辩部分 |
++| --- | --- | --- | --- |
++| A | 桌面/本地用户流程、异常体验、英文交付与演示整合 | DEV-003、DEV-008、DEV-012 | 创意、桌面审核与真实验收、手册与交付 |
++| B | 发布前基座、Jakarta EE/DB/作业平台、容器化 | DEV-002、DEV-010 | 多层架构、数据/事务、部署与容器实测 |
++| C | 真实LLM、草稿/解释/变更建议、效果与AI4SE审计 | DEV-004、DEV-007、DEV-011 | SE4AI正负例、效果数据、团队指导验证AI |
++| D | 确定性证据、Git事实/影响、全面测试/CI/回归 | DEV-005、DEV-006、DEV-009 | 判定证据、Git分析、故障反例与全面测试 |
++
++主复核轮转：A→B、B→C、C→D、D→A；跨模块接口再请相关责任人。成员实际身份与截止日待填写。项目负责人承担发布前工作，领取人仍以仓库中实际选择为准。
++
++同阶段 Issue 可以独立开始并完成各自检查。阶段验收时合并候选版本，做真实集成与必要回归，由非作者复核并记录 commit、环境、命令、结果及证据路径。M4 和 M5 由四人共同确认。下一阶段所需接口、替身、构建、样本和环境必须齐备，才可通过上一阶段验收。M1 至 M5 的产品验收在对应实现完成后记录。
++
++每次阶段验收在 `evidence/Mn/acceptance.md` 记录实际候选 commit、已通过的 Issue/AC 与证据、集成命令和结果、复核决定，以及下一阶段各包所需输入的路径和可用性。Issue 的独立验证用各自的 `verification.md`。复核通过并能从该记录找到下一阶段的输入后，下一阶段才标记可以开工。
++
++
++### M1
++
++**后端平台与桌面本地能力**
++
++工作包为 [DEV-002](#dev-002)、[DEV-003](#dev-003)。从可构建的发布前基座开始。后端用 OpenAPI 和 PostgreSQL 开发配置，桌面端直接用 HTTP 替身。
++
++- [ ] 真实Jakarta EE REST→JPA→PostgreSQL项目/AC/快照CRUD、历史、作业SPI、短事务回滚/幂等检查通过。
++- [ ] JavaFX真实接入基础CRUD；路径/版本/审批/映射界面具备，固定草稿可经人工确认运行真实Maven并采集当次XML。
++- [ ] 真实AI/确定性验收/变更处理器尚缺时明确不可用；替身仅用于测试，不能在生产冒充完成。
++
++下一阶段就绪条件
++
++- [ ] DEV-002 已提交可运行的后端独立集成入口、公开仓储/SPI 和真实 DB 证据。DEV-003 已提交完整验收桌面调用、本地 Runner、报告包及 demo。M2 模型包、证据包与 Git 包均能用这些输入启动各自的检查。
++- [ ] M2 Git工作包已有本地边界/快照/Git入口；模型账户、环境Key、网络与本轮预算可用并脱敏验证。
++
++### M2
++
++**真实验收闭环与Git事实**
++
++工作包为 [DEV-004](#dev-004)、[DEV-005](#dev-005)、[DEV-006](#dev-006)。M1 验收通过后开始。
++
++- [ ] 在同一真实集成版本按项目创建、AC/选源、草稿、人工审核与映射、真实 Maven、报告上传和三态解释走通。用运行记录、XML 和查询结果证明版本能一一对应。另检查模型解释不可用时确定性结果仍可读。
++- [ ] 通过/失败/缺证据同时验证；空映射、skipped、坏/旧报告、编译失败、超时、执行中改动和模型假通过不能误判通过。
++- [ ] 基准SHA到当前工作区的完整文本差异及一跳影响引擎、来源ID、可重复Git fixtures均已实现并验证。
++
++下一阶段就绪条件
++
++- [ ] M3变更建议后端已有真实Git事实、模型/作业/历史存储和固定变更契约。
++- [ ] M3桌面报告页已有真实Git引擎与全响应测试替身，两者均不需要等同阶段另一工作包开工。
++
++### M3
++
++**完整变更报告与产品体验**
++
++工作包为 [DEV-007](#dev-007)、[DEV-008](#dev-008)。M2 验收通过后开始。
++
++- [ ] 真实Git事实→真实变更建议后端→JavaFX报告/来源导航/历史闭环通过；提交/暂存/未暂存/未跟踪、空差异、非法ref均检查。
++- [ ] 所有验收与变更界面错误/过期/取消路径可用，原始事实、可能影响、建议分开并说明局限。
++- [ ] 产品功能范围冻结，固定真实模型评估集与oracle、前期AI4SE记录可读；剩余修改作为缺陷处理并重测。
++
++下一阶段就绪条件
++
++- [ ] M4测试包已有M1真实服务/DB集成启动环境，可独立运行，无须等M4新容器或评估报告。
++- [ ] M4容器包已有可构建WAR、部署/迁移/健康协议与容器引擎；评估包已有完整功能、真实Key/网络/预算/记录。
++- [ ] CI仓库/权限与Runner条件已验证；若缺Docker、模型或CI条件，不可声称M4所有Issue均READY。
++
++### M4
++
++**三个亮点与发布候选**
++
++工作包为 [DEV-009](#dev-009)、[DEV-010](#dev-010)、[DEV-011](#dev-011)。M3 验收通过后开始。
++
++- [ ] H1真实模型10题+3题追加重复实验与负例达标；H2全量分层测试通过、core/ai业务分支各≥80%、必需skipped=0。
++- [ ] H3隔离Compose构建真实后端+DB，ready、宿主机JavaFX连接、写入/重建/持久化读回通过。
++- [ ] 三工作包合并到同一发布候选commit后，在新Compose上复跑完整产品回归和关键真实模型冒烟；证据不得混用旧版本。
++- [ ] 前四阶段已引用相关 Issue 摘要、人工决定、检查路径、真实 commit 和补丁。交付阶段由 M5 据实记录。
++
++下一阶段就绪条件
++
++- [ ] M5所需已实现清单、实际截图、部署步骤、三亮点数据、缺陷限制、前四阶段日志与补丁全部可用。
++- [ ] 发布候选冻结且可复现；M5唯一交付工作包内部可自行顺序完成报告、手册、PDF、ZIP与最终审计，不等其他Issue。
++
++### M5
++
++**英文交付与四人展示**
++
++工作包为 [DEV-012](#dev-012)。M4 验收通过后开始。
++
++- [ ] 英文报告按七项顺序，英文幻灯片首页身份正确，用户/部署手册与真实UI一致，PDF逐页检查。
++- [ ] 五阶段AI4SE全部实际完成，每阶段≥1真实相关commit与git show补丁；源码/文档分目录ZIP，独立解压复现通过并脱敏。
++- [ ] 四人≤20分钟英文彩排与Q&A准备、真实协作/问题解决证据完整；实际Canvas提交后保存回执。
++
++### M4 的亮点验收证据
++
++- SE4AI 留存脱敏的真实模型请求和响应，现场或以可复现实录展示经人工审核后的真实测试和证据解释。测试非法 JSON、未知引用、越界路径、超时和假通过。固定 10 题中首次草稿编译至少 8 题、来源合法 10 题、系统接受的错误通过声明为 0。另选 3 题各重复 2 次。
++- 全面测试覆盖 28 条 AC。用 `mvnw verify -Pcoverage,integration` 跑同一发布候选的单元、Fake、真实 REST/数据库、Maven/Git、桌面与回归检查，保存 Surefire/Failsafe 和 JaCoCo 结果。核心业务分支覆盖率各至少 80%，必需测试跳过数为 0，并用同一测试展示已知缺陷修复前失败、修复后通过。
++- 容器化在无预建应用镜像的隔离环境运行 Compose，检查两个服务的就绪状态、宿主机 JavaFX 连接、REST 存取。保留数据卷重建应用并重启数据库，读回已有数据。保存镜像标识、部署日志与实际复现步骤。
++
++80% 和 10 题是团队制定的验收指标。创建实际证据时再用 `evidence/M1/` 至 `evidence/M5/` 归档。
++
++
++## DEV-002
++
++**完成 Jakarta EE 数据平台、版本存储与作业框架**
++
++- 状态：OPEN（计划，未实施/未验收）
++- 执行者：领取成员，可使用 AI 实施与验证
++- 人类责任人：B；主复核人：C
++- Milestone：M1
++- entryGate：基础工程发布
++- 前置工作：项目负责人发布 [基座](#发布与领取)。
++- 同阶段Issue依赖：无
++- AC：AC-03、AC-04、AC-17、AC-18、AC-19，定义见 [Issue 总表的验收条件](spec.md#逐条验收条件)
++- 远程Issue/PR：尚未创建
++
++### 接手清单
++
++- 开工输入。发布前基座的 DTO/SPI、OpenAPI、样例和 PostgreSQL 开发配置。DEV-002 启动并验证真实 PostgreSQL。
++- 必须交付。`devcheck-server` WAR、`devcheck-it` 基础 PostgreSQL/REST 套件和可独立运行的环境启动入口。提供运行与报告等数据的公开仓储端口、作业状态机、路由与业务处理器注册机制。
++- 验收证据。对照 基座 契约实测创建项目、存/改 AC、读取当前与历史版本、保存/读回快照和映射。验证重复键同请求、重复键不同请求、回滚、重启读回和未装处理器返回约定不可用响应。
++- 完成后把命令、结果、对应 AC 与日志路径写到 `evidence/M1/DEV-002/verification.md`。阶段集成结果进该 Milestone 的验收记录，AI 摘要按本页「证据与AI4SE」维护。
++
++### 开始时已经具备的输入
++
++使用发布前基座的 Maven Wrapper、固定契约、数据设计与开发配置。数据库启动和真实联调属于本包，独立于 DEV-003。
++
++开工时核对上列输入。基础工程、契约和测试替身随仓库交付。所需业务环境以本包范围和上一阶段验收为准。
++
++### AI实施范围
++
++devcheck-server/ 的共享资源/持久化/作业基础，deploy/db/ 实际迁移，devcheck-it/ 的后端集成测试与启动说明；不改桌面模块。AI可在本包内部按依赖顺序拆步骤并连续实施、检查和修复，不再为内部小步骤建Issue。修改前列出实际文件；保留已确认接口/行为/测试，不通过删除或弱化断言获取通过。
++
++### 完成条件
++
++- [ ] 使用 `deploy/compose.dev.yaml` 或可访问的独立 PostgreSQL，记录启动、迁移和连通证据。
++- [ ] 真实部署Jakarta EE REST/CDI/JPA与PostgreSQL，打通项目、AC revision、不可变源码快照、测试草稿/执行/映射/验收报告/变更报告存储。
++- [ ] 所有历史记录绑定项目、快照、AC版本、runId/hash或baseline SHA；重启可恢复，不用最新内容覆盖历史。
++- [ ] 实现有界模型作业平台与固定SPI：幂等键、QUEUED/RUNNING/SUCCEEDED/FAILED/TIMEOUT、并发/期限和查询；处理器以基座脚本替身独立测试。
++- [ ] 项目、历史 AC、最新快照与映射可按契约查询和恢复。尚未实现处理器的路由返回约定的不可用响应，通用作业和仓储仍可独立检查。
++- [ ] 外部模型等待放事务外；结果与审计同短事务提交；异常时共同回滚，重复请求不产生两份结果。
++- [ ] 明确尚未实现的功能处理器为NOT_IMPLEMENTED；禁止在生产模式返回替身成功报告。
++- [ ] 提供真实REST/PostgreSQL集成测试、部署/健康检查、启动清理流程，供M2业务处理器与M4测试工作包直接复用。
++
++### 独立检查方式
++
++.\mvnw.cmd -pl devcheck-server -am test；.\mvnw.cmd -pl devcheck-it -am verify -Pintegration（后端测试组）；真实API写入/重启读回、冲突、幂等和回滚检查。
++
++上述为未来实施检查，当前未运行。使用前阶段已交付替身的检查要注明；这些替身证明契约与错误处理，不代替Milestone的真实产品集成/效果验收。不得依赖本阶段另一个Issue的尚未产出内容才能完成本包的独立检查。
++
++### 交付给后续阶段
++
++M2的AI、证据工作包可各自注册处理器和复用仓储；不需要补建数据库、作业引擎、报告表或集成启动脚本。
++
++### Milestone集成职责
++
++将本包合并到阶段候选版本；按 [Milestone 验收条件](#milestone-验收) 做跨包接线和真实集成，保存同一版本证据。跨包接线/回归属于Milestone验收，不新增同阶段前置Issue；接口不一致需本阶段解决，不能留给下阶段开工时处理。
++
++### 证据与AI4SE
++
++有实际结果后，在 `evidence/M1/DEV-002/` 保存实际命令、环境/时间/退出码、原始输出、AC结果、独立检查与集成检查的区别、未验证项。在 [`DEV-002` 的摘要](decisions.md#issue-dev-002) 写一份 1–3 段的 AI 对话摘要，概括关键请求、产出、重要追问或修正、人工决定及验证。相关阶段引用同一份摘要，并关联真实 commit 和 git show 补丁。 [AI 文档要求与模板](decisions.md)
++
++### 真实完成记录
++
++- 实际改动：未开始
++- 实际检查与结果：未运行
++- entryGate与输入检查：未验收
++- AC满足情况：未验收
++- 真实commit/PR：未产生
++- 人工复核与Milestone接受：未进行
++- 遗留问题：待记录
++
++## DEV-003
++
++**完成桌面验收工作流与本地受控执行能力**
++
++- 状态：OPEN（计划，未实施/未验收）
++- 执行者：领取成员，可使用 AI 实施与验证
++- 人类责任人：A；主复核人：B
++- Milestone：M1
++- entryGate：基础工程发布
++- 前置工作：项目负责人发布 [基座](#发布与领取)。
++- 同阶段Issue依赖：无
++- AC：AC-01、AC-02、AC-03、AC-04、AC-07、AC-08、AC-09、AC-10、AC-11、AC-18、AC-20，定义见 [Issue 总表的验收条件](spec.md#逐条验收条件)
++- 远程Issue/PR：尚未创建
++
++### 接手清单
++
++- 开工输入。发布前基座的 OpenAPI、HTTP 替身、DTO/SPI 和 demo 用例设计。
++- 必须交付。`devcheck-desktop`、`devcheck-local`、独立 `demo` 实例、完整验收界面、审核/映射、Runner 和新报告包。实现桌面客户端对所有 M2 验收接口的请求拼装和响应展示。
++- 验收证据。用既有替身逐步操作启动草稿、拒绝、审核写入、确认映射、执行和上传。实际跑 demo 的 Maven，保存日志及报告。在相同 UI 下检验越界、过期批准、运行超时和状态展示。M1 关口改用真实后端验证基础 CRUD。
++- 完成后把命令、结果、对应 AC 与日志路径写到 `evidence/M1/DEV-003/verification.md`。阶段集成结果进该 Milestone 的验收记录，AI 摘要按本页「证据与AI4SE」维护。
++
++### 开始时已经具备的输入
++
++基于发布前基座的固定 API 与 HTTP 替身独立开发，不依赖DEV-002实际服务完成。
++
++开工时核对上列输入。基础工程、契约和测试替身随仓库交付。所需业务环境以本包范围和上一阶段验收为准。
++
++### AI实施范围
++
++devcheck-desktop/ 的项目/AC/草稿/映射/运行/验收界面与HTTP客户端；devcheck-local/ 的路径/审批/写入/Maven/报告收集；独立demo。AI可在本包内部按依赖顺序拆步骤并连续实施、检查和修复，不再为内部小步骤建Issue。修改前列出实际文件；保留已确认接口/行为/测试，不通过删除或弱化断言获取通过。
++
++### 完成条件
++
++- [ ] JavaFX导入合法Maven项目，拒绝非法目录；AC编辑、选文件、上传清单、版本/过期提示、草稿预览、映射确认、批准/取消、执行与三态展示界面齐备。
++- [ ] 项目根/符号链接/排除项受控，不上传.git、target、.env等；明确源码/测试套件hash及前后核对。
++- [ ] 用已标注的固定测试草稿走通人工审核后写入；只写合法测试目录，覆盖需单独确认，过期批准与越界路径拒绝。
++- [ ] 实际运行Maven并采集当次原始XML、stdout/stderr、退出码与hash；超时终止进程树；不采纳模型命令，不复用旧报告。
++- [ ] AC到精确testcase key的映射有人工确认入口；后台请求不冻结JavaFX；错误/取消不继续启动新进程。
++- [ ] 本Issue可用契约替身完成桌面调用验证，不声称真实AI/判定已完成；生产环境未就绪功能明确不可用，M2关口再接真实处理器。
++- [ ] 实现本地Git仓库识别与基准SHA解析的接口边界；提供M2 Git引擎可直接调用的文件访问/快照/范围对象。
++
++### 独立检查方式
++
++.\mvnw.cmd -pl devcheck-desktop,devcheck-local -am test；独立demo真实Maven运行；契约替身驱动UI各状态与副作用检查。
++
++上述为未来实施检查，当前未运行。使用前阶段已交付替身的检查要注明；这些替身证明契约与错误处理，不代替Milestone的真实产品集成/效果验收。不得依赖本阶段另一个Issue的尚未产出内容才能完成本包的独立检查。
++
++### 交付给后续阶段
++
++M2已有完整调用界面、人工审核/映射、真实本地执行与报告上传入口；下一阶段只替换后端处理器，不再等待另一Issue补UI。
++
++### Milestone集成职责
++
++将本包合并到阶段候选版本；按 [Milestone 验收条件](#milestone-验收) 做跨包接线和真实集成，保存同一版本证据。跨包接线/回归属于Milestone验收，不新增同阶段前置Issue；接口不一致需本阶段解决，不能留给下阶段开工时处理。
++
++### 证据与AI4SE
++
++有实际结果后，在 `evidence/M1/DEV-003/` 保存实际命令、环境/时间/退出码、原始输出、AC结果、独立检查与集成检查的区别、未验证项。在 [`DEV-003` 的摘要](decisions.md#issue-dev-003) 写一份 1–3 段的 AI 对话摘要，概括关键请求、产出、重要追问或修正、人工决定及验证。相关阶段引用同一份摘要，并关联真实 commit 和 git show 补丁。 [AI 文档要求与模板](decisions.md)
++
++### 真实完成记录
++
++- 实际改动：未开始
++- 实际检查与结果：未运行
++- entryGate与输入检查：未验收
++- AC满足情况：未验收
++- 真实commit/PR：未产生
++- 人工复核与Milestone接受：未进行
++- 遗留问题：待记录
++
++## DEV-004
++
++**完成真实模型接入、测试草稿与合规解释**
++
++- 状态：OPEN（计划，未实施/未验收）
++- 执行者：领取成员，可使用 AI 实施与验证
++- 人类责任人：C；主复核人：D
++- Milestone：M2
++- entryGate：M1完整验收通过
++- 前阶段工作包：[DEV-002](#dev-002)、[DEV-003](#dev-003)。即使这些包已合并，仍需entryGate真实集成和就绪检查通过。
++- 同阶段Issue依赖：无
++- AC：AC-05、AC-06、AC-07、AC-13、AC-18、AC-20，定义见 [Issue 总表的验收条件](spec.md#逐条验收条件)
++- 远程Issue/PR：尚未创建
++
++### 接手清单
++
++- 开工输入。DEV-002 的作业路由、仓储和 DTO/SPI，DEV-003 已实现的桌面请求、跑测入口，M1 已确认的模型账号环境。
++- 必须交付。创建 `devcheck-ai`，交付草稿作业处理器和解释 Provider。草稿及其快照引用通过 job 查询返回，解释依据固定报告 DTO。
++- 验收证据。用 基座 报告样例测试解释 Provider，保存实际模型返回的脱敏证据。验证草稿审核状态、非法 JSON、未知引用、错误通过声明及超时。可用固定报告独立检查，不需要 DEV-005 先完成。
++- 完成后把命令、结果、对应 AC 与日志路径写到 `evidence/M2/DEV-004/verification.md`。阶段集成结果进该 Milestone 的验收记录，AI 摘要按本页「证据与AI4SE」维护。
++
++### 开始时已经具备的输入
++
++M1通过；作业SPI/仓储、完整桌面调用及本地执行已存在；证据解释输入使用基座固定的报告DTO，不依赖DEV-005。
++
++开工时核对上列输入。基础工程、契约和测试替身随仓库交付。所需业务环境以本包范围和上一阶段验收为准。
++
++### AI实施范围
++
++devcheck-ai/、server中的测试生成处理器及解释Provider；独立模型测试；不改证据引擎与Git模块。AI可在本包内部按依赖顺序拆步骤并连续实施、检查和修复，不再为内部小步骤建Issue。修改前列出实际文件；保留已确认接口/行为/测试，不通过删除或弱化断言获取通过。
++
++### 完成条件
++
++- [ ] 实现真实HTTP ModelClient和可脚本化Fake；分开解析供应商envelope与业务JSON，Key从环境读取，设置超时/并发/长度限制。
++- [ ] 单AC+选定源码片段生成JUnit 5测试草稿；严格校验字段、类型、枚举、AC/快照、路径和本次发送的sourceRefs；合法草稿仍REVIEW_REQUIRED。
++- [ ] 注册测试草稿作业处理器并实际调用一次真实模型，保存脱敏请求/响应；不能仅Fake验收真实集成。
++- [ ] 实现对固定AcceptanceReport的解释Provider：只说明给定确定性状态，状态/证据ID矛盾时拒绝并回退模板；用基座报告样例独立验证。
++- [ ] 覆盖普通文本/坏JSON/额外字段/缺字段/非法枚举/未知或未发送引用/提示注入/超时/假通过；不授予模型写入执行权限。
++
++### 独立检查方式
++
++.\mvnw.cmd -pl devcheck-ai -am test；真实模型冒烟；测试生成处理器与M1平台独立集成；解释Provider用固定报告正负例检查。
++
++上述为未来实施检查，当前未运行。使用前阶段已交付替身的检查要注明；这些替身证明契约与错误处理，不代替Milestone的真实产品集成/效果验收。不得依赖本阶段另一个Issue的尚未产出内容才能完成本包的独立检查。
++
++### 交付给后续阶段
++
++M3可直接复用真实/Fake模型、输出与来源校验、有限任务基础；无需等待新建LLM适配。
++
++### Milestone集成职责
++
++将本包合并到阶段候选版本；按 [Milestone 验收条件](#milestone-验收) 做跨包接线和真实集成，保存同一版本证据。跨包接线/回归属于Milestone验收，不新增同阶段前置Issue；接口不一致需本阶段解决，不能留给下阶段开工时处理。
++
++### 证据与AI4SE
++
++有实际结果后，在 `evidence/M2/DEV-004/` 保存实际命令、环境/时间/退出码、原始输出、AC结果、独立检查与集成检查的区别、未验证项。在 [`DEV-004` 的摘要](decisions.md#issue-dev-004) 写一份 1–3 段的 AI 对话摘要，概括关键请求、产出、重要追问或修正、人工决定及验证。相关阶段引用同一份摘要，并关联真实 commit 和 git show 补丁。 [AI 文档要求与模板](decisions.md)
++
++### 真实完成记录
++
++- 实际改动：未开始
++- 实际检查与结果：未运行
++- entryGate与输入检查：未验收
++- AC满足情况：未验收
++- 真实commit/PR：未产生
++- 人工复核与Milestone接受：未进行
++- 遗留问题：待记录
++
++## DEV-005
++
++**完成真实测试证据解析与确定性验收引擎**
++
++- 状态：OPEN（计划，未实施/未验收）
++- 执行者：领取成员，可使用 AI 实施与验证
++- 人类责任人：D；主复核人：A
++- Milestone：M2
++- entryGate：M1完整验收通过
++- 前阶段工作包：[DEV-002](#dev-002)、[DEV-003](#dev-003)。即使这些包已合并，仍需entryGate真实集成和就绪检查通过。
++- 同阶段Issue依赖：无
++- AC：AC-04、AC-10、AC-11、AC-12、AC-13、AC-22，定义见 [Issue 总表的验收条件](spec.md#逐条验收条件)
++- 远程Issue/PR：尚未创建
++
++### 接手清单
++
++- 开工输入。DEV-002 的原始报告与映射仓储、REST 路由和扩展点，DEV-003 的独立 demo、run metadata 和真实报告，基座 的解释接口与测试替身。
++- 必须交付。创建 `devcheck-core`，交付 Surefire 解析与证据判定、本阶段验收处理器、运行及报告查询接线，以及版本/测试方法/证据追踪。
++- 验收证据。实际用 demo 生成报告，逐项对照通过、断言失败、错误、跳过、缺映射、旧版本和运行中内容变化。确认模型不可用时 Java 仍返回确定性结果。
++- 完成后把命令、结果、对应 AC 与日志路径写到 `evidence/M2/DEV-005/verification.md`。阶段集成结果进该 Milestone 的验收记录，AI 摘要按本页「证据与AI4SE」维护。
++
++### 开始时已经具备的输入
++
++M1通过；真实Runner、报告存储、映射与桌面入口已存在；解释仅依赖基座 Provider接口，独立检查使用确定性替身，不依赖DEV-004。
++
++开工时核对上列输入。基础工程、契约和测试替身随仓库交付。所需业务环境以本包范围和上一阶段验收为准。
++
++### AI实施范围
++
++devcheck-core/ 的Surefire解析/映射/判定；server验收处理器与报告端点；fixtures/reports/及相关集成测试；不改AI生成模块。AI可在本包内部按依赖顺序拆步骤并连续实施、检查和修复，不再为内部小步骤建Issue。修改前列出实际文件；保留已确认接口/行为/测试，不通过删除或弱化断言获取通过。
++
++### 完成条件
++
++- [ ] 安全解析当次Surefire XML，覆盖pass/failure/error/skipped；拒绝外部实体、过大/坏/空/残留报告。
++- [ ] 用人工确认的精确testcase集合映射AC；集合非空且完整运行、测试全部通过、源码/测试/AC版本匹配才为VERIFIED。
++- [ ] 有效运行中必需测试failure/error为FAILED；跳过、缺映射/测试、旧快照、编译失败、超时或中途改变源码/测试为缺证据，保留原因。
++- [ ] 实现原始报告上传后的服务端重算、持久化和报告查询。先提交确定性状态，再按固定接口给解释 Provider；缺失、超时或返回非法引用时提供确定性文案。保留相同 runId 的幂等结果，状态与证据不受模型回复影响。
++- [ ] 故障与修复demo由独立oracle确认：同一回归测试先失败后通过；针对单包的真实REST/DB/Runner检查可使用固定草稿及解释替身。
++- [ ] 完整真实AI→桌面→Maven→证据闭环列入M2集成关口，不把DEV-004作为本Issue开工或独立检查的前置。
++
++### 独立检查方式
++
++.\mvnw.cmd -pl devcheck-core -am test；验收处理器真实数据库/REST集成；真实demo报告与所有误判反例检查。
++
++上述为未来实施检查，当前未运行。使用前阶段已交付替身的检查要注明；这些替身证明契约与错误处理，不代替Milestone的真实产品集成/效果验收。不得依赖本阶段另一个Issue的尚未产出内容才能完成本包的独立检查。
++
++### 交付给后续阶段
++
++M3/M4已能获得不可被模型覆盖的真实AC状态、证据与历史；M2关口必须去掉解释替身并接入真实Provider。
++
++### Milestone集成职责
++
++将本包合并到阶段候选版本；按 [Milestone 验收条件](#milestone-验收) 做跨包接线和真实集成，保存同一版本证据。跨包接线/回归属于Milestone验收，不新增同阶段前置Issue；接口不一致需本阶段解决，不能留给下阶段开工时处理。
++
++### 证据与AI4SE
++
++有实际结果后，在 `evidence/M2/DEV-005/` 保存实际命令、环境/时间/退出码、原始输出、AC结果、独立检查与集成检查的区别、未验证项。在 [`DEV-005` 的摘要](decisions.md#issue-dev-005) 写一份 1–3 段的 AI 对话摘要，概括关键请求、产出、重要追问或修正、人工决定及验证。相关阶段引用同一份摘要，并关联真实 commit 和 git show 补丁。 [AI 文档要求与模板](decisions.md)
++
++### 真实完成记录
++
++- 实际改动：未开始
++- 实际检查与结果：未运行
++- entryGate与输入检查：未验收
++- AC满足情况：未验收
++- 真实commit/PR：未产生
++- 人工复核与Milestone接受：未进行
++- 遗留问题：待记录
++
++## DEV-006
++
++**完成 Git 工作区差异与可追溯影响事实引擎**
++
++- 状态：OPEN（计划，未实施/未验收）
++- 执行者：领取成员，可使用 AI 实施与验证
++- 人类责任人：D；主复核人：A
++- Milestone：M2
++- entryGate：M1完整验收通过
++- 前阶段工作包：[DEV-002](#dev-002)、[DEV-003](#dev-003)。即使这些包已合并，仍需entryGate真实集成和就绪检查通过。
++- 同阶段Issue依赖：无
++- AC：AC-02、AC-14、AC-15、AC-16，定义见 [Issue 总表的验收条件](spec.md#逐条验收条件)
++- 远程Issue/PR：尚未创建
++
++### 接手清单
++
++- 开工输入。DEV-003 的本地路径、Git 仓库识别与 SHA 解析，发布前基座的 ChangeSet/影响事实契约。
++- 必须交付。在 `devcheck-local` 交付 Git 差异和轻量影响分析、稳定来源 ID、可重复生成的 Git 测试样本以及符合契约的真实输出样例。
++- 验收证据。比较基准、HEAD、暂存区、工作树和允许范围内未跟踪文本，核对每类来源及净变化。验证取消或覆盖的改动、重命名、二进制、非法分支与空差异。仅构建 local 和 contracts。
++- 完成后把命令、结果、对应 AC 与日志路径写到 `evidence/M2/DEV-006/verification.md`。阶段集成结果进该 Milestone 的验收记录，AI 摘要按本页「证据与AI4SE」维护。
++
++### 开始时已经具备的输入
++
++M1通过；本地文件/快照/Git入口及基座 ChangeSet/ImpactGraph契约已具备，不依赖DEV-004或DEV-005。
++
++开工时核对上列输入。基础工程、契约和测试替身随仓库交付。所需业务环境以本包范围和上一阶段验收为准。
++
++### AI实施范围
++
++devcheck-local/ 的 GitAnalyzer、DiffFacts 与 ImpactGraph；Git fixtures 与独立 demo 分支；不改桌面报告页和模型建议模块。AI可在本包内部按依赖顺序拆步骤并连续实施、检查和修复，不再为内部小步骤建Issue。修改前列出实际文件；保留已确认接口/行为/测试，不通过删除或弱化断言获取通过。
++
++### 完成条件
++
++- [ ] 选定本地分支解析并固定commit SHA，与当前工作区比较，包含基准后已提交、暂存、未暂存、未跟踪的文本变化。
++- [ ] 报告用基准到实际工作树的净变化显示当前状态，同时保留已提交、已暂存、未暂存、未跟踪来源。不同层的改动相互抵消时保留来源事实并标明当前无净变化，避免重复计为当前变化。
++- [ ] 覆盖新增/修改/删除/重命名；重命名不能识别时以删+增保全；二进制/超限/排除项记录跳过原因。
++- [ ] 构造Java包/类/import的一跳可能影响图，输出真实边来源/行或片段；配置文件仅作变化事实与有限建议线索。
++- [ ] 空差异、非法ref、根外路径、符号链接及历史SHA移动有明确结果；不宣称完整调用图或反射/动态配置的完整覆盖。
++- [ ] 建立可重建临时Git仓库脚本和人工oracle，输出符合基座协议的ChangeSet及来源ID样本供M3直接使用。
++
++### 独立检查方式
++
++.\mvnw.cmd -pl devcheck-local -am test；实际Git fixture逐项对照，不能只比较git diff HEAD。
++
++上述为未来实施检查，当前未运行。使用前阶段已交付替身的检查要注明；这些替身证明契约与错误处理，不代替Milestone的真实产品集成/效果验收。不得依赖本阶段另一个Issue的尚未产出内容才能完成本包的独立检查。
++
++### 交付给后续阶段
++
++M3的变更建议后端与桌面报告页可同时使用真实差异引擎、固定来源ID和样本，不需要先等同阶段造出Git事实。
++
++### Milestone集成职责
++
++将本包合并到阶段候选版本；按 [Milestone 验收条件](#milestone-验收) 做跨包接线和真实集成，保存同一版本证据。跨包接线/回归属于Milestone验收，不新增同阶段前置Issue；接口不一致需本阶段解决，不能留给下阶段开工时处理。
++
++### 证据与AI4SE
++
++有实际结果后，在 `evidence/M2/DEV-006/` 保存实际命令、环境/时间/退出码、原始输出、AC结果、独立检查与集成检查的区别、未验证项。在 [`DEV-006` 的摘要](decisions.md#issue-dev-006) 写一份 1–3 段的 AI 对话摘要，概括关键请求、产出、重要追问或修正、人工决定及验证。相关阶段引用同一份摘要，并关联真实 commit 和 git show 补丁。 [AI 文档要求与模板](decisions.md)
++
++### 真实完成记录
++
++- 实际改动：未开始
++- 实际检查与结果：未运行
++- entryGate与输入检查：未验收
++- AC满足情况：未验收
++- 真实commit/PR：未产生
++- 人工复核与Milestone接受：未进行
++- 遗留问题：待记录
++
++## DEV-007
++
++**完成变更分析后端、来源约束与验证建议**
++
++- 状态：OPEN（计划，未实施/未验收）
++- 执行者：领取成员，可使用 AI 实施与验证
++- 人类责任人：C；主复核人：D
++- Milestone：M3
++- entryGate：M2完整验收通过
++- 前阶段工作包：[DEV-004](#dev-004)、[DEV-005](#dev-005)、[DEV-006](#dev-006)。即使这些包已合并，仍需entryGate真实集成和就绪检查通过。
++- 同阶段Issue依赖：无
++- AC：AC-04、AC-05、AC-06、AC-13、AC-14、AC-16、AC-17、AC-18，定义见 [Issue 总表的验收条件](spec.md#逐条验收条件)
++- 远程Issue/PR：尚未创建
++
++### 接手清单
++
++- 开工输入。DEV-006 的真实 ChangeSet 样本及来源 ID、DEV-004 的模型客户端与输出校验、DEV-002 的作业/持久化平台。
++- 必须交付。实现变更作业和历史报告查询，生成带来源的解释/建议。原始差异和推断分栏，保存 SHA、工作区快照及实际引用。
++- 验收证据。独立用 DEV-006 样本发起真实 REST 作业并查 PostgreSQL 历史，检查 unknown/source ID 拒绝、工作区改动后历史不变及模型超时。
++- 完成后把命令、结果、对应 AC 与日志路径写到 `evidence/M3/DEV-007/verification.md`。阶段集成结果进该 Milestone 的验收记录，AI 摘要按本页「证据与AI4SE」维护。
++
++### 开始时已经具备的输入
++
++M2通过；真实Git差异/影响事实、ModelClient、作业/历史存储与基座端点协议都存在，不依赖DEV-008。
++
++开工时核对上列输入。基础工程、契约和测试替身随仓库交付。所需业务环境以本包范围和上一阶段验收为准。
++
++### AI实施范围
++
++devcheck-ai/ 的变更建议Prompt/校验；server变更作业/查询处理器及持久化绑定；不改Git引擎或桌面页面。AI可在本包内部按依赖顺序拆步骤并连续实施、检查和修复，不再为内部小步骤建Issue。修改前列出实际文件；保留已确认接口/行为/测试，不通过删除或弱化断言获取通过。
++
++### 完成条件
++
++- [ ] 接收固定baseline SHA、工作区快照、diff事实、影响关系和AC，生成改动说明/可能影响/验证建议。
++- [ ] 只引用本次提供的change/impact/source IDs，未知或未发送ID拒绝；事实与推测分开，无证据不编造模块或已执行验证。
++- [ ] 建议不转为自动命令/写文件，保留模型信息与原始事实，任务有超时/并发/幂等边界。
++- [ ] 保存并查询不可变历史报告；客户端内容或分支变化后旧报告仍对应原SHA/快照。
++- [ ] 使用DEV-006真实fixture及HTTP调用完成独立服务测试，无需等待桌面报告页；模型注入使用已有Fake做负例，另有真实调用冒烟。
++
++### 独立检查方式
++
++.\mvnw.cmd -pl devcheck-ai,devcheck-server -am test；变更作业与历史真实REST/DB检查；真实Git事实+模型冒烟。
++
++上述为未来实施检查，当前未运行。使用前阶段已交付替身的检查要注明；这些替身证明契约与错误处理，不代替Milestone的真实产品集成/效果验收。不得依赖本阶段另一个Issue的尚未产出内容才能完成本包的独立检查。
++
++### 交付给后续阶段
++
++M4已具备最终真实变更功能、来源验证与历史数据，效果评估与全量测试无需等业务实现。
++
++### Milestone集成职责
++
++将本包合并到阶段候选版本；按 [Milestone 验收条件](#milestone-验收) 做跨包接线和真实集成，保存同一版本证据。跨包接线/回归属于Milestone验收，不新增同阶段前置Issue；接口不一致需本阶段解决，不能留给下阶段开工时处理。
++
++### 证据与AI4SE
++
++有实际结果后，在 `evidence/M3/DEV-007/` 保存实际命令、环境/时间/退出码、原始输出、AC结果、独立检查与集成检查的区别、未验证项。在 [`DEV-007` 的摘要](decisions.md#issue-dev-007) 写一份 1–3 段的 AI 对话摘要，概括关键请求、产出、重要追问或修正、人工决定及验证。相关阶段引用同一份摘要，并关联真实 commit 和 git show 补丁。 [AI 文档要求与模板](decisions.md)
++
++### 真实完成记录
++
++- 实际改动：未开始
++- 实际检查与结果：未运行
++- entryGate与输入检查：未验收
++- AC满足情况：未验收
++- 真实commit/PR：未产生
++- 人工复核与Milestone接受：未进行
++- 遗留问题：待记录
++
++## DEV-008
++
++**完成变更报告界面与全产品异常体验**
++
++- 状态：OPEN（计划，未实施/未验收）
++- 执行者：领取成员，可使用 AI 实施与验证
++- 人类责任人：A；主复核人：B
++- Milestone：M3
++- entryGate：M2完整验收通过
++- 前阶段工作包：[DEV-004](#dev-004)、[DEV-005](#dev-005)、[DEV-006](#dev-006)。即使这些包已合并，仍需entryGate真实集成和就绪检查通过。
++- 同阶段Issue依赖：无
++- AC：AC-01、AC-04、AC-08、AC-12、AC-14、AC-16、AC-17、AC-18、AC-22，定义见 [Issue 总表的验收条件](spec.md#逐条验收条件)
++- 远程Issue/PR：尚未创建
++
++### 接手清单
++
++- 开工输入。DEV-006 的 Git/影响引擎、已有真实验收界面、基座的变更接口替身与成功/失败样例。
++- 必须交付。交付 JavaFX 变更页、基准选择/历史、源码证据跳转和全部异常/过期提示。使用配置化后端地址，支持 M4 宿主机使用容器后端。
++- 验收证据。真实 Git 差异接桌面，先以既有替身重放报告、空差异、不可用、超时及历史过期。到 M3 关口再连 DEV-007 的真实接口，保存操作步骤和真实截图。
++- 完成后把命令、结果、对应 AC 与日志路径写到 `evidence/M3/DEV-008/verification.md`。阶段集成结果进该 Milestone 的验收记录，AI 摘要按本页「证据与AI4SE」维护。
++
++### 开始时已经具备的输入
++
++M2通过；真实Git/影响引擎、已有验收闭环与基座变更REST契约齐备，建议/历史响应使用基座替身独立开发，不依赖DEV-007。
++
++开工时核对上列输入。基础工程、契约和测试替身随仓库交付。所需业务环境以本包范围和上一阶段验收为准。
++
++### AI实施范围
++
++devcheck-desktop/ 与必要HTTP客户端/本地调用接线；界面检查记录；不改建议生成后端。AI可在本包内部按依赖顺序拆步骤并连续实施、检查和修复，不再为内部小步骤建Issue。修改前列出实际文件；保留已确认接口/行为/测试，不通过删除或弱化断言获取通过。
++
++### 完成条件
++
++- [ ] 实现分支选择、基准SHA、当前工作区快照、改动事实/可能影响/验证建议的分栏和文件/行/片段来源导航。
++- [ ] 历史报告明确版本与过期，展示推断局限、空差异、无证据、非法分支和跳过文件理由。
++- [ ] 打磨全部验收界面的断网、模型超时、后端错误、过期审批/证据、取消等状态；保持输入、不冻结UI、不误报完成。
++- [ ] 以契约替身独立检查建议/历史界面，以真实DEV-006引擎检查事实；功能生产模式只接真实服务，替身必须明确隔离。
++- [ ] 提供可重放的桌面检查步骤与实际截图；完整真实后端报告接线在M3关口统一验证。
++
++### 独立检查方式
++
++.\mvnw.cmd -pl devcheck-desktop -am test；真实Git事实+契约响应UI走查；所有错误/过期/取消交互检查。
++
++上述为未来实施检查，当前未运行。使用前阶段已交付替身的检查要注明；这些替身证明契约与错误处理，不代替Milestone的真实产品集成/效果验收。不得依赖本阶段另一个Issue的尚未产出内容才能完成本包的独立检查。
++
++### 交付给后续阶段
++
++M4测试和真实模型评估面对完整UI与业务流程；无需先补图形入口或错误状态。
++
++### Milestone集成职责
++
++将本包合并到阶段候选版本；按 [Milestone 验收条件](#milestone-验收) 做跨包接线和真实集成，保存同一版本证据。跨包接线/回归属于Milestone验收，不新增同阶段前置Issue；接口不一致需本阶段解决，不能留给下阶段开工时处理。
++
++### 证据与AI4SE
++
++有实际结果后，在 `evidence/M3/DEV-008/` 保存实际命令、环境/时间/退出码、原始输出、AC结果、独立检查与集成检查的区别、未验证项。在 [`DEV-008` 的摘要](decisions.md#issue-dev-008) 写一份 1–3 段的 AI 对话摘要，概括关键请求、产出、重要追问或修正、人工决定及验证。相关阶段引用同一份摘要，并关联真实 commit 和 git show 补丁。 [AI 文档要求与模板](decisions.md)
++
++### 真实完成记录
++
++- 实际改动：未开始
++- 实际检查与结果：未运行
++- entryGate与输入检查：未验收
++- AC满足情况：未验收
++- 真实commit/PR：未产生
++- 人工复核与Milestone接受：未进行
++- 遗留问题：待记录
++
++## DEV-009
++
++**完成全面测试、覆盖率、CI 与发布候选回归**
++
++- 状态：OPEN（计划，未实施/未验收）
++- 执行者：领取成员，可使用 AI 实施与验证
++- 人类责任人：D；主复核人：A
++- Milestone：M4
++- entryGate：M3完整验收通过
++- 前阶段工作包：[DEV-007](#dev-007)、[DEV-008](#dev-008)。即使这些包已合并，仍需entryGate真实集成和就绪检查通过。
++- 同阶段Issue依赖：无
++- AC：AC-21、AC-22，定义见 [Issue 总表的验收条件](spec.md#逐条验收条件)
++- 远程Issue/PR：尚未创建
++
++### 接手清单
++
++- 开工输入。M3 已集成的全部业务、DEV-002 的独立真实服务器/数据库启动入口、前阶段运行日志与 CI 执行环境。
++- 必须交付。交付逐 AC 的测试证据索引和全量可重复测试入口，保存 Surefire、Failsafe、JaCoCo 和 CI 证据。支持本包独立环境和 M4 集成后的 Compose 环境。
++- 验收证据。在既有真实环境验证单元、替身、REST/数据库、Maven/Git、桌面回归，保留已知故障修复前后的对比。coverage/integration 两个 profile 和 AC 证据索引须实际有效。
++- 完成后把命令、结果、对应 AC 与日志路径写到 `evidence/M4/DEV-009/verification.md`。阶段集成结果进该 Milestone 的验收记录，AI 摘要按本页「证据与AI4SE」维护。
++
++### 开始时已经具备的输入
++
++M3通过；完整业务和M1独立后端/DB集成启动环境已可用，不依赖DEV-010的新Compose产物或DEV-011的模型评估结果。
++
++开工时核对上列输入。基础工程、契约和测试替身随仓库交付。所需业务环境以本包范围和上一阶段验收为准。
++
++### AI实施范围
++
++各模块测试、devcheck-it/、JaCoCo/Profile、.github/workflows/、M4测试证据；原则上不新增业务功能。AI可在本包内部按依赖顺序拆步骤并连续实施、检查和修复，不再为内部小步骤建Issue。修改前列出实际文件；保留已确认接口/行为/测试，不通过删除或弱化断言获取通过。
++
++### 完成条件
++
++- [ ] 完成单元/Fake/边界、真实REST+PostgreSQL、真实Maven/Git、JavaFX端到端与回归，分清产品测试和被测demo测试。
++- [ ] devcheck-core 和 devcheck-ai 业务分支覆盖率分别达到 80%；所有必需测试实际运行且skipped=0，保存Surefire/Failsafe/JaCoCo。
++- [ ] 验收索引对照 28 条 AC，给出负责的 Issue、实际用例或人工检查、结果和证据路径。使用 Git 事实与影响逻辑的本地模块也必须执行覆盖其关键分支与反例的测试。
++- [ ] 关键误判、路径、副作用、快照冲突、事务回滚、幂等、超时与模型负例全覆盖；已知故障应失败、修复后同一检查通过。
++- [ ] PR CI用Fake且无密钥，真实DB/REST检查实际运行；保存运行输出和CI证据，仅计测试支持，不冒充CI/CD额外亮点。
++- [ ] 用M1现有真实环境独立完成本包回归；新Compose部署的复测属于M4关口，不能让DEV-010成为本包前置。
++- [ ] 将缺陷按所属模块反馈/修复，保留复现输入与未验证风险；候选commit集成后关口统一重跑以避免旧版本证据。
++
++### 独立检查方式
++
++.\mvnw.cmd verify -Pcoverage,integration；核对全部原始报告、必需测试与覆盖率；实际CI日志与故障反例。
++
++上述为未来实施检查，当前未运行。使用前阶段已交付替身的检查要注明；这些替身证明契约与错误处理，不代替Milestone的真实产品集成/效果验收。不得依赖本阶段另一个Issue的尚未产出内容才能完成本包的独立检查。
++
++### 交付给后续阶段
++
++M5直接拿到完整测试证据和候选版本，不再等待测试体系建设；三亮点总复核由M4关口统一完成。
++
++### Milestone集成职责
++
++将本包合并到阶段候选版本；按 [Milestone 验收条件](#milestone-验收) 做跨包接线和真实集成，保存同一版本证据。跨包接线/回归属于Milestone验收，不新增同阶段前置Issue；接口不一致需本阶段解决，不能留给下阶段开工时处理。
++
++### 证据与AI4SE
++
++有实际结果后，在 `evidence/M4/DEV-009/` 保存实际命令、环境/时间/退出码、原始输出、AC结果、独立检查与集成检查的区别、未验证项。在 [`DEV-009` 的摘要](decisions.md#issue-dev-009) 写一份 1–3 段的 AI 对话摘要，概括关键请求、产出、重要追问或修正、人工决定及验证。相关阶段引用同一份摘要，并关联真实 commit 和 git show 补丁。 [AI 文档要求与模板](decisions.md)
++
++### 真实完成记录
++
++- 实际改动：未开始
++- 实际检查与结果：未运行
++- entryGate与输入检查：未验收
++- AC满足情况：未验收
++- 真实commit/PR：未产生
++- 人工复核与Milestone接受：未进行
++- 遗留问题：待记录
++
++## DEV-010
++
++**完成后端与数据库容器化及隔离复现**
++
++- 状态：OPEN（计划，未实施/未验收）
++- 执行者：领取成员，可使用 AI 实施与验证
++- 人类责任人：B；主复核人：C
++- Milestone：M4
++- entryGate：M3完整验收通过
++- 前阶段工作包：[DEV-007](#dev-007)、[DEV-008](#dev-008)。即使这些包已合并，仍需entryGate真实集成和就绪检查通过。
++- 同阶段Issue依赖：无
++- AC：AC-24、AC-25，定义见 [Issue 总表的验收条件](spec.md#逐条验收条件)
++- 远程Issue/PR：尚未创建
++
++### 接手清单
++
++- 开工输入。M3 已通过的 WAR、迁移和健康端点、JavaFX 连接配置、Docker/Compose 环境。
++- 必须交付。交付 Dockerfile、Compose、环境变量文档、命名数据卷、就绪检查和自己可运行的部署验证方式。
++- 验收证据。在无预建应用镜像的隔离环境构建，记录实际 app/db 就绪、JavaFX 连通、写入/读回、重建应用和重启数据库后持久化。验证外部端口与密钥配置。
++- 完成后把命令、结果、对应 AC 与日志路径写到 `evidence/M4/DEV-010/verification.md`。阶段集成结果进该 Milestone 的验收记录，AI 摘要按本页「证据与AI4SE」维护。
++
++### 开始时已经具备的输入
++
++M3通过；真实WAR/DB/部署协议、完整产品与容器引擎已就绪，不依赖DEV-009的CI/覆盖率产物或DEV-011结果。
++
++开工时核对上列输入。基础工程、契约和测试替身随仓库交付。所需业务环境以本包范围和上一阶段验收为准。
++
++### AI实施范围
++
++deploy/Dockerfile、compose.yaml、迁移/健康检查、.env.example、部署说明与容器smoke；不改测试体系或真实模型评估。AI可在本包内部按依赖顺序拆步骤并连续实施、检查和修复，不再为内部小步骤建Issue。修改前列出实际文件；保留已确认接口/行为/测试，不通过删除或弱化断言获取通过。
++
++### 完成条件
++
++- [ ] Compose真实构建部署Jakarta EE服务与PostgreSQL，包含独立网络、命名卷、readiness、可重复迁移及环境配置。
++- [ ] 宿主机JavaFX连接容器后端；fake模式可无真实Key启动且标明模式，real模式从环境读取Key，镜像与Git无凭据。
++- [ ] 隔离环境无预建应用镜像/应用数据，按文档一条Compose构建启动后实际写入/读回。
++- [ ] 写入项目/AC/报告后重建应用、重启DB但保留卷，数据仍可查询；DB未ready时服务不报告ready。
++- [ ] 保存镜像标识、compose ps、日志、真实API与JavaFX连接结果；本包自带部署smoke，不等待DEV-009新测试。
++
++### 独立检查方式
++
++docker compose -f deploy/compose.yaml config；docker compose -f deploy/compose.yaml up --build -d；ready/真实写入/重建/读回与宿主机连接smoke。
++
++上述为未来实施检查，当前未运行。使用前阶段已交付替身的检查要注明；这些替身证明契约与错误处理，不代替Milestone的真实产品集成/效果验收。不得依赖本阶段另一个Issue的尚未产出内容才能完成本包的独立检查。
++
++### 交付给后续阶段
++
++M5可直接按已验证部署步骤制作英文手册和解压复现，不再等待Docker/Compose配置。
++
++### Milestone集成职责
++
++将本包合并到阶段候选版本；按 [Milestone 验收条件](#milestone-验收) 做跨包接线和真实集成，保存同一版本证据。跨包接线/回归属于Milestone验收，不新增同阶段前置Issue；接口不一致需本阶段解决，不能留给下阶段开工时处理。
++
++### 证据与AI4SE
++
++有实际结果后，在 `evidence/M4/DEV-010/` 保存实际命令、环境/时间/退出码、原始输出、AC结果、独立检查与集成检查的区别、未验证项。在 [`DEV-010` 的摘要](decisions.md#issue-dev-010) 写一份 1–3 段的 AI 对话摘要，概括关键请求、产出、重要追问或修正、人工决定及验证。相关阶段引用同一份摘要，并关联真实 commit 和 git show 补丁。 [AI 文档要求与模板](decisions.md)
++
++### 真实完成记录
++
++- 实际改动：未开始
++- 实际检查与结果：未运行
++- entryGate与输入检查：未验收
++- AC满足情况：未验收
++- 真实commit/PR：未产生
++- 人工复核与Milestone接受：未进行
++- 遗留问题：待记录
++
++## DEV-011
++
++**完成真实模型质量评估与阶段 AI4SE 审计**
++
++- 状态：OPEN（计划，未实施/未验收）
++- 执行者：领取成员，可使用 AI 实施与验证
++- 人类责任人：C；主复核人：D
++- Milestone：M4
++- entryGate：M3完整验收通过
++- 前阶段工作包：[DEV-007](#dev-007)、[DEV-008](#dev-008)。即使这些包已合并，仍需entryGate真实集成和就绪检查通过。
++- 同阶段Issue依赖：无
++- AC：AC-05、AC-06、AC-20、AC-23、AC-27，定义见 [Issue 总表的验收条件](spec.md#逐条验收条件)
++- 远程Issue/PR：尚未创建
++
++### 接手清单
++
++- 开工输入。M3 已通过的运行时产品、评估集与独立预期、真实模型环境和已产生的 AI4SE 记录。
++- 必须交付。记录真实模型固定题集的每例输入编号、脱敏输出、运行/编译结果、期望对比和重复实验，以及前四阶段已产生的 AI4SE 记录审计。
++- 验收证据。定量核对 10 题及 6 次追加调用，保留版本/模型与原始证据。对前四阶段逐项核对真实交流、人工决定、实际成果与 Git 变更，M4 集成时补齐该阶段最终验证证据。
++- 完成后把命令、结果、对应 AC 与日志路径写到 `evidence/M4/DEV-011/verification.md`。阶段集成结果进该 Milestone 的验收记录，AI 摘要按本页「证据与AI4SE」维护。
++
++### 开始时已经具备的输入
++
++M3通过；完整运行时功能、固定oracle、可用模型Key/网络/预算及前三阶段记录已验证，不依赖DEV-009或DEV-010的新输出。
++
++开工时核对上列输入。基础工程、契约和测试替身随仓库交付。所需业务环境以本包范围和上一阶段验收为准。
++
++### AI实施范围
++
++fixtures/ai-evaluation/、真实模型评估记录、docs/decisions.md与必要git show补丁、阶段摘要；不改容器与覆盖率体系。AI可在本包内部按依赖顺序拆步骤并连续实施、检查和修复，不再为内部小步骤建Issue。修改前列出实际文件；保留已确认接口/行为/测试，不通过删除或弱化断言获取通过。
++
++### 完成条件
++
++- [ ] 真实模型10个固定场景记录脱敏原始响应、模型/参数/时间、初次编译与人工语义评价；初次草稿编译≥8/10、来源合法10/10、系统接受的错误通过声明=0。
++- [ ] 选3题各追加2次观察波动；提示注入、未知来源、非法JSON、假通过、超时均验证，Fake不替代真实质量结果。
++- [ ] 如果效果未达标，保留原结果、一次改一个关键因素并重测；保留未验证限制与人工修改。
++- [ ] 核对需求、设计与计划、实现、测试审查四阶段引用的 Issue 摘要。每个 Issue 仅保留 1–3 段，包含关键交流、人工决定与验证。每阶段关联实际输出、检查路径和至少一个真实相关 commit。
++- [ ] 导出引用commit的git show补丁并脱敏；交付阶段只建真实记录框架，M5完成后再补齐，绝不提前伪造交付验收。
++- [ ] 记录截至本包检查点的证据，DEV-009/010后续输出由M4关口归档时补录，不作为本包开工前置。
++
++### 独立检查方式
++
++真实模型10题+重复实验与各安全反例；独立核对开工时已有阶段记录的真实 commit、补丁、证据路径与脱敏。与 DEV-009/010 有关的最后证据在 M4 集成时补齐。五阶段最终审计在 DEV-012。
++
++上述为未来实施检查，当前未运行。使用前阶段已交付替身的检查要注明；这些替身证明契约与错误处理，不代替Milestone的真实产品集成/效果验收。不得依赖本阶段另一个Issue的尚未产出内容才能完成本包的独立检查。
++
++### 交付给后续阶段
++
++M5已有真实效果、缺陷/局限、前四阶段AI4SE与所有报告输入；无需临时补造历史对话或模型结果。
++
++### Milestone集成职责
++
++将本包合并到阶段候选版本；按 [Milestone 验收条件](#milestone-验收) 做跨包接线和真实集成，保存同一版本证据。跨包接线/回归属于Milestone验收，不新增同阶段前置Issue；接口不一致需本阶段解决，不能留给下阶段开工时处理。
++
++### 证据与AI4SE
++
++有实际结果后，在 `evidence/M4/DEV-011/` 保存实际命令、环境/时间/退出码、原始输出、AC结果、独立检查与集成检查的区别、未验证项。在 [`DEV-011` 的摘要](decisions.md#issue-dev-011) 写一份 1–3 段的 AI 对话摘要，概括关键请求、产出、重要追问或修正、人工决定及验证。相关阶段引用同一份摘要，并关联真实 commit 和 git show 补丁。 [AI 文档要求与模板](decisions.md)
++
++### 真实完成记录
++
++- 实际改动：未开始
++- 实际检查与结果：未运行
++- entryGate与输入检查：未验收
++- AC满足情况：未验收
++- 真实commit/PR：未产生
++- 人工复核与Milestone接受：未进行
++- 遗留问题：待记录
++
++## DEV-012
++
++**完成英文交付、五阶段证据与四人演示**
++
++- 状态：OPEN（计划，未实施/未验收）
++- 执行者：领取成员，可使用 AI 实施与验证
++- 人类责任人：A；主复核人：B
++- Milestone：M5
++- entryGate：M4完整验收通过
++- 前阶段工作包：[DEV-009](#dev-009)、[DEV-010](#dev-010)、[DEV-011](#dev-011)。即使这些包已合并，仍需entryGate真实集成和就绪检查通过。
++- 同阶段Issue依赖：无
++- AC：AC-23、AC-24、AC-25、AC-26、AC-27、AC-28，定义见 [Issue 总表的验收条件](spec.md#逐条验收条件)
++- 远程Issue/PR：尚未创建
++
++### 接手清单
++
++- 开工输入。M4 同一发布候选、三项亮点的真实证据、已实现功能与部署步骤、前四阶段 AI4SE 记录。
++- 必须交付。英文报告 PDF、英文幻灯片 PDF、源码及证据、可复现 ZIP、提交和展示所需材料。按 AI 流程完成交付阶段记录。
++- 验收证据。对照 Assignment B 逐项审查七项报告、首页身份和 ZIP 布局，独立解压复现，记录真实英文彩排、四人复核与实际提交状态。
++- 完成后把命令、结果、对应 AC 与日志路径写到 `evidence/M5/DEV-012/verification.md`。阶段集成结果进该 Milestone 的验收记录，AI 摘要按本页「证据与AI4SE」维护。
++
++### 开始时已经具备的输入
++
++M4通过；同一发布候选代码、三亮点、真实效果/测试/容器证据、前四阶段AI记录及部署方法全部齐备，本阶段仅此一个Issue。
++
++开工时核对上列输入。基础工程、契约和测试替身随仓库交付。所需业务环境以本包范围和上一阶段验收为准。
++
++### AI实施范围
++
++英文用户/部署手册、报告与幻灯片PDF、AI4SE第五阶段与最终补丁、交付ZIP/清单、演示脚本及彩排记录。AI可在本包内部按依赖顺序拆步骤并连续实施、检查和修复，不再为内部小步骤建Issue。修改前列出实际文件；保留已确认接口/行为/测试，不通过删除或弱化断言获取通过。
++
++### 完成条件
++
++- [ ] AI完成英文用户手册：真实UI截图、场景、前置环境、部署/配置、功能步骤与错误/过期/上传边界。
++- [ ] 英文报告按任务书七项顺序组织；英文幻灯片首页项目名及全员真实姓名学号；导出后逐页检查，不把未实现功能写成已实现。
++- [ ] 补齐交付阶段记录，引用 DEV-012 的 1–3 段对话摘要及人工决定、检查证据和至少一个真实相关 commit。完成五阶段记录、Issue 摘要和引用 commit 的 git show 补丁的最终审计。
++- [ ] 源码与文档分目录打ZIP；独立解压后构建、Compose、宿主机JavaFX与关键流程复现，保存归档hash/清单，无真实Key/私人源码。
++- [ ] AI准备英文演示讲稿、三亮点实测步骤、AI4SE接受/修改/拒绝案例、协作/困难解决与Q&A；四名成员实际彩排≤20分钟且能解释自己的责任部分。
++- [ ] 网络失败备用标注历史真实录屏/Fake；实际身份、真实人工复核、口头答辩和Canvas提交由成员完成，AI不得代填签字或虚构回执。
++
++### 英文报告的七项顺序
++
++1. Project name; full names and matriculation numbers of all members; contact number, email and other particulars if applicable。仅在最终团队文档填写真实个人信息，不复制进模型提示或公开测试日志。
++2. Complete list of implemented functionalities and features。计划中但未实现的功能另列限制，不冒充完成。
++3. User manual: sample scenarios, UI screenshots, explanations, deployment and configurations。
++4. System architecture, components and data storage：三层职责、模块依赖、REST、快照与证据关联、数据库/事务、本地执行边界。
++5. Selected engineering highlights：H1 SE4AI、H2 testing、H3 containerization，各写实现、实测、演示和限制。
++6. Project-wide AI4SE record：按 requirements、design/planning、implementation、testing/review、delivery 分节，写目标、请求步骤、产出和验证结果，引用相关 Issue 的 1–3 段 AI 对话摘要、证据路径及真实 commit。
++7. Other technical details/information：关键困难、解决方案、权衡、未完成项与局限。
++
++### 独立检查方式
++
++报告/幻灯片PDF逐页审读；ZIP独立解压复现与脱敏检查；五阶段commit/patch/path核对；四人真实计时彩排；实际提交后记录Canvas回执。
++
++上述为未来实施检查，当前未运行。使用前阶段已交付替身的检查要注明；这些替身证明契约与错误处理，不代替Milestone的真实产品集成/效果验收。不得依赖本阶段另一个Issue的尚未产出内容才能完成本包的独立检查。
++
++### 交付给后续阶段
++
++M5验收后形成完整源码+英文文档+AI4SE证据+可复现部署和演示；不把AI文本完成当成人工彩排或实际提交完成。
++
++### Milestone集成职责
++
++将本包合并到阶段候选版本；按 [Milestone 验收条件](#milestone-验收) 做跨包接线和真实集成，保存同一版本证据。跨包接线/回归属于Milestone验收，不新增同阶段前置Issue；接口不一致需本阶段解决，不能留给下阶段开工时处理。
++
++### 证据与AI4SE
++
++有实际结果后，在 `evidence/M5/DEV-012/` 保存实际命令、环境/时间/退出码、原始输出、AC结果、独立检查与集成检查的区别、未验证项。在 [`DEV-012` 的摘要](decisions.md#issue-dev-012) 写一份 1–3 段的 AI 对话摘要，概括关键请求、产出、重要追问或修正、人工决定及验证。相关阶段引用同一份摘要，并关联真实 commit 和 git show 补丁。 [AI 文档要求与模板](decisions.md)
++
++### 真实完成记录
++
++- 实际改动：未开始
++- 实际检查与结果：未运行
++- entryGate与输入检查：未验收
++- AC满足情况：未验收
++- 真实commit/PR：未产生
++- 人工复核与Milestone接受：未进行
++- 遗留问题：待记录
+diff --git a/evidence/pre-release/verification.md b/evidence/pre-release/verification.md
+new file mode 100644
+index 0000000..5d46581
+--- /dev/null
++++ b/evidence/pre-release/verification.md
+@@ -0,0 +1,13 @@
++# 发布前基座验证
++
++日期为 2026-12-11。工作范围是发布前基座和组员可领取的实施任务。
++
++| 检查 | 实际结果 |
++| --- | --- |
++| `.\mvnw.cmd -B -ntp clean verify` | Temurin 21.0.13.1 + Maven 3.9.11，退出码 0。3 个测试通过，0 失败、0 错误、0 跳过。 |
++| HTTP 替身及契约 | 已通过启动真实 loopback HTTP 服务的契约测试。OpenAPI 中 17 个操作均有对应样例，测试包括声明的错误场景、三个验收状态和未知路由。 |
++| 独立启动 | 通过 `exec:java` 启动替身。实测健康接口返回 HTTP 200 和 `FIXTURE` 标识，验收报告的 `failed` 场景返回 `FAILED`。 |
++| 发布清单 | 11 个实施 Issue、5 个 Milestone、28 条 AC 和 11 个 AI 摘要小节一致。核对 162 处文档链接或标题锚点。 |
++| 开发数据库 | 已准备 PostgreSQL 16 的开发配置和启动说明。当前主机找不到 Docker 入口，真实 PostgreSQL 启动及 Jakarta EE 联调未运行，留在 DEV-002。 |
++
++组员实施入口见 [任务与领取说明](../../docs/tasks.md#发布与领取)。`FIXTURE` 响应属于开发替身，产品验收由各 Milestone 在实现后执行。远程发布待操作。
+diff --git a/mvnw b/mvnw
+new file mode 100755
+index 0000000..bd8896b
+--- /dev/null
++++ b/mvnw
+@@ -0,0 +1,295 @@
++#!/bin/sh
++# ----------------------------------------------------------------------------
++# Licensed to the Apache Software Foundation (ASF) under one
++# or more contributor license agreements.  See the NOTICE file
++# distributed with this work for additional information
++# regarding copyright ownership.  The ASF licenses this file
++# to you under the Apache License, Version 2.0 (the
++# "License"); you may not use this file except in compliance
++# with the License.  You may obtain a copy of the License at
++#
++#    http://www.apache.org/licenses/LICENSE-2.0
++#
++# Unless required by applicable law or agreed to in writing,
++# software distributed under the License is distributed on an
++# "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
++# KIND, either express or implied.  See the License for the
++# specific language governing permissions and limitations
++# under the License.
++# ----------------------------------------------------------------------------
++
++# ----------------------------------------------------------------------------
++# Apache Maven Wrapper startup batch script, version 3.3.4
++#
++# Optional ENV vars
++# -----------------
++#   JAVA_HOME - location of a JDK home dir, required when download maven via java source
++#   MVNW_REPOURL - repo url base for downloading maven distribution
++#   MVNW_USERNAME/MVNW_PASSWORD - user and password for downloading maven
++#   MVNW_VERBOSE - true: enable verbose log; debug: trace the mvnw script; others: silence the output
++# ----------------------------------------------------------------------------
++
++set -euf
++[ "${MVNW_VERBOSE-}" != debug ] || set -x
++
++# OS specific support.
++native_path() { printf %s\\n "$1"; }
++case "$(uname)" in
++CYGWIN* | MINGW*)
++  [ -z "${JAVA_HOME-}" ] || JAVA_HOME="$(cygpath --unix "$JAVA_HOME")"
++  native_path() { cygpath --path --windows "$1"; }
++  ;;
++esac
++
++# set JAVACMD and JAVACCMD
++set_java_home() {
++  # For Cygwin and MinGW, ensure paths are in Unix format before anything is touched
++  if [ -n "${JAVA_HOME-}" ]; then
++    if [ -x "$JAVA_HOME/jre/sh/java" ]; then
++      # IBM's JDK on AIX uses strange locations for the executables
++      JAVACMD="$JAVA_HOME/jre/sh/java"
++      JAVACCMD="$JAVA_HOME/jre/sh/javac"
++    else
++      JAVACMD="$JAVA_HOME/bin/java"
++      JAVACCMD="$JAVA_HOME/bin/javac"
++
++      if [ ! -x "$JAVACMD" ] || [ ! -x "$JAVACCMD" ]; then
++        echo "The JAVA_HOME environment variable is not defined correctly, so mvnw cannot run." >&2
++        echo "JAVA_HOME is set to \"$JAVA_HOME\", but \"\$JAVA_HOME/bin/java\" or \"\$JAVA_HOME/bin/javac\" does not exist." >&2
++        return 1
++      fi
++    fi
++  else
++    JAVACMD="$(
++      'set' +e
++      'unset' -f command 2>/dev/null
++      'command' -v java
++    )" || :
++    JAVACCMD="$(
++      'set' +e
++      'unset' -f command 2>/dev/null
++      'command' -v javac
++    )" || :
++
++    if [ ! -x "${JAVACMD-}" ] || [ ! -x "${JAVACCMD-}" ]; then
++      echo "The java/javac command does not exist in PATH nor is JAVA_HOME set, so mvnw cannot run." >&2
++      return 1
++    fi
++  fi
++}
++
++# hash string like Java String::hashCode
++hash_string() {
++  str="${1:-}" h=0
++  while [ -n "$str" ]; do
++    char="${str%"${str#?}"}"
++    h=$(((h * 31 + $(LC_CTYPE=C printf %d "'$char")) % 4294967296))
++    str="${str#?}"
++  done
++  printf %x\\n $h
++}
++
++verbose() { :; }
++[ "${MVNW_VERBOSE-}" != true ] || verbose() { printf %s\\n "${1-}"; }
++
++die() {
++  printf %s\\n "$1" >&2
++  exit 1
++}
++
++trim() {
++  # MWRAPPER-139:
++  #   Trims trailing and leading whitespace, carriage returns, tabs, and linefeeds.
++  #   Needed for removing poorly interpreted newline sequences when running in more
++  #   exotic environments such as mingw bash on Windows.
++  printf "%s" "${1}" | tr -d '[:space:]'
++}
++
++scriptDir="$(dirname "$0")"
++scriptName="$(basename "$0")"
++
++# parse distributionUrl and optional distributionSha256Sum, requires .mvn/wrapper/maven-wrapper.properties
++while IFS="=" read -r key value; do
++  case "${key-}" in
++  distributionUrl) distributionUrl=$(trim "${value-}") ;;
++  distributionSha256Sum) distributionSha256Sum=$(trim "${value-}") ;;
++  esac
++done <"$scriptDir/.mvn/wrapper/maven-wrapper.properties"
++[ -n "${distributionUrl-}" ] || die "cannot read distributionUrl property in $scriptDir/.mvn/wrapper/maven-wrapper.properties"
++
++case "${distributionUrl##*/}" in
++maven-mvnd-*bin.*)
++  MVN_CMD=mvnd.sh _MVNW_REPO_PATTERN=/maven/mvnd/
++  case "${PROCESSOR_ARCHITECTURE-}${PROCESSOR_ARCHITEW6432-}:$(uname -a)" in
++  *AMD64:CYGWIN* | *AMD64:MINGW*) distributionPlatform=windows-amd64 ;;
++  :Darwin*x86_64) distributionPlatform=darwin-amd64 ;;
++  :Darwin*arm64) distributionPlatform=darwin-aarch64 ;;
++  :Linux*x86_64*) distributionPlatform=linux-amd64 ;;
++  *)
++    echo "Cannot detect native platform for mvnd on $(uname)-$(uname -m), use pure java version" >&2
++    distributionPlatform=linux-amd64
++    ;;
++  esac
++  distributionUrl="${distributionUrl%-bin.*}-$distributionPlatform.zip"
++  ;;
++maven-mvnd-*) MVN_CMD=mvnd.sh _MVNW_REPO_PATTERN=/maven/mvnd/ ;;
++*) MVN_CMD="mvn${scriptName#mvnw}" _MVNW_REPO_PATTERN=/org/apache/maven/ ;;
++esac
++
++# apply MVNW_REPOURL and calculate MAVEN_HOME
++# maven home pattern: ~/.m2/wrapper/dists/{apache-maven-<version>,maven-mvnd-<version>-<platform>}/<hash>
++[ -z "${MVNW_REPOURL-}" ] || distributionUrl="$MVNW_REPOURL$_MVNW_REPO_PATTERN${distributionUrl#*"$_MVNW_REPO_PATTERN"}"
++distributionUrlName="${distributionUrl##*/}"
++distributionUrlNameMain="${distributionUrlName%.*}"
++distributionUrlNameMain="${distributionUrlNameMain%-bin}"
++MAVEN_USER_HOME="${MAVEN_USER_HOME:-${HOME}/.m2}"
++MAVEN_HOME="${MAVEN_USER_HOME}/wrapper/dists/${distributionUrlNameMain-}/$(hash_string "$distributionUrl")"
++
++exec_maven() {
++  unset MVNW_VERBOSE MVNW_USERNAME MVNW_PASSWORD MVNW_REPOURL || :
++  exec "$MAVEN_HOME/bin/$MVN_CMD" "$@" || die "cannot exec $MAVEN_HOME/bin/$MVN_CMD"
++}
++
++if [ -d "$MAVEN_HOME" ]; then
++  verbose "found existing MAVEN_HOME at $MAVEN_HOME"
++  exec_maven "$@"
++fi
++
++case "${distributionUrl-}" in
++*?-bin.zip | *?maven-mvnd-?*-?*.zip) ;;
++*) die "distributionUrl is not valid, must match *-bin.zip or maven-mvnd-*.zip, but found '${distributionUrl-}'" ;;
++esac
++
++# prepare tmp dir
++if TMP_DOWNLOAD_DIR="$(mktemp -d)" && [ -d "$TMP_DOWNLOAD_DIR" ]; then
++  clean() { rm -rf -- "$TMP_DOWNLOAD_DIR"; }
++  trap clean HUP INT TERM EXIT
++else
++  die "cannot create temp dir"
++fi
++
++mkdir -p -- "${MAVEN_HOME%/*}"
++
++# Download and Install Apache Maven
++verbose "Couldn't find MAVEN_HOME, downloading and installing it ..."
++verbose "Downloading from: $distributionUrl"
++verbose "Downloading to: $TMP_DOWNLOAD_DIR/$distributionUrlName"
++
++# select .zip or .tar.gz
++if ! command -v unzip >/dev/null; then
++  distributionUrl="${distributionUrl%.zip}.tar.gz"
++  distributionUrlName="${distributionUrl##*/}"
++fi
++
++# verbose opt
++__MVNW_QUIET_WGET=--quiet __MVNW_QUIET_CURL=--silent __MVNW_QUIET_UNZIP=-q __MVNW_QUIET_TAR=''
++[ "${MVNW_VERBOSE-}" != true ] || __MVNW_QUIET_WGET='' __MVNW_QUIET_CURL='' __MVNW_QUIET_UNZIP='' __MVNW_QUIET_TAR=v
++
++# normalize http auth
++case "${MVNW_PASSWORD:+has-password}" in
++'') MVNW_USERNAME='' MVNW_PASSWORD='' ;;
++has-password) [ -n "${MVNW_USERNAME-}" ] || MVNW_USERNAME='' MVNW_PASSWORD='' ;;
++esac
++
++if [ -z "${MVNW_USERNAME-}" ] && command -v wget >/dev/null; then
++  verbose "Found wget ... using wget"
++  wget ${__MVNW_QUIET_WGET:+"$__MVNW_QUIET_WGET"} "$distributionUrl" -O "$TMP_DOWNLOAD_DIR/$distributionUrlName" || die "wget: Failed to fetch $distributionUrl"
++elif [ -z "${MVNW_USERNAME-}" ] && command -v curl >/dev/null; then
++  verbose "Found curl ... using curl"
++  curl ${__MVNW_QUIET_CURL:+"$__MVNW_QUIET_CURL"} -f -L -o "$TMP_DOWNLOAD_DIR/$distributionUrlName" "$distributionUrl" || die "curl: Failed to fetch $distributionUrl"
++elif set_java_home; then
++  verbose "Falling back to use Java to download"
++  javaSource="$TMP_DOWNLOAD_DIR/Downloader.java"
++  targetZip="$TMP_DOWNLOAD_DIR/$distributionUrlName"
++  cat >"$javaSource" <<-END
++	public class Downloader extends java.net.Authenticator
++	{
++	  protected java.net.PasswordAuthentication getPasswordAuthentication()
++	  {
++	    return new java.net.PasswordAuthentication( System.getenv( "MVNW_USERNAME" ), System.getenv( "MVNW_PASSWORD" ).toCharArray() );
++	  }
++	  public static void main( String[] args ) throws Exception
++	  {
++	    setDefault( new Downloader() );
++	    java.nio.file.Files.copy( java.net.URI.create( args[0] ).toURL().openStream(), java.nio.file.Paths.get( args[1] ).toAbsolutePath().normalize() );
++	  }
++	}
++	END
++  # For Cygwin/MinGW, switch paths to Windows format before running javac and java
++  verbose " - Compiling Downloader.java ..."
++  "$(native_path "$JAVACCMD")" "$(native_path "$javaSource")" || die "Failed to compile Downloader.java"
++  verbose " - Running Downloader.java ..."
++  "$(native_path "$JAVACMD")" -cp "$(native_path "$TMP_DOWNLOAD_DIR")" Downloader "$distributionUrl" "$(native_path "$targetZip")"
++fi
++
++# If specified, validate the SHA-256 sum of the Maven distribution zip file
++if [ -n "${distributionSha256Sum-}" ]; then
++  distributionSha256Result=false
++  if [ "$MVN_CMD" = mvnd.sh ]; then
++    echo "Checksum validation is not supported for maven-mvnd." >&2
++    echo "Please disable validation by removing 'distributionSha256Sum' from your maven-wrapper.properties." >&2
++    exit 1
++  elif command -v sha256sum >/dev/null; then
++    if echo "$distributionSha256Sum  $TMP_DOWNLOAD_DIR/$distributionUrlName" | sha256sum -c - >/dev/null 2>&1; then
++      distributionSha256Result=true
++    fi
++  elif command -v shasum >/dev/null; then
++    if echo "$distributionSha256Sum  $TMP_DOWNLOAD_DIR/$distributionUrlName" | shasum -a 256 -c >/dev/null 2>&1; then
++      distributionSha256Result=true
++    fi
++  else
++    echo "Checksum validation was requested but neither 'sha256sum' or 'shasum' are available." >&2
++    echo "Please install either command, or disable validation by removing 'distributionSha256Sum' from your maven-wrapper.properties." >&2
++    exit 1
++  fi
++  if [ $distributionSha256Result = false ]; then
++    echo "Error: Failed to validate Maven distribution SHA-256, your Maven distribution might be compromised." >&2
++    echo "If you updated your Maven version, you need to update the specified distributionSha256Sum property." >&2
++    exit 1
++  fi
++fi
++
++# unzip and move
++if command -v unzip >/dev/null; then
++  unzip ${__MVNW_QUIET_UNZIP:+"$__MVNW_QUIET_UNZIP"} "$TMP_DOWNLOAD_DIR/$distributionUrlName" -d "$TMP_DOWNLOAD_DIR" || die "failed to unzip"
++else
++  tar xzf${__MVNW_QUIET_TAR:+"$__MVNW_QUIET_TAR"} "$TMP_DOWNLOAD_DIR/$distributionUrlName" -C "$TMP_DOWNLOAD_DIR" || die "failed to untar"
++fi
++
++# Find the actual extracted directory name (handles snapshots where filename != directory name)
++actualDistributionDir=""
++
++# First try the expected directory name (for regular distributions)
++if [ -d "$TMP_DOWNLOAD_DIR/$distributionUrlNameMain" ]; then
++  if [ -f "$TMP_DOWNLOAD_DIR/$distributionUrlNameMain/bin/$MVN_CMD" ]; then
++    actualDistributionDir="$distributionUrlNameMain"
++  fi
++fi
++
++# If not found, search for any directory with the Maven executable (for snapshots)
++if [ -z "$actualDistributionDir" ]; then
++  # enable globbing to iterate over items
++  set +f
++  for dir in "$TMP_DOWNLOAD_DIR"/*; do
++    if [ -d "$dir" ]; then
++      if [ -f "$dir/bin/$MVN_CMD" ]; then
++        actualDistributionDir="$(basename "$dir")"
++        break
++      fi
++    fi
++  done
++  set -f
++fi
++
++if [ -z "$actualDistributionDir" ]; then
++  verbose "Contents of $TMP_DOWNLOAD_DIR:"
++  verbose "$(ls -la "$TMP_DOWNLOAD_DIR")"
++  die "Could not find Maven distribution directory in extracted archive"
++fi
++
++verbose "Found extracted Maven distribution directory: $actualDistributionDir"
++printf %s\\n "$distributionUrl" >"$TMP_DOWNLOAD_DIR/$actualDistributionDir/mvnw.url"
++mv -- "$TMP_DOWNLOAD_DIR/$actualDistributionDir" "$MAVEN_HOME" || [ -d "$MAVEN_HOME" ] || die "fail to move MAVEN_HOME"
++
++clean || :
++exec_maven "$@"
+diff --git a/mvnw.cmd b/mvnw.cmd
+new file mode 100644
+index 0000000..92450f9
+--- /dev/null
++++ b/mvnw.cmd
+@@ -0,0 +1,189 @@
++<# : batch portion
++@REM ----------------------------------------------------------------------------
++@REM Licensed to the Apache Software Foundation (ASF) under one
++@REM or more contributor license agreements.  See the NOTICE file
++@REM distributed with this work for additional information
++@REM regarding copyright ownership.  The ASF licenses this file
++@REM to you under the Apache License, Version 2.0 (the
++@REM "License"); you may not use this file except in compliance
++@REM with the License.  You may obtain a copy of the License at
++@REM
++@REM    http://www.apache.org/licenses/LICENSE-2.0
++@REM
++@REM Unless required by applicable law or agreed to in writing,
++@REM software distributed under the License is distributed on an
++@REM "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
++@REM KIND, either express or implied.  See the License for the
++@REM specific language governing permissions and limitations
++@REM under the License.
++@REM ----------------------------------------------------------------------------
++
++@REM ----------------------------------------------------------------------------
++@REM Apache Maven Wrapper startup batch script, version 3.3.4
++@REM
++@REM Optional ENV vars
++@REM   MVNW_REPOURL - repo url base for downloading maven distribution
++@REM   MVNW_USERNAME/MVNW_PASSWORD - user and password for downloading maven
++@REM   MVNW_VERBOSE - true: enable verbose log; others: silence the output
++@REM ----------------------------------------------------------------------------
++
++@IF "%__MVNW_ARG0_NAME__%"=="" (SET __MVNW_ARG0_NAME__=%~nx0)
++@SET __MVNW_CMD__=
++@SET __MVNW_ERROR__=
++@SET __MVNW_PSMODULEP_SAVE=%PSModulePath%
++@SET PSModulePath=
++@FOR /F "usebackq tokens=1* delims==" %%A IN (`powershell -noprofile "& {$scriptDir='%~dp0'; $script='%__MVNW_ARG0_NAME__%'; icm -ScriptBlock ([Scriptblock]::Create((Get-Content -Raw '%~f0'))) -NoNewScope}"`) DO @(
++  IF "%%A"=="MVN_CMD" (set __MVNW_CMD__=%%B) ELSE IF "%%B"=="" (echo %%A) ELSE (echo %%A=%%B)
++)
++@SET PSModulePath=%__MVNW_PSMODULEP_SAVE%
++@SET __MVNW_PSMODULEP_SAVE=
++@SET __MVNW_ARG0_NAME__=
++@SET MVNW_USERNAME=
++@SET MVNW_PASSWORD=
++@IF NOT "%__MVNW_CMD__%"=="" ("%__MVNW_CMD__%" %*)
++@echo Cannot start maven from wrapper >&2 && exit /b 1
++@GOTO :EOF
++: end batch / begin powershell #>
++
++$ErrorActionPreference = "Stop"
++if ($env:MVNW_VERBOSE -eq "true") {
++  $VerbosePreference = "Continue"
++}
++
++# calculate distributionUrl, requires .mvn/wrapper/maven-wrapper.properties
++$distributionUrl = (Get-Content -Raw "$scriptDir/.mvn/wrapper/maven-wrapper.properties" | ConvertFrom-StringData).distributionUrl
++if (!$distributionUrl) {
++  Write-Error "cannot read distributionUrl property in $scriptDir/.mvn/wrapper/maven-wrapper.properties"
++}
++
++switch -wildcard -casesensitive ( $($distributionUrl -replace '^.*/','') ) {
++  "maven-mvnd-*" {
++    $USE_MVND = $true
++    $distributionUrl = $distributionUrl -replace '-bin\.[^.]*$',"-windows-amd64.zip"
++    $MVN_CMD = "mvnd.cmd"
++    break
++  }
++  default {
++    $USE_MVND = $false
++    $MVN_CMD = $script -replace '^mvnw','mvn'
++    break
++  }
++}
++
++# apply MVNW_REPOURL and calculate MAVEN_HOME
++# maven home pattern: ~/.m2/wrapper/dists/{apache-maven-<version>,maven-mvnd-<version>-<platform>}/<hash>
++if ($env:MVNW_REPOURL) {
++  $MVNW_REPO_PATTERN = if ($USE_MVND -eq $False) { "/org/apache/maven/" } else { "/maven/mvnd/" }
++  $distributionUrl = "$env:MVNW_REPOURL$MVNW_REPO_PATTERN$($distributionUrl -replace "^.*$MVNW_REPO_PATTERN",'')"
++}
++$distributionUrlName = $distributionUrl -replace '^.*/',''
++$distributionUrlNameMain = $distributionUrlName -replace '\.[^.]*$','' -replace '-bin$',''
++
++$MAVEN_M2_PATH = "$HOME/.m2"
++if ($env:MAVEN_USER_HOME) {
++  $MAVEN_M2_PATH = "$env:MAVEN_USER_HOME"
++}
++
++if (-not (Test-Path -Path $MAVEN_M2_PATH)) {
++    New-Item -Path $MAVEN_M2_PATH -ItemType Directory | Out-Null
++}
++
++$MAVEN_WRAPPER_DISTS = $null
++if ((Get-Item $MAVEN_M2_PATH).Target[0] -eq $null) {
++  $MAVEN_WRAPPER_DISTS = "$MAVEN_M2_PATH/wrapper/dists"
++} else {
++  $MAVEN_WRAPPER_DISTS = (Get-Item $MAVEN_M2_PATH).Target[0] + "/wrapper/dists"
++}
++
++$MAVEN_HOME_PARENT = "$MAVEN_WRAPPER_DISTS/$distributionUrlNameMain"
++$MAVEN_HOME_NAME = ([System.Security.Cryptography.SHA256]::Create().ComputeHash([byte[]][char[]]$distributionUrl) | ForEach-Object {$_.ToString("x2")}) -join ''
++$MAVEN_HOME = "$MAVEN_HOME_PARENT/$MAVEN_HOME_NAME"
++
++if (Test-Path -Path "$MAVEN_HOME" -PathType Container) {
++  Write-Verbose "found existing MAVEN_HOME at $MAVEN_HOME"
++  Write-Output "MVN_CMD=$MAVEN_HOME/bin/$MVN_CMD"
++  exit $?
++}
++
++if (! $distributionUrlNameMain -or ($distributionUrlName -eq $distributionUrlNameMain)) {
++  Write-Error "distributionUrl is not valid, must end with *-bin.zip, but found $distributionUrl"
++}
++
++# prepare tmp dir
++$TMP_DOWNLOAD_DIR_HOLDER = New-TemporaryFile
++$TMP_DOWNLOAD_DIR = New-Item -Itemtype Directory -Path "$TMP_DOWNLOAD_DIR_HOLDER.dir"
++$TMP_DOWNLOAD_DIR_HOLDER.Delete() | Out-Null
++trap {
++  if ($TMP_DOWNLOAD_DIR.Exists) {
++    try { Remove-Item $TMP_DOWNLOAD_DIR -Recurse -Force | Out-Null }
++    catch { Write-Warning "Cannot remove $TMP_DOWNLOAD_DIR" }
++  }
++}
++
++New-Item -Itemtype Directory -Path "$MAVEN_HOME_PARENT" -Force | Out-Null
++
++# Download and Install Apache Maven
++Write-Verbose "Couldn't find MAVEN_HOME, downloading and installing it ..."
++Write-Verbose "Downloading from: $distributionUrl"
++Write-Verbose "Downloading to: $TMP_DOWNLOAD_DIR/$distributionUrlName"
++
++$webclient = New-Object System.Net.WebClient
++if ($env:MVNW_USERNAME -and $env:MVNW_PASSWORD) {
++  $webclient.Credentials = New-Object System.Net.NetworkCredential($env:MVNW_USERNAME, $env:MVNW_PASSWORD)
++}
++[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
++$webclient.DownloadFile($distributionUrl, "$TMP_DOWNLOAD_DIR/$distributionUrlName") | Out-Null
++
++# If specified, validate the SHA-256 sum of the Maven distribution zip file
++$distributionSha256Sum = (Get-Content -Raw "$scriptDir/.mvn/wrapper/maven-wrapper.properties" | ConvertFrom-StringData).distributionSha256Sum
++if ($distributionSha256Sum) {
++  if ($USE_MVND) {
++    Write-Error "Checksum validation is not supported for maven-mvnd. `nPlease disable validation by removing 'distributionSha256Sum' from your maven-wrapper.properties."
++  }
++  Import-Module $PSHOME\Modules\Microsoft.PowerShell.Utility -Function Get-FileHash
++  if ((Get-FileHash "$TMP_DOWNLOAD_DIR/$distributionUrlName" -Algorithm SHA256).Hash.ToLower() -ne $distributionSha256Sum) {
++    Write-Error "Error: Failed to validate Maven distribution SHA-256, your Maven distribution might be compromised. If you updated your Maven version, you need to update the specified distributionSha256Sum property."
++  }
++}
++
++# unzip and move
++Expand-Archive "$TMP_DOWNLOAD_DIR/$distributionUrlName" -DestinationPath "$TMP_DOWNLOAD_DIR" | Out-Null
++
++# Find the actual extracted directory name (handles snapshots where filename != directory name)
++$actualDistributionDir = ""
++
++# First try the expected directory name (for regular distributions)
++$expectedPath = Join-Path "$TMP_DOWNLOAD_DIR" "$distributionUrlNameMain"
++$expectedMvnPath = Join-Path "$expectedPath" "bin/$MVN_CMD"
++if ((Test-Path -Path $expectedPath -PathType Container) -and (Test-Path -Path $expectedMvnPath -PathType Leaf)) {
++  $actualDistributionDir = $distributionUrlNameMain
++}
++
++# If not found, search for any directory with the Maven executable (for snapshots)
++if (!$actualDistributionDir) {
++  Get-ChildItem -Path "$TMP_DOWNLOAD_DIR" -Directory | ForEach-Object {
++    $testPath = Join-Path $_.FullName "bin/$MVN_CMD"
++    if (Test-Path -Path $testPath -PathType Leaf) {
++      $actualDistributionDir = $_.Name
++    }
++  }
++}
++
++if (!$actualDistributionDir) {
++  Write-Error "Could not find Maven distribution directory in extracted archive"
++}
++
++Write-Verbose "Found extracted Maven distribution directory: $actualDistributionDir"
++Rename-Item -Path "$TMP_DOWNLOAD_DIR/$actualDistributionDir" -NewName $MAVEN_HOME_NAME | Out-Null
++try {
++  Move-Item -Path "$TMP_DOWNLOAD_DIR/$MAVEN_HOME_NAME" -Destination $MAVEN_HOME_PARENT | Out-Null
++} catch {
++  if (! (Test-Path -Path "$MAVEN_HOME" -PathType Container)) {
++    Write-Error "fail to move MAVEN_HOME"
++  }
++} finally {
++  try { Remove-Item $TMP_DOWNLOAD_DIR -Recurse -Force | Out-Null }
++  catch { Write-Warning "Cannot remove $TMP_DOWNLOAD_DIR" }
++}
++
++Write-Output "MVN_CMD=$MAVEN_HOME/bin/$MVN_CMD"
+diff --git a/pom.xml b/pom.xml
+new file mode 100644
+index 0000000..91dd676
+--- /dev/null
++++ b/pom.xml
+@@ -0,0 +1,71 @@
++<?xml version="1.0" encoding="UTF-8"?>
++<project xmlns="http://maven.apache.org/POM/4.0.0"
++         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
++         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
++    <modelVersion>4.0.0</modelVersion>
++    <groupId>edu.devcheck</groupId>
++    <artifactId>devcheck-parent</artifactId>
++    <version>0.1.0-SNAPSHOT</version>
++    <packaging>pom</packaging>
++    <name>DevCheck</name>
++
++    <modules>
++        <module>devcheck-contracts</module>
++    </modules>
++
++    <properties>
++        <maven.compiler.release>21</maven.compiler.release>
++        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
++        <junit.version>5.13.4</junit.version>
++        <jackson.version>2.20.1</jackson.version>
++        <jakarta-ee.version>10.0.0</jakarta-ee.version>
++        <javafx.version>21.0.11</javafx.version>
++    </properties>
++
++    <dependencyManagement>
++        <dependencies>
++            <dependency>
++                <groupId>org.junit</groupId>
++                <artifactId>junit-bom</artifactId>
++                <version>${junit.version}</version>
++                <type>pom</type>
++                <scope>import</scope>
++            </dependency>
++            <dependency>
++                <groupId>com.fasterxml.jackson</groupId>
++                <artifactId>jackson-bom</artifactId>
++                <version>${jackson.version}</version>
++                <type>pom</type>
++                <scope>import</scope>
++            </dependency>
++            <dependency>
++                <groupId>jakarta.platform</groupId>
++                <artifactId>jakarta.jakartaee-api</artifactId>
++                <version>${jakarta-ee.version}</version>
++                <scope>provided</scope>
++            </dependency>
++        </dependencies>
++    </dependencyManagement>
++
++    <build>
++        <pluginManagement>
++            <plugins>
++                <plugin>
++                    <groupId>org.apache.maven.plugins</groupId>
++                    <artifactId>maven-compiler-plugin</artifactId>
++                    <version>3.14.1</version>
++                </plugin>
++                <plugin>
++                    <groupId>org.apache.maven.plugins</groupId>
++                    <artifactId>maven-surefire-plugin</artifactId>
++                    <version>3.5.4</version>
++                </plugin>
++                <plugin>
++                    <groupId>org.apache.maven.plugins</groupId>
++                    <artifactId>maven-failsafe-plugin</artifactId>
++                    <version>3.5.4</version>
++                </plugin>
++            </plugins>
++        </pluginManagement>
++    </build>
++</project>
