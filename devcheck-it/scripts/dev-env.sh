@@ -10,13 +10,11 @@ fi
 
 cd "${REPO_ROOT}"
 ACTION="${1:-status}"
+PROFILES="dev-env"
 
 if [[ "${ACTION}" == "start" || "${ACTION}" == "restart" ]]; then
-    ./mvnw -B -ntp -pl devcheck-it -am pre-integration-test -Pintegration -DskipTests
-else
-    ./mvnw -B -ntp -pl devcheck-it -am compile -DskipTests
+    PROFILES="${PROFILES},integration"
 fi
 
-./mvnw -B -ntp -pl devcheck-it exec:java \
-    -Ddevcheck.it.repo.root="${REPO_ROOT}" \
-    -Dexec.args="$*"
+exec ./mvnw -B -ntp -pl devcheck-it -am integration-test -P"${PROFILES}" \
+    -DskipTests -DskipITs -Dexec.args="$*"

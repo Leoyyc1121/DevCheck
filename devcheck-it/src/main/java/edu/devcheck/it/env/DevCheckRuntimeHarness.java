@@ -2,7 +2,6 @@ package edu.devcheck.it.env;
 
 import java.io.File;
 import java.io.IOException;
-import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.net.URI;
@@ -14,8 +13,6 @@ import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
-import java.nio.file.attribute.PosixFilePermission;
-import java.security.SecureRandom;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
@@ -23,9 +20,9 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -50,7 +47,6 @@ public final class DevCheckRuntimeHarness implements AutoCloseable {
     public static final String DEFAULT_DB_USER = "devcheck";
     public static final int DEFAULT_HTTP_PORT = 8080;
     public static final int DEFAULT_MGMT_PORT = 19990;
-    private static final Path EPHEMERAL_ENV_FILE = Path.of("/tmp/devcheck-it-db.env");
 
     private final Path repoRoot;
     private final Path wildflyDistDir;
@@ -83,7 +79,7 @@ public final class DevCheckRuntimeHarness implements AutoCloseable {
         this.warPath = resolveWarPath(this.repoRoot);
         this.dbUrl = readSetting("devcheck.db.url", "DEV_CHECK_DB_URL", DEFAULT_DB_URL);
         this.dbUser = readSetting("devcheck.db.user", "DEV_CHECK_DB_USER", DEFAULT_DB_USER);
-        this.dbPassword = resolveDbPassword();
+        this.dbPassword = readSetting("devcheck.db.password", "DEV_CHECK_DB_PASSWORD", "");
         this.shutdownHook = new Thread(this::stopInProcessWildFlyQuietly, "devcheck-wildfly-shutdown");
         Runtime.getRuntime().addShutdownHook(this.shutdownHook);
     }
@@ -101,6 +97,9 @@ public final class DevCheckRuntimeHarness implements AutoCloseable {
     }
 
     public Connection openDbConnection() throws SQLException {
+        if (dbPassword.isBlank()) {
+            throw new SQLException("Set DEV_CHECK_DB_PASSWORD for the configured PostgreSQL database", "28000");
+        }
         return DriverManager.getConnection(dbUrl, dbUser, dbPassword);
     }
 
@@ -117,36 +116,23 @@ public final class DevCheckRuntimeHarness implements AutoCloseable {
     }
 
     /**
-     * Ensures PostgreSQL 16 is reachable and authenticates cleanly with the active ephemeral password.
-     * Starts {@code deploy/compose.dev.yaml} if PostgreSQL is not yet listening, and synchronizes
-     * the container's local dev role password safely via stdin if a pre-existing volume has an older secret.
+     * Checks the configured PostgreSQL database and starts the local development Compose
+     * service only if its endpoint is unavailable.
      */
     public void ensurePostgresReady() {
         try {
             if (canQueryPostgres()) {
                 return;
             }
-        } catch (SQLException firstAttempt) {
-            if ("28P01".equals(firstAttempt.getSQLState())) {
-                syncContainerPasswordViaLocalSocket();
-                verifyPostgresOrThrow();
-                return;
+        } catch (SQLException e) {
+            String composePort = System.getenv().getOrDefault("DEV_CHECK_DB_PORT", "55432");
+            String composeUrl = "jdbc:postgresql://127.0.0.1:" + composePort + "/devcheck";
+            if (!"08001".equals(e.getSQLState()) || !composeUrl.equals(dbUrl) || !DEFAULT_DB_USER.equals(dbUser)) {
+                throw postgresReadinessFailure(e);
             }
         }
 
         startPostgresCompose();
-        try {
-            if (canQueryPostgres()) {
-                return;
-            }
-        } catch (SQLException afterCompose) {
-            if ("28P01".equals(afterCompose.getSQLState())) {
-                syncContainerPasswordViaLocalSocket();
-            } else {
-                throw new IllegalStateException("PostgreSQL failed readiness check: "
-                        + sanitize(afterCompose.getMessage()), afterCompose);
-            }
-        }
         verifyPostgresOrThrow();
     }
 
@@ -249,12 +235,19 @@ public final class DevCheckRuntimeHarness implements AutoCloseable {
             env.putAll(extraEnv);
 
             Process started = pb.start();
-            Files.writeString(pidFilePath(), Long.toString(started.pid()), StandardCharsets.UTF_8);
-            if (!detachDaemon) {
-                this.wildflyProcess = started;
-            }
+            this.wildflyProcess = started;
+            ProcessHandle.Info info = started.info();
+            Instant startedAt = info.startInstant()
+                    .orElseThrow(() -> new IllegalStateException("Cannot identify the launched WildFly process"));
+            String executable = info.command()
+                    .orElseThrow(() -> new IllegalStateException("Cannot identify the launched WildFly executable"));
+            Files.writeString(pidFilePath(), started.pid() + "\n" + startedAt + "\n" + executable,
+                    StandardCharsets.UTF_8);
 
-            waitForHttpStartup(started, waitForReady, Duration.ofSeconds(45));
+            waitForHttpStartup(started, waitForReady, Duration.ofMinutes(2));
+            if (detachDaemon) {
+                this.wildflyProcess = null;
+            }
         } catch (Exception e) {
             stopWildFly();
             throw new IllegalStateException("Failed to start WildFly 35 runtime: " + sanitize(e.getMessage()), e);
@@ -273,48 +266,44 @@ public final class DevCheckRuntimeHarness implements AutoCloseable {
     public void stopWildFly() {
         Process proc = this.wildflyProcess;
         this.wildflyProcess = null;
-        if (proc != null) {
-            terminateProcessHandle(proc.toHandle());
+        Optional<ProcessHandle> owned = proc == null ? recordedWildFlyProcess() : Optional.of(proc.toHandle());
+        if (owned.isPresent()) {
+            terminateProcessHandle(owned.get());
+            waitForPortsClosed(Duration.ofSeconds(10));
         }
-
-        Path pidFile = pidFilePath();
-        if (Files.isRegularFile(pidFile)) {
-            try {
-                String rawPid = Files.readString(pidFile, StandardCharsets.UTF_8).trim();
-                if (!rawPid.isEmpty()) {
-                    long pid = Long.parseLong(rawPid);
-                    ProcessHandle.of(pid).ifPresent(this::terminateProcessHandle);
-                }
-            } catch (Exception ignored) {
-                // ignore stale PID file parse error
-            } finally {
-                try {
-                    Files.deleteIfExists(pidFile);
-                } catch (IOException ignored) {
-                    // ignore cleanup error
-                }
-            }
+        try {
+            Files.deleteIfExists(pidFilePath());
+        } catch (IOException e) {
+            throw new IllegalStateException("Cannot remove the WildFly process record", e);
         }
-        waitForPortsClosed(Duration.ofSeconds(10));
     }
 
     public boolean isWildFlyRunning() {
         if (wildflyProcess != null && wildflyProcess.isAlive()) {
             return true;
         }
-        Path pidFile = pidFilePath();
-        if (Files.isRegularFile(pidFile)) {
-            try {
-                long pid = Long.parseLong(Files.readString(pidFile, StandardCharsets.UTF_8).trim());
-                Optional<ProcessHandle> handle = ProcessHandle.of(pid);
-                if (handle.isPresent() && handle.get().isAlive()) {
-                    return true;
-                }
-            } catch (Exception ignored) {
-                return false;
+        return recordedWildFlyProcess().isPresent();
+    }
+
+    private Optional<ProcessHandle> recordedWildFlyProcess() {
+        try {
+            List<String> identity = Files.readAllLines(pidFilePath(), StandardCharsets.UTF_8);
+            if (identity.size() != 3) {
+                return Optional.empty();
             }
+            long pid = Long.parseLong(identity.get(0));
+            Instant startedAt = Instant.parse(identity.get(1));
+            return ProcessHandle.of(pid)
+                    .filter(ProcessHandle::isAlive)
+                    .filter(handle -> handle.info().startInstant().filter(startedAt::equals).isPresent())
+                    .filter(handle -> handle.info().command().filter(identity.get(2)::equals).isPresent())
+                    .filter(handle -> handle.info().arguments()
+                            .map(args -> List.of(args).contains("-Djboss.server.base.dir="
+                                    + runtimeDir.resolve("standalone")))
+                            .orElse(true));
+        } catch (IOException | NumberFormatException | DateTimeParseException e) {
+            return Optional.empty();
         }
-        return isTcpPortOpen("127.0.0.1", httpPort);
     }
 
     @Override
@@ -338,11 +327,6 @@ public final class DevCheckRuntimeHarness implements AutoCloseable {
         if (!handle.isAlive()) {
             return;
         }
-        String cmdLine = handle.info().commandLine().orElse("");
-        if (!cmdLine.isEmpty() && !cmdLine.contains("jboss-modules") && !cmdLine.contains("wildfly")) {
-            return;
-        }
-        List<ProcessHandle> descendants = handle.descendants().toList();
         handle.destroy();
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
         while (handle.isAlive() && System.nanoTime() < deadline) {
@@ -355,11 +339,6 @@ public final class DevCheckRuntimeHarness implements AutoCloseable {
         }
         if (handle.isAlive()) {
             handle.destroyForcibly();
-        }
-        for (ProcessHandle child : descendants) {
-            if (child.isAlive()) {
-                child.destroyForcibly();
-            }
         }
     }
 
@@ -461,6 +440,9 @@ public final class DevCheckRuntimeHarness implements AutoCloseable {
                     return;
                 }
             } catch (SQLException e) {
+                if (e.getSQLState() != null && e.getSQLState().startsWith("28")) {
+                    throw postgresReadinessFailure(e);
+                }
                 lastError = e;
             }
             try {
@@ -470,8 +452,12 @@ public final class DevCheckRuntimeHarness implements AutoCloseable {
                 break;
             }
         }
-        String msg = lastError != null ? sanitize(lastError.getMessage()) : "unknown error";
-        throw new IllegalStateException("PostgreSQL at " + dbUrl + " is not ready: " + msg, lastError);
+        throw postgresReadinessFailure(lastError);
+    }
+
+    private IllegalStateException postgresReadinessFailure(SQLException cause) {
+        String msg = cause == null ? "no successful health query" : sanitize(cause.getMessage());
+        return new IllegalStateException("PostgreSQL readiness check failed: " + msg);
     }
 
     private void startPostgresCompose() {
@@ -484,13 +470,16 @@ public final class DevCheckRuntimeHarness implements AutoCloseable {
         pb.directory(repoRoot.toFile());
         pb.redirectErrorStream(true);
         pb.environment().put("DEV_CHECK_DB_PASSWORD", dbPassword);
-        runProcessOrThrow(pb, null, "docker compose up -d --wait");
+        runProcessOrThrow(pb, "docker compose up -d --wait");
     }
 
     private void stopPostgresCompose(boolean purgeVolumes) {
         Path composeFile = repoRoot.resolve("deploy").resolve("compose.dev.yaml");
         if (!Files.isRegularFile(composeFile)) {
             return;
+        }
+        if (dbPassword.isBlank()) {
+            throw new IllegalStateException("Set DEV_CHECK_DB_PASSWORD before stopping the Compose database");
         }
         List<String> cmd = new ArrayList<>(List.of("docker", "compose", "-f", composeFile.toString()));
         if (purgeVolumes) {
@@ -502,37 +491,12 @@ public final class DevCheckRuntimeHarness implements AutoCloseable {
         pb.directory(repoRoot.toFile());
         pb.redirectErrorStream(true);
         pb.environment().put("DEV_CHECK_DB_PASSWORD", dbPassword);
-        runProcessOrThrow(pb, null, purgeVolumes ? "docker compose down -v" : "docker compose stop");
+        runProcessOrThrow(pb, purgeVolumes ? "docker compose down -v" : "docker compose stop");
     }
 
-    private void syncContainerPasswordViaLocalSocket() {
-        Path composeFile = repoRoot.resolve("deploy").resolve("compose.dev.yaml");
-        if (!Files.isRegularFile(composeFile)) {
-            return;
-        }
-        String escapedRole = dbUser.replace("\"", "\"\"");
-        String escapedPw = dbPassword.replace("'", "''");
-        String alterSql = "ALTER USER \"" + escapedRole + "\" WITH PASSWORD '" + escapedPw + "';\n";
-
-        ProcessBuilder pb = new ProcessBuilder(
-                "docker", "compose", "-f", composeFile.toString(),
-                "exec", "-T", "postgres",
-                "psql", "-v", "ON_ERROR_STOP=1", "-U", dbUser, "-d", "devcheck");
-        pb.directory(repoRoot.toFile());
-        pb.redirectErrorStream(true);
-        pb.environment().put("DEV_CHECK_DB_PASSWORD", dbPassword);
-        runProcessOrThrow(pb, alterSql, "psql password sync");
-    }
-
-    private void runProcessOrThrow(ProcessBuilder pb, String stdinText, String description) {
+    private void runProcessOrThrow(ProcessBuilder pb, String description) {
         try {
             Process proc = pb.start();
-            if (stdinText != null) {
-                try (OutputStream out = proc.getOutputStream()) {
-                    out.write(stdinText.getBytes(StandardCharsets.UTF_8));
-                    out.flush();
-                }
-            }
             String output = new String(proc.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
             boolean exited = proc.waitFor(90, TimeUnit.SECONDS);
             if (!exited) {
@@ -577,48 +541,6 @@ public final class DevCheckRuntimeHarness implements AutoCloseable {
             return raw.replace(dbPassword, "[REDACTED]");
         }
         return raw;
-    }
-
-    private static String resolveDbPassword() {
-        String envPw = System.getenv("DEV_CHECK_DB_PASSWORD");
-        if (envPw != null && !envPw.isBlank()) {
-            return envPw.trim();
-        }
-        String propPw = System.getProperty("devcheck.db.password");
-        if (propPw != null && !propPw.isBlank()) {
-            return propPw.trim();
-        }
-        try {
-            if (Files.isRegularFile(EPHEMERAL_ENV_FILE)) {
-                for (String line : Files.readAllLines(EPHEMERAL_ENV_FILE, StandardCharsets.UTF_8)) {
-                    String trimmed = line.trim();
-                    if (trimmed.startsWith("DEV_CHECK_DB_PASSWORD=")) {
-                        String val = trimmed.substring("DEV_CHECK_DB_PASSWORD=".length()).trim();
-                        if (!val.isEmpty()) {
-                            return val;
-                        }
-                    }
-                }
-            }
-            byte[] bytes = new byte[16];
-            new SecureRandom().nextBytes(bytes);
-            StringBuilder hex = new StringBuilder(32);
-            for (byte b : bytes) {
-                hex.append(String.format("%02x", b));
-            }
-            String generated = hex.toString();
-            try {
-                Files.writeString(EPHEMERAL_ENV_FILE, "DEV_CHECK_DB_PASSWORD=" + generated + "\n",
-                        StandardCharsets.UTF_8);
-                Files.setPosixFilePermissions(EPHEMERAL_ENV_FILE,
-                        EnumSet.of(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE));
-            } catch (UnsupportedOperationException | IOException ignored) {
-                // Non-POSIX filesystem or /tmp unavailable; keep ephemeral secret in-memory only
-            }
-            return generated;
-        } catch (IOException e) {
-            throw new IllegalStateException("Unable to initialize ephemeral DEV_CHECK_DB_PASSWORD", e);
-        }
     }
 
     private static Path resolveJavaExecutable() {
@@ -790,8 +712,8 @@ public final class DevCheckRuntimeHarness implements AutoCloseable {
                     dbOk = false;
                 }
                 boolean wfUp = harness.isWildFlyRunning();
-                String liveBody = queryEndpointQuietly(harness.baseUrl() + "/api/health/live");
-                String readyBody = queryEndpointQuietly(harness.baseUrl() + "/api/health/ready");
+                String liveBody = wfUp ? queryEndpointQuietly(harness.baseUrl() + "/api/health/live") : "STOPPED";
+                String readyBody = wfUp ? queryEndpointQuietly(harness.baseUrl() + "/api/health/ready") : "STOPPED";
                 System.out.println("PostgreSQL (" + harness.dbUrl() + "): " + (dbOk ? "READY" : "DOWN"));
                 System.out.println("WildFly (" + harness.baseUrl() + "): " + (wfUp ? "RUNNING" : "STOPPED"));
                 System.out.println("  /api/health/live  -> " + liveBody);

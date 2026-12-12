@@ -115,6 +115,8 @@ JPA 乐观版本处理冲突，结果写入与审计同一事务；单 PostgreSQ
 
 模型调用在数据库事务外，由受管理的有界后台任务处理；提交结果时新开短事务。超时/服务重启的运行中任务标失败或需重试，不承诺首版自动恢复长任务。Fake 仅用于确定性工程测试，真实模型验证独立开展。
 
+处理器使用 `AnalysisHandler.Request.deadline()` 为外部调用设置剩余时限，并在中断时尽快结束。作业到期立即标记 `TIMEOUT` 并请求中断。处理器返回前仍占用一个并发名额，晚到的候选结果会被丢弃。所有名额占满时，后续作业留在有界等待队列，队列满后返回 `503 QUEUE_FULL`。
+
 ## 本地开发环境
 
 发布前基座使用 JDK 21、Maven Wrapper 3.9.11，父 POM 固定 Jakarta EE 10 API、JavaFX 21.0.11 和 JUnit 5。后端使用支持 Java 21 的 Jakarta EE 10 运行时，DEV-002 以 WildFly 35 系列为基准固定版本、WAR 部署方式和驱动。PostgreSQL 16 的开发配置在 `deploy/compose.dev.yaml`，连接为 `jdbc:postgresql://127.0.0.1:55432/devcheck`，默认用户为 `devcheck`，密码从开发环境读取。M4 再容器化真实后端。

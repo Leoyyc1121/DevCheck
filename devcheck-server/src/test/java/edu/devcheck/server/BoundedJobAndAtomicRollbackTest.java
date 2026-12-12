@@ -117,6 +117,60 @@ class BoundedJobAndAtomicRollbackTest {
     }
 
     @Test
+    void timedOutHandlerRetainsItsSlotUntilItActuallyExits() throws Exception {
+        try (TestServerStack stack = TestServerStack.create("uncancellable_" + UUID.randomUUID(), 1, 500L, 1)) {
+            Fixture fixture = seedProjectWithCriterionAndSnapshot(stack);
+            CountDownLatch slowlyCancelling = new CountDownLatch(1);
+            CountDownLatch releaseHandler = new CountDownLatch(1);
+            CountDownLatch followupEntered = new CountDownLatch(1);
+
+            stack.handlerRegistry.registerDraftHandler(req -> {
+                if ("slow".equals(req.input().jobRequest().idempotencyKey())) {
+                    try {
+                        releaseHandler.await();
+                    } catch (InterruptedException e) {
+                        slowlyCancelling.countDown();
+                        releaseHandler.await();
+                    }
+                } else {
+                    followupEntered.countDown();
+                }
+                return new DraftJobHandler.Candidate(
+                        "src/test/java/demo/PriceTest.java",
+                        "package demo; class PriceTest {}",
+                        List.of("src-1"),
+                        "unit-test-handler");
+            });
+
+            try {
+                JobDto slow = stack.jobCoordinator.submitDraftJob(fixture.projectId(),
+                        new DraftJobDto(fixture.snapshotId(), "AC-01", 1, "slow"), Map.of());
+                assertTrue(slowlyCancelling.await(5, TimeUnit.SECONDS));
+                JobDto timedOut = awaitTerminalJob(stack, slow.jobId(), Duration.ofSeconds(5));
+                assertEquals("TIMEOUT", timedOut.status());
+                assertNull(timedOut.draft());
+
+                JobDto queued = stack.jobCoordinator.submitDraftJob(fixture.projectId(),
+                        new DraftJobDto(fixture.snapshotId(), "AC-01", 1, "queued"), Map.of());
+                assertFalse(followupEntered.await(300, TimeUnit.MILLISECONDS));
+                DevCheckApiException full = assertThrows(DevCheckApiException.class,
+                        () -> stack.jobCoordinator.submitDraftJob(fixture.projectId(),
+                                new DraftJobDto(fixture.snapshotId(), "AC-01", 1, "rejected"), Map.of()));
+                assertEquals("QUEUE_FULL", full.code());
+                assertEquals("QUEUED", stack.jobCoordinator.getJob(queued.jobId()).status());
+
+                releaseHandler.countDown();
+                assertEquals("SUCCEEDED", awaitTerminalJob(stack, queued.jobId(), Duration.ofSeconds(5)).status());
+                assertEquals("TIMEOUT", stack.jobCoordinator.getJob(slow.jobId()).status());
+                assertEquals(1, stack.jobCoordinator.peakRunningCount());
+                assertEquals(1, stack.testDraftRepository.findByProject(fixture.projectId()).size());
+            } finally {
+                releaseHandler.countDown();
+            }
+        }
+    }
+
+    @Test
     void enforcesIdempotencySamePayloadVsConflictOnDraftChangeAndTestRuns() throws Exception {
         try (TestServerStack stack = TestServerStack.create("idempotency_" + UUID.randomUUID(), 2, 3_000L, 16)) {
             Fixture fixture = seedProjectWithCriterionAndSnapshot(stack);

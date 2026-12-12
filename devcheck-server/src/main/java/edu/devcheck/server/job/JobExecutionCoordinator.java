@@ -25,10 +25,11 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.ThreadPoolExecutor;
@@ -54,7 +55,7 @@ public class JobExecutionCoordinator {
     private long defaultTimeoutMs;
     private int maxQueueSize;
     private ExecutorService dispatcherPool;
-    private ExecutorService handlerCallPool;
+    private volatile ExecutorService handlerCallPool;
     private final AtomicInteger activeRunningCount = new AtomicInteger(0);
     private final AtomicInteger peakRunningCount = new AtomicInteger(0);
 
@@ -102,7 +103,7 @@ public class JobExecutionCoordinator {
                 TimeUnit.MILLISECONDS,
                 new ArrayBlockingQueue<>(maxQueueSize),
                 workerFactory);
-        this.handlerCallPool = Executors.newCachedThreadPool(callFactory);
+        this.handlerCallPool = Executors.newFixedThreadPool(maxConcurrency, callFactory);
     }
 
     @PreDestroy
@@ -271,17 +272,38 @@ public class JobExecutionCoordinator {
                                          Instant deadline,
                                          long timeoutMs,
                                          Callable<O> invocation) {
-        int currentActive = activeRunningCount.incrementAndGet();
-        peakRunningCount.accumulateAndGet(currentActive, Math::max);
-        Future<O> future = null;
+        CountDownLatch callExited = new CountDownLatch(1);
+        FutureTask<O> future = new FutureTask<>(() -> {
+            int currentActive = activeRunningCount.incrementAndGet();
+            peakRunningCount.accumulateAndGet(currentActive, Math::max);
+            try {
+                return invocation.call();
+            } finally {
+                activeRunningCount.decrementAndGet();
+            }
+        });
+        ExecutorService callPool = handlerCallPool;
         try {
-            long remainingMs = Math.max(10L, Duration.between(Instant.now(), deadline).toMillis());
-            future = handlerCallPool.submit(invocation);
+            if (callPool == null) {
+                throw new RejectedExecutionException("Analysis job handler pool is stopped");
+            }
+            callPool.execute(() -> {
+                try {
+                    future.run();
+                } finally {
+                    callExited.countDown();
+                }
+            });
+        } catch (RejectedExecutionException e) {
+            jobRepository.completeTimeoutInShortTx(jobId, "Analysis job interrupted by server shutdown");
+            return null;
+        }
+
+        try {
+            long remainingMs = Duration.between(Instant.now(), deadline).toMillis();
             O output = future.get(remainingMs, TimeUnit.MILLISECONDS);
-            if (Instant.now().isAfter(deadline)) {
-                jobRepository.completeTimeoutInShortTx(
-                        jobId, "Analysis job exceeded deadline of " + timeoutMs + " ms");
-                return null;
+            if (!Instant.now().isBefore(deadline)) {
+                throw new TimeoutException();
             }
             if (output == null) {
                 jobRepository.completeFailureInShortTx(jobId, "INVALID_DRAFT", "Handler returned null result");
@@ -289,16 +311,12 @@ public class JobExecutionCoordinator {
             }
             return output;
         } catch (TimeoutException e) {
-            if (future != null) {
-                future.cancel(true);
-            }
+            future.cancel(true);
             jobRepository.completeTimeoutInShortTx(
                     jobId, "Analysis job timed out after " + timeoutMs + " ms");
             return null;
         } catch (InterruptedException e) {
-            if (future != null) {
-                future.cancel(true);
-            }
+            future.cancel(true);
             Thread.currentThread().interrupt();
             jobRepository.completeTimeoutInShortTx(jobId, "Analysis job interrupted");
             return null;
@@ -311,7 +329,13 @@ public class JobExecutionCoordinator {
                     HashingAndSanitizer.sanitizeText(cause.getMessage()));
             return null;
         } finally {
-            activeRunningCount.decrementAndGet();
+            // Cancelling a Future completes it before a handler that ignores interruption exits.
+            // Keep the dispatcher slot occupied until that handler actually returns.
+            try {
+                callExited.await();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
         }
     }
 

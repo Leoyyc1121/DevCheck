@@ -9,6 +9,8 @@
 2. **PostgreSQL 16**：默认连接 `jdbc:postgresql://127.0.0.1:55432/devcheck`（用户 `devcheck`），可通过仓库自带的 `deploy/compose.dev.yaml` 启动。
 3. **数据库密码环境**：通过进程环境变量 `DEV_CHECK_DB_PASSWORD` 传入本地临时开发密码；切勿在代码、配置文件或 Git 记录中硬编码密码。WildFly `standalone.xml` 仅写入 `${env.DEV_CHECK_DB_PASSWORD}` 占位符，且彻底移除内置 H2 `ExampleDS`。
 
+如需连接已启动的独立 PostgreSQL，可以同时配置 `DEV_CHECK_DB_URL`、`DEV_CHECK_DB_USER` 和对应的 `DEV_CHECK_DB_PASSWORD`。认证失败时启动会报错，请使用该实例已有的密码。仅当仓库的 Compose 数据库端点无法连接时，启动入口才会尝试启动本地 Compose 服务。
+
 ## 一键执行集成与重启持久化测试
 
 ~~~bash
@@ -23,7 +25,7 @@ docker compose -f deploy/compose.dev.yaml up -d --wait
 ~~~
 
 说明：
-- 默认 `./mvnw -B -ntp clean test`（不带 `-Pintegration`）仅执行快速无外部依赖的 `WildFlyConfigPatcherTest` 配置单元测试，不解包 WildFly 或连接外部数据库。
+- 默认 `./mvnw -B -ntp clean test`（不带 `-Pintegration`）运行无需 WildFly 或 PostgreSQL 的单元测试。
 - WildFly 发行包、PostgreSQL 驱动与运行时临时目录均位于被 `.gitignore` 忽略的 `devcheck-it/target/` 下，保持 Git 工作树干净。
 
 ## 可独立运行的环境启动、健康检查与清理入口
@@ -50,6 +52,8 @@ docker compose -f deploy/compose.dev.yaml up -d --wait
 ./devcheck-it/scripts/dev-env.sh stop --with-db
 ./devcheck-it/scripts/dev-env.sh clean
 ~~~
+
+脚本在同一次 Maven reactor 构建中准备工件并执行命令，可以从新检出运行。启动 WildFly 后最多等待两分钟，供首次部署和数据库迁移完成。如果旧版脚本启动的 WildFly 仍在运行，请用原来启动它的终端或管理工具停止该实例。新版脚本需要进程启动时间和可执行文件信息来识别自己启动的 WildFly。
 
 后续 M2/M4 Java 集成测试也可直接在 JUnit 5 生命周期中复用 `edu.devcheck.it.env.DevCheckRuntimeHarness`：
 
