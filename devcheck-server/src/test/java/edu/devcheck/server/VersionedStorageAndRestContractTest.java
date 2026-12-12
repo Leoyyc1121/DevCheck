@@ -1,0 +1,447 @@
+package edu.devcheck.server;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import edu.devcheck.server.rest.ApiExceptionMappers;
+import edu.devcheck.server.support.DevCheckApiException;
+import edu.devcheck.server.support.DevCheckJson;
+import edu.devcheck.server.support.OpenApiSchemaValidator;
+import jakarta.ws.rs.core.HttpHeaders;
+import jakarta.ws.rs.core.MultivaluedHashMap;
+import jakarta.ws.rs.core.MultivaluedMap;
+import jakarta.ws.rs.core.Response;
+import org.junit.jupiter.api.Test;
+
+import javax.sql.DataSource;
+import java.io.PrintWriter;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
+import java.util.function.Supplier;
+import java.util.logging.Logger;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class VersionedStorageAndRestContractTest {
+    private static final String SHA_A = "a".repeat(64);
+    private static final String SHA_B = "b".repeat(64);
+    private static final String COMMIT_SHA = "c".repeat(40);
+
+    @Test
+    void healthLiveAndReadyReflectRealDatabaseConnectivityAndNeverReturnFixture() throws Exception {
+        try (TestServerStack stack = TestServerStack.create("health_" + UUID.randomUUID())) {
+            Response live = invoke(() -> stack.healthResource.live());
+            assertEquals(200, live.getStatus());
+            JsonNode liveBody = parseAndValidate(live, "Health");
+            assertEquals("UP", liveBody.path("status").asText());
+            assertEquals("REAL", liveBody.path("mode").asText());
+
+            Response ready = invoke(() -> stack.healthResource.ready());
+            assertEquals(200, ready.getStatus());
+            JsonNode readyBody = parseAndValidate(ready, "Health");
+            assertEquals("UP", readyBody.path("status").asText());
+            assertEquals("REAL", readyBody.path("mode").asText());
+
+            // Simulate database outage
+            stack.dataSourceProvider.setOverrideDataSource(new BrokenDataSource());
+            Response degraded = invoke(() -> stack.healthResource.ready());
+            assertEquals(503, degraded.getStatus());
+            JsonNode degradedBody = parseAndValidate(degraded, "Health");
+            assertEquals("DOWN", degradedBody.path("status").asText());
+            assertEquals("REAL", degradedBody.path("mode").asText());
+        }
+    }
+
+    @Test
+    void enforcesCriterionVersioningSnapshotImmutabilityMappingsAndDefault503Guard() throws Exception {
+        String dbName = "versioning_" + UUID.randomUUID();
+        String projectId;
+        String snap1Id;
+        String snap2Id;
+        String jdbcUrl;
+
+        try (TestServerStack stack = TestServerStack.create(dbName)) {
+            jdbcUrl = stack.jdbcUrl;
+
+            // Missing project returns 404 Error JSON
+            Response missingProj = invoke(() -> stack.projectResource.getProject("proj-missing"));
+            assertEquals(404, missingProj.getStatus());
+            assertEquals("NOT_FOUND", parseAndValidate(missingProj, "Error").path("code").asText());
+
+            // Create project
+            Response createProj = invoke(() -> stack.projectResource.createProject("{\"name\":\"DevCheck Price Demo\"}"));
+            assertEquals(201, createProj.getStatus());
+            JsonNode projNode = parseAndValidate(createProj, "Project");
+            projectId = projNode.path("projectId").asText();
+
+            // List projects
+            Response listProj = invoke(() -> stack.projectResource.listProjects());
+            assertEquals(200, listProj.getStatus());
+            JsonNode listNode = DevCheckJson.readTreeStrict((String) listProj.getEntity());
+            OpenApiSchemaValidator.validateArrayOf(listNode, "Project");
+            assertEquals(1, listNode.size());
+
+            // ProjectState initially omits latestSnapshotId
+            Response initialState = invoke(() -> stack.projectResource.getProject(projectId));
+            assertEquals(200, initialState.getStatus());
+            JsonNode initialStateNode = parseAndValidate(initialState, "ProjectState");
+            assertFalse(initialStateNode.has("latestSnapshotId"));
+            assertEquals(0, initialStateNode.path("criteria").size());
+
+            // AC-03: Create AC rev 1 (expectedRevision = 0)
+            Response acRev1Resp = invoke(() -> stack.projectResource.saveCriterion(projectId, """
+                    {
+                      "acId": "AC-PRICE-01",
+                      "text": "价格不得为负",
+                      "expectedRevision": 0,
+                      "selectedPaths": ["src/main/java/demo/Price.java"]
+                    }
+                    """));
+            assertEquals(201, acRev1Resp.getStatus());
+            JsonNode acRev1 = parseAndValidate(acRev1Resp, "Criterion");
+            assertEquals(1, acRev1.path("revision").asInt());
+
+            // AC-03: Duplicate creation with expectedRevision = 0 rejected with 409 SNAPSHOT_CONFLICT
+            Response dupAc = invoke(() -> stack.projectResource.saveCriterion(projectId, """
+                    {
+                      "acId": "AC-PRICE-01",
+                      "text": "重复创建",
+                      "expectedRevision": 0,
+                      "selectedPaths": ["src/main/java/demo/Price.java"]
+                    }
+                    """));
+            assertEquals(409, dupAc.getStatus());
+            assertEquals("SNAPSHOT_CONFLICT", parseAndValidate(dupAc, "Error").path("code").asText());
+
+            // AC-03: Blank text rejected with 400 INVALID_INPUT
+            Response blankAc = invoke(() -> stack.projectResource.saveCriterion(projectId, """
+                    {
+                      "acId": "AC-PRICE-02",
+                      "text": "   ",
+                      "expectedRevision": 0,
+                      "selectedPaths": []
+                    }
+                    """));
+            assertEquals(400, blankAc.getStatus());
+            assertEquals("INVALID_INPUT", parseAndValidate(blankAc, "Error").path("code").asText());
+
+            // Save mapping for AC-PRICE-01 rev 1
+            Response mapRev1Resp = invoke(() -> stack.projectResource.saveMapping(projectId, """
+                    {
+                      "acId": "AC-PRICE-01",
+                      "revision": 1,
+                      "requiredTestcaseKeys": ["demo.PriceTest#rejectsNegative"],
+                      "reviewer": "part2-reviewer"
+                    }
+                    """));
+            assertEquals(201, mapRev1Resp.getStatus());
+            parseAndValidate(mapRev1Resp, "Mapping");
+
+            // Conflicting overwrite of rev 1 mapping rejected with 409 SNAPSHOT_CONFLICT
+            Response conflictingMap = invoke(() -> stack.projectResource.saveMapping(projectId, """
+                    {
+                      "acId": "AC-PRICE-01",
+                      "revision": 1,
+                      "requiredTestcaseKeys": ["demo.PriceTest#differentMethod"],
+                      "reviewer": "part2-reviewer"
+                    }
+                    """));
+            assertEquals(409, conflictingMap.getStatus());
+            assertEquals("SNAPSHOT_CONFLICT", parseAndValidate(conflictingMap, "Error").path("code").asText());
+
+            // AC-03 & AC-04: Update AC to rev 2 (expectedRevision = 1)
+            Response acRev2Resp = invoke(() -> stack.projectResource.saveCriterion(projectId, """
+                    {
+                      "acId": "AC-PRICE-01",
+                      "text": "价格不得为负且不能超过上限",
+                      "expectedRevision": 1,
+                      "selectedPaths": ["src/main/java/demo/Price.java", "src/main/java/demo/Limit.java"]
+                    }
+                    """));
+            assertEquals(201, acRev2Resp.getStatus());
+            JsonNode acRev2 = parseAndValidate(acRev2Resp, "Criterion");
+            assertEquals(2, acRev2.path("revision").asInt());
+
+            // Stale expectedRevision = 1 now rejected with 409 SNAPSHOT_CONFLICT
+            Response staleUpdate = invoke(() -> stack.projectResource.saveCriterion(projectId, """
+                    {
+                      "acId": "AC-PRICE-01",
+                      "text": "过期更新",
+                      "expectedRevision": 1,
+                      "selectedPaths": ["src/main/java/demo/Price.java"]
+                    }
+                    """));
+            assertEquals(409, staleUpdate.getStatus());
+
+            // Verify current GET returns rev 2 while historical ?revision=1 preserves rev 1 untouched
+            JsonNode currentCrit = parseAndValidate(
+                    invoke(() -> stack.projectResource.getCriterion(projectId, "AC-PRICE-01", null)), "Criterion");
+            assertEquals(2, currentCrit.path("revision").asInt());
+            assertEquals("价格不得为负且不能超过上限", currentCrit.path("text").asText());
+
+            JsonNode historicalCrit = parseAndValidate(
+                    invoke(() -> stack.projectResource.getCriterion(projectId, "AC-PRICE-01", "1")), "Criterion");
+            assertEquals(1, historicalCrit.path("revision").asInt());
+            assertEquals("价格不得为负", historicalCrit.path("text").asText());
+
+            // Current mappings must NOT reuse rev 1 mapping after AC bumped to rev 2; historical ?revision=1 still available
+            Response currentMappingsEmpty = invoke(() -> stack.projectResource.getMappings(projectId, null, null));
+            assertEquals(200, currentMappingsEmpty.getStatus());
+            assertEquals(0, DevCheckJson.readTreeStrict((String) currentMappingsEmpty.getEntity()).size());
+
+            Response rev1Mappings = invoke(() -> stack.projectResource.getMappings(projectId, "AC-PRICE-01", "1"));
+            assertEquals(200, rev1Mappings.getStatus());
+            JsonNode rev1MappingsArr = DevCheckJson.readTreeStrict((String) rev1Mappings.getEntity());
+            OpenApiSchemaValidator.validateArrayOf(rev1MappingsArr, "Mapping");
+            assertEquals(1, rev1MappingsArr.size());
+
+            // AC-04: Create immutable snapshots S1 and S2
+            Response snap1Resp = invoke(() -> stack.projectResource.createSnapshot(projectId, """
+                    {
+                      "manifest": [{"path": "src/main/java/demo/Price.java", "sha256": "%s"}],
+                      "chunks": [{"sourceId": "chunk-1", "path": "src/main/java/demo/Price.java", "startLine": 1, "text": "class Price {}"}]
+                    }
+                    """.formatted(SHA_A), null));
+            assertEquals(201, snap1Resp.getStatus());
+            snap1Id = parseAndValidate(snap1Resp, "Snapshot").path("snapshotId").asText();
+
+            Response snap2Resp = invoke(() -> stack.projectResource.createSnapshot(projectId, """
+                    {
+                      "manifest": [{"path": "src/main/java/demo/Price.java", "sha256": "%s"}],
+                      "chunks": [{"sourceId": "chunk-1", "path": "src/main/java/demo/Price.java", "startLine": 1, "text": "class Price { int v; }"}]
+                    }
+                    """.formatted(SHA_B), null));
+            assertEquals(201, snap2Resp.getStatus());
+            snap2Id = parseAndValidate(snap2Resp, "Snapshot").path("snapshotId").asText();
+            assertNotEquals(snap1Id, snap2Id);
+
+            // Conflict check on duplicate manifest paths in snapshot
+            Response conflictSnap = invoke(() -> stack.projectResource.createSnapshot(projectId, """
+                    {
+                      "manifest": [
+                        {"path": "src/main/java/demo/Price.java", "sha256": "%s"},
+                        {"path": "src/main/java/demo/Price.java", "sha256": "%s"}
+                      ],
+                      "chunks": []
+                    }
+                    """.formatted(SHA_A, SHA_B), null));
+            assertEquals(409, conflictSnap.getStatus());
+            assertEquals("SNAPSHOT_CONFLICT", parseAndValidate(conflictSnap, "Error").path("code").asText());
+
+            // Conflict check on overwriting an existing snapshot ID via X-DevCheck-Snapshot-Id
+            HttpHeaders conflictHeaders = headersOf(Map.of("X-DevCheck-Snapshot-Id", snap1Id));
+            Response overwriteSnap = invoke(() -> stack.projectResource.createSnapshot(projectId, """
+                    {
+                      "manifest": [{"path": "src/main/java/demo/Price.java", "sha256": "%s"}],
+                      "chunks": []
+                    }
+                    """.formatted(SHA_B), conflictHeaders));
+            assertEquals(409, overwriteSnap.getStatus());
+
+            // M1 Default Production Guard: unregistered DRAFT, CHANGE, and POST /runs MUST return 503 NOT_IMPLEMENTED
+            Response draft503 = invoke(() -> stack.projectResource.submitDraftJob(projectId, """
+                    {
+                      "snapshotId": "%s",
+                      "acId": "AC-PRICE-01",
+                      "revision": 2,
+                      "idempotencyKey": "m1-prod-draft"
+                    }
+                    """.formatted(snap2Id), null));
+            assertEquals(503, draft503.getStatus());
+            assertEquals("NOT_IMPLEMENTED", parseAndValidate(draft503, "Error").path("code").asText());
+
+            Response change503 = invoke(() -> stack.projectResource.submitChangeJob(projectId, """
+                    {
+                      "baselineCommitSha": "%s",
+                      "workingTreeSnapshotId": "tree-1",
+                      "idempotencyKey": "m1-prod-change",
+                      "changes": [],
+                      "impacts": [],
+                      "sources": []
+                    }
+                    """.formatted(COMMIT_SHA), null));
+            assertEquals(503, change503.getStatus());
+            assertEquals("NOT_IMPLEMENTED", parseAndValidate(change503, "Error").path("code").asText());
+
+            Response run503 = invoke(() -> stack.projectResource.submitRun(projectId, """
+                    {
+                      "runId": "run-prod-1",
+                      "snapshotId": "%1$s",
+                      "testSuiteHash": "%2$s",
+                      "sourceHashBefore": "%2$s",
+                      "sourceHashAfter": "%2$s",
+                      "testHashBefore": "%2$s",
+                      "testHashAfter": "%2$s",
+                      "complete": true,
+                      "exitCode": 0,
+                      "runStatus": "FINISHED",
+                      "criteria": [{"acId": "AC-PRICE-01", "revision": 2}],
+                      "reports": [{"path": "target/surefire-reports/TEST-Price.xml", "sha256": "%2$s", "xml": "<testsuite/>"}]
+                    }
+                    """.formatted(snap2Id, SHA_B)));
+            assertEquals(503, run503.getStatus());
+            assertEquals("NOT_IMPLEMENTED", parseAndValidate(run503, "Error").path("code").asText());
+
+            // GET /acceptance-reports and GET /change-reports query real DB (empty list, never fake fixture!)
+            Response accReports = invoke(() -> stack.projectResource.getAcceptanceReports(projectId, null, null, null, null));
+            assertEquals(200, accReports.getStatus());
+            assertEquals("[]", accReports.getEntity());
+
+            Response chgReports = invoke(() -> stack.projectResource.getChangeReports(projectId, null, null));
+            assertEquals(200, chgReports.getStatus());
+            assertEquals("[]", chgReports.getEntity());
+        }
+
+        // AC-17: Restart server stack against the same database URL (re-running V1__init_schema.sql idempotently)
+        try (TestServerStack restarted = TestServerStack.restartOnExistingUrl(jdbcUrl, 2, 5_000L)) {
+            JsonNode state = parseAndValidate(
+                    invoke(() -> restarted.projectResource.getProject(projectId)), "ProjectState");
+            assertEquals(snap2Id, state.path("latestSnapshotId").asText());
+            assertEquals(1, state.path("criteria").size());
+            assertEquals(2, state.path("criteria").get(0).path("revision").asInt());
+
+            JsonNode rev1 = parseAndValidate(
+                    invoke(() -> restarted.projectResource.getCriterion(projectId, "AC-PRICE-01", "1")), "Criterion");
+            assertEquals("价格不得为负", rev1.path("text").asText());
+
+            JsonNode snap1 = parseAndValidate(
+                    invoke(() -> restarted.projectResource.getSnapshot(projectId, snap1Id)), "Snapshot");
+            assertEquals(SHA_A, snap1.path("manifest").get(0).path("sha256").asText());
+
+            JsonNode snap2 = parseAndValidate(
+                    invoke(() -> restarted.projectResource.getSnapshot(projectId, snap2Id)), "Snapshot");
+            assertEquals(SHA_B, snap2.path("manifest").get(0).path("sha256").asText());
+
+            Response rev1Map = invoke(() -> restarted.projectResource.getMappings(projectId, "AC-PRICE-01", "1"));
+            assertEquals(1, DevCheckJson.readTreeStrict((String) rev1Map.getEntity()).size());
+        }
+    }
+
+    private static Response invoke(Supplier<Response> call) {
+        try {
+            return call.get();
+        } catch (DevCheckApiException e) {
+            return ApiExceptionMappers.mapDevCheckException(e, null);
+        } catch (Throwable t) {
+            return ApiExceptionMappers.mapThrowable(t, null);
+        }
+    }
+
+    private static JsonNode parseAndValidate(Response response, String schemaName) {
+        String raw = (String) response.getEntity();
+        JsonNode node = DevCheckJson.readTreeStrict(raw);
+        OpenApiSchemaValidator.validateNode(node, schemaName);
+        return node;
+    }
+
+    static HttpHeaders headersOf(Map<String, String> values) {
+        MultivaluedMap<String, String> map = new MultivaluedHashMap<>();
+        values.forEach(map::putSingle);
+        return new HttpHeaders() {
+            @Override
+            public List<String> getRequestHeader(String name) {
+                return map.get(name);
+            }
+
+            @Override
+            public String getHeaderString(String name) {
+                for (Map.Entry<String, List<String>> entry : map.entrySet()) {
+                    if (entry.getKey().equalsIgnoreCase(name) && !entry.getValue().isEmpty()) {
+                        return entry.getValue().get(0);
+                    }
+                }
+                return null;
+            }
+
+            @Override
+            public MultivaluedMap<String, String> getRequestHeaders() {
+                return map;
+            }
+
+            @Override
+            public List<jakarta.ws.rs.core.MediaType> getAcceptableMediaTypes() {
+                return List.of();
+            }
+
+            @Override
+            public List<Locale> getAcceptableLanguages() {
+                return List.of();
+            }
+
+            @Override
+            public jakarta.ws.rs.core.MediaType getMediaType() {
+                return jakarta.ws.rs.core.MediaType.APPLICATION_JSON_TYPE;
+            }
+
+            @Override
+            public Locale getLanguage() {
+                return Locale.ROOT;
+            }
+
+            @Override
+            public Map<String, jakarta.ws.rs.core.Cookie> getCookies() {
+                return Map.of();
+            }
+
+            @Override
+            public java.util.Date getDate() {
+                return null;
+            }
+
+            @Override
+            public int getLength() {
+                return -1;
+            }
+        };
+    }
+
+    private static final class BrokenDataSource implements DataSource {
+        @Override
+        public Connection getConnection() throws SQLException {
+            throw new SQLException("Simulated PostgreSQL connection refused (password=shouldNotLeak)", "08001");
+        }
+
+        @Override
+        public Connection getConnection(String username, String password) throws SQLException {
+            throw new SQLException("Simulated PostgreSQL connection refused", "08001");
+        }
+
+        @Override
+        public PrintWriter getLogWriter() {
+            return null;
+        }
+
+        @Override
+        public void setLogWriter(PrintWriter out) {
+        }
+
+        @Override
+        public void setLoginTimeout(int seconds) {
+        }
+
+        @Override
+        public int getLoginTimeout() {
+            return 1;
+        }
+
+        @Override
+        public Logger getParentLogger() {
+            return Logger.getGlobal();
+        }
+
+        @Override
+        public <T> T unwrap(Class<T> iface) throws SQLException {
+            throw new SQLException("Unsupported");
+        }
+
+        @Override
+        public boolean isWrapperFor(Class<?> iface) {
+            return false;
+        }
+    }
+}

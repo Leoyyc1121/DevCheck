@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<persistence xmlns="https://jakarta.ee/xml/ns/persistence"
+             xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+             xsi:schemaLocation="https://jakarta.ee/xml/ns/persistence https://jakarta.ee/xml/ns/persistence/persistence_3_1.xsd"
+             version="3.1">
+    <persistence-unit name="devcheckPU" transaction-type="JTA">
+        <jta-data-source>java:jboss/datasources/DevCheckDS</jta-data-source>
+        <class>edu.devcheck.server.entity.ProjectEntity</class>
+        <class>edu.devcheck.server.entity.AcceptanceCriterionEntity</class>
+        <class>edu.devcheck.server.entity.SourceSnapshotEntity</class>
+        <class>edu.devcheck.server.entity.TestDraftEntity</class>
+        <class>edu.devcheck.server.entity.AcceptanceMappingEntity</class>
+        <class>edu.devcheck.server.entity.TestRunEntity</class>
+        <class>edu.devcheck.server.entity.TestEvidenceEntity</class>
+        <class>edu.devcheck.server.entity.AcceptanceReportEntity</class>
+        <class>edu.devcheck.server.entity.AnalysisJobEntity</class>
+        <class>edu.devcheck.server.entity.ChangeReportEntity</class>
+        <class>edu.devcheck.server.entity.AuditEventEntity</class>
+        <exclude-unlisted-classes>true</exclude-unlisted-classes>
+        <properties>
+            <property name="jakarta.persistence.schema-generation.database.action" value="none"/>
+            <property name="hibernate.hbm2ddl.auto" value="none"/>
+            <property name="jakarta.persistence.database-product-name" value="PostgreSQL"/>
+            <property name="jakarta.persistence.database-major-version" value="16"/>
+            <property name="hibernate.boot.allow_jdbc_metadata_access" value="false"/>
+        </properties>
+    </persistence-unit>
+</persistence>
