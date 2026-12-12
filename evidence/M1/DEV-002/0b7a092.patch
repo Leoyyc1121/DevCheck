@@ -1,0 +1,2804 @@
+commit 0b7a09295a301ef5e94c048586cc2f8810161beb
+Author:     Leoyyc1121 <182130886+Leoyyc1121@users.noreply.github.com>
+AuthorDate: Sat Dec 12 23:29:08 2026 +0800
+Commit:     Leoyyc1121 <182130886+Leoyyc1121@users.noreply.github.com>
+CommitDate: Sat Dec 12 23:29:08 2026 +0800
+
+    Version DEV-002 mappings and align desktop, evidence and change contracts
+---
+ README.md                                          |   6 +-
+ deploy/db/V2__mapping_history.sql                  |  10 +
+ .../java/edu/devcheck/contracts/ContentHashes.java |  51 +++
+ devcheck-contracts/src/main/resources/openapi.json | 408 ++++++++++++++++++---
+ .../edu/devcheck/contracts/ContentHashesTest.java  |  24 ++
+ .../src/test/resources/http-fixtures.json          | 106 +++++-
+ devcheck-it/README.md                              |   2 +-
+ .../java/edu/devcheck/it/DevCheckPlatformIT.java   |  49 +++
+ .../it/support/OpenApiContractValidator.java       |   8 +-
+ .../main/java/edu/devcheck/server/dto/ApiDtos.java |  49 ++-
+ .../server/entity/AcceptanceMappingEntity.java     |  14 +-
+ .../server/entity/AcceptanceReportEntity.java      |  34 +-
+ .../server/job/JobExecutionCoordinator.java        |   1 +
+ .../server/persistence/SchemaMigrator.java         |  58 +--
+ .../server/persistence/StartupInitializer.java     |  32 +-
+ .../repository/AcceptanceReportRepository.java     |  13 +-
+ .../server/repository/AnalysisJobRepository.java   |  31 +-
+ .../server/repository/ChangeReportRepository.java  |  24 +-
+ .../server/repository/ProjectRepository.java       | 129 +++----
+ .../server/repository/TestDraftRepository.java     |   8 +-
+ .../server/repository/TestRunRepository.java       |  80 +++-
+ .../edu/devcheck/server/rest/HealthResource.java   |   6 +-
+ .../edu/devcheck/server/rest/ProjectResource.java  |  35 ++
+ .../edu/devcheck/server/spi/ChangeJobHandler.java  |   3 +
+ .../edu/devcheck/server/spi/DraftJobHandler.java   |   5 +-
+ .../devcheck/server/spi/RunEvaluationHandler.java  |   4 +-
+ .../devcheck/server/spi/ScriptedTestHandlers.java  |  17 -
+ .../server/support/HashingAndSanitizer.java        |  13 +-
+ .../server/support/OpenApiSchemaValidator.java     |   2 +-
+ .../server/BoundedJobAndAtomicRollbackTest.java    |  69 ++++
+ .../java/edu/devcheck/server/TestServerStack.java  |   2 +-
+ .../VersionedStorageAndRestContractTest.java       |  34 ++
+ docs/design.md                                     |  33 +-
+ docs/spec.md                                       |   4 +-
+ docs/tasks.md                                      |  22 +-
+ 35 files changed, 1128 insertions(+), 258 deletions(-)
+
+diff --git a/README.md b/README.md
+index cc4be33..f5634f8 100644
+--- a/README.md
++++ b/README.md
+@@ -2,7 +2,7 @@
+ 
+ DevCheck 面向交付 Java/Maven 项目的开发者。用户录入验收条件并选取源码，AI 起草 JUnit 5 测试，用户审核后在本机运行。软件根据真实测试报告判定通过、失败或缺少证据。用户也能比较 Git 基准分支和当前工作区，查看改动、可能影响及验证建议。
+ 
+-需求分析和设计由项目负责人完成。当前基座已推送到 GitHub。组员按 [领取流程](docs/tasks.md#发布与领取) 从 [DEV-002 后端](https://github.com/Leoyyc1121/DevCheck/issues/1) 或 [DEV-003 桌面](https://github.com/Leoyyc1121/DevCheck/issues/2) 开始，两包可独立开发。其余 Issue 按 [Milestone](https://github.com/Leoyyc1121/DevCheck/milestones) 验收结果开工。
++需求分析和设计由项目负责人完成。[DEV-002 后端](https://github.com/Leoyyc1121/DevCheck/issues/1) 已合入主分支。[DEV-003 桌面](https://github.com/Leoyyc1121/DevCheck/issues/2) 和后续工作包请使用 [跨模块契约 0.2](docs/design.md#跨模块契约-02)。其余 Issue 按 [Milestone](https://github.com/Leoyyc1121/DevCheck/milestones) 验收结果开工。
+ 
+ | 文档 | 内容 |
+ | --- | --- |
+@@ -19,7 +19,7 @@ DevCheck 面向交付 Java/Maven 项目的开发者。用户录入验收条件
+ .\mvnw.cmd -B -ntp clean verify
+ ~~~
+ 
+-macOS 和 Linux 使用 `./mvnw -B -ntp clean verify`。当前构建编译公共契约、打包 OpenAPI，并检查 HTTP 测试替身。
++macOS 和 Linux 使用 `./mvnw -B -ntp clean verify`。默认构建覆盖公共契约、HTTP 测试替身、服务端与运行环境单元测试，并打包 WAR。
+ 
+ 桌面端可先启动只监听本机的 HTTP 替身，另开终端访问健康接口。返回带有 `X-DevCheck-Mode: FIXTURE` 的固定样例，方便在后端实现前开发界面和错误反馈。
+ 
+@@ -39,7 +39,7 @@ docker compose -f deploy/compose.dev.yaml up -d --wait
+ docker compose -f deploy/compose.dev.yaml exec -T postgres pg_isready -U devcheck -d devcheck
+ ~~~
+ 
+-连接地址是 `jdbc:postgresql://127.0.0.1:55432/devcheck`，用户名为 `devcheck`。该 Compose 只提供开发数据库，真实 WAR 部署和联调属于 DEV-002。M4 再验收后端与数据库的完整容器化。
++连接地址是 `jdbc:postgresql://127.0.0.1:55432/devcheck`，用户名为 `devcheck`。开发 Compose 提供数据库。按 [集成套件说明](devcheck-it/README.md) 启动 WildFly 或运行 `./mvnw -pl devcheck-it -am verify -Pintegration`。M4 验收后端与数据库的完整容器化。
+ 
+ ## 三个工程亮点
+ 
+diff --git a/deploy/db/V2__mapping_history.sql b/deploy/db/V2__mapping_history.sql
+new file mode 100644
+index 0000000..cc5735a
+--- /dev/null
++++ b/deploy/db/V2__mapping_history.sql
+@@ -0,0 +1,10 @@
++-- Preserve existing mappings as version 1. Older reports have unknown (NULL) bindings.
++ALTER TABLE acceptance_mappings ADD COLUMN IF NOT EXISTS mapping_version INTEGER DEFAULT 1 NOT NULL;
++CREATE UNIQUE INDEX IF NOT EXISTS uq_mapping_version
++    ON acceptance_mappings (project_id, ac_id, ac_revision, mapping_version);
++-- H2 may reuse the old unique index for this foreign key. Rebind it to the versioned index.
++ALTER TABLE acceptance_mappings DROP CONSTRAINT IF EXISTS fk_mappings_criterion;
++ALTER TABLE acceptance_mappings DROP CONSTRAINT IF EXISTS uq_mappings_project_ac_rev;
++ALTER TABLE acceptance_mappings ADD CONSTRAINT fk_mappings_criterion
++    FOREIGN KEY (project_id, ac_id, ac_revision) REFERENCES acceptance_criteria(project_id, stable_id, revision);
++ALTER TABLE acceptance_reports ADD COLUMN IF NOT EXISTS mapping_version INTEGER;
+diff --git a/devcheck-contracts/src/main/java/edu/devcheck/contracts/ContentHashes.java b/devcheck-contracts/src/main/java/edu/devcheck/contracts/ContentHashes.java
+new file mode 100644
+index 0000000..b5a4b9f
+--- /dev/null
++++ b/devcheck-contracts/src/main/java/edu/devcheck/contracts/ContentHashes.java
+@@ -0,0 +1,51 @@
++package edu.devcheck.contracts;
++
++import java.nio.charset.StandardCharsets;
++import java.security.MessageDigest;
++import java.security.NoSuchAlgorithmException;
++import java.util.HexFormat;
++import java.util.Map;
++import java.util.TreeMap;
++
++/** Shared wire hashes for exact file bytes, UTF-8 text and project-relative manifests. */
++public final class ContentHashes {
++    private ContentHashes() {
++    }
++
++    public static String sha256(byte[] bytes) {
++        try {
++            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
++        } catch (NoSuchAlgorithmException e) {
++            throw new IllegalStateException(e);
++        }
++    }
++
++    public static String utf8(String text) {
++        return sha256(text.getBytes(StandardCharsets.UTF_8));
++    }
++
++    public static String relativePath(String path) {
++        String normalized = path.replace('\\', '/');
++        if (normalized.isBlank() || normalized.indexOf('\0') >= 0 || normalized.matches("^[a-zA-Z]:.*")) {
++            throw new IllegalArgumentException("Expected a project-relative path");
++        }
++        for (String part : normalized.split("/", -1)) {
++            if (part.isEmpty() || part.equals(".") || part.equals("..")) {
++                throw new IllegalArgumentException("Invalid relative path segment");
++            }
++        }
++        return normalized;
++    }
++
++    public static String manifest(Map<String, String> fileHashes) {
++        Map<String, String> sorted = new TreeMap<>();
++        fileHashes.forEach((path, digest) -> {
++            if (!digest.matches("[a-f0-9]{64}") || sorted.put(relativePath(path), digest) != null) {
++                throw new IllegalArgumentException("Invalid digest or duplicate path");
++            }
++        });
++        StringBuilder entries = new StringBuilder();
++        sorted.forEach((path, digest) -> entries.append(path).append('\0').append(digest).append('\n'));
++        return utf8(entries.toString());
++    }
++}
+diff --git a/devcheck-contracts/src/main/resources/openapi.json b/devcheck-contracts/src/main/resources/openapi.json
+index da24d49..8239fc7 100644
+--- a/devcheck-contracts/src/main/resources/openapi.json
++++ b/devcheck-contracts/src/main/resources/openapi.json
+@@ -2,7 +2,7 @@
+   "openapi": "3.0.3",
+   "info": {
+     "title": "DevCheck local HTTP contract",
+-    "version": "0.1.0",
++    "version": "0.2.0",
+     "description": "Development fixture responses are examples. A production server must base run states on real evidence."
+   },
+   "servers": [
+@@ -375,7 +375,7 @@
+                 "manifest": [
+                   {
+                     "path": "src/main/java/demo/Price.java",
+-                    "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
++                    "sha256": "579a300c3f77ea01c6102253838192e31dc1d231b2c853b211f9f1c232b07c4a"
+                   }
+                 ],
+                 "chunks": [
+@@ -403,7 +403,7 @@
+                   "manifest": [
+                     {
+                       "path": "src/main/java/demo/Price.java",
+-                      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
++                      "sha256": "579a300c3f77ea01c6102253838192e31dc1d231b2c853b211f9f1c232b07c4a"
+                     }
+                   ],
+                   "chunks": [
+@@ -482,7 +482,7 @@
+                   "manifest": [
+                     {
+                       "path": "src/main/java/demo/Price.java",
+-                      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
++                      "sha256": "579a300c3f77ea01c6102253838192e31dc1d231b2c853b211f9f1c232b07c4a"
+                     }
+                   ],
+                   "chunks": [
+@@ -561,7 +561,8 @@
+                   "requiredTestcaseKeys": [
+                     "demo.PriceTest#rejectsNegative"
+                   ],
+-                  "reviewer": "fixture-reviewer"
++                  "reviewer": "fixture-reviewer",
++                  "mappingVersion": 1
+                 }
+               }
+             }
+@@ -640,11 +641,32 @@
+                     "requiredTestcaseKeys": [
+                       "demo.PriceTest#rejectsNegative"
+                     ],
+-                    "reviewer": "fixture-reviewer"
++                    "reviewer": "fixture-reviewer",
++                    "mappingVersion": 1
+                   }
+                 ]
+               }
+             }
++          },
++          "400": {
++            "description": "Invalid request",
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            }
++          },
++          "404": {
++            "description": "Project not found",
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            }
+           }
+         }
+       }
+@@ -772,7 +794,7 @@
+                     "status": "REVIEW_REQUIRED",
+                     "relativeTestPath": "src/test/java/demo/PriceTest.java",
+                     "code": "package demo;",
+-                    "draftHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
++                    "draftHash": "579a300c3f77ea01c6102253838192e31dc1d231b2c853b211f9f1c232b07c4a",
+                     "sourceRefs": [
+                       "src-price-1"
+                     ]
+@@ -823,27 +845,30 @@
+               "example": {
+                 "runId": "run-demo",
+                 "snapshotId": "snapshot-demo",
+-                "testSuiteHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+-                "sourceHashBefore": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+-                "sourceHashAfter": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+-                "testHashBefore": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+-                "testHashAfter": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
++                "testSuiteHash": "8870408fa2792b454995369546984dd364e9dabb19fd1efea2e13945ef80f9cd",
++                "sourceHashBefore": "864de68ea389e19b5af0da2c041b3295000047e3b6c047180a8b8b2558e95469",
++                "sourceHashAfter": "864de68ea389e19b5af0da2c041b3295000047e3b6c047180a8b8b2558e95469",
++                "testHashBefore": "8870408fa2792b454995369546984dd364e9dabb19fd1efea2e13945ef80f9cd",
++                "testHashAfter": "8870408fa2792b454995369546984dd364e9dabb19fd1efea2e13945ef80f9cd",
+                 "complete": true,
+                 "exitCode": 0,
+                 "runStatus": "FINISHED",
+                 "criteria": [
+                   {
+                     "acId": "AC-DEMO-01",
+-                    "revision": 1
++                    "revision": 1,
++                    "mappingVersion": 1
+                   }
+                 ],
+                 "reports": [
+                   {
+                     "path": "target/surefire-reports/TEST-demo.PriceTest.xml",
+-                    "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
++                    "sha256": "55a2c4dabbdd641e56e0ce28262e1d43b8fff7534ced8580f39ba573eca56f2c",
+                     "xml": "<testsuite/>"
+                   }
+-                ]
++                ],
++                "startedAt": "2026-12-11T00:00:00Z",
++                "endedAt": "2026-12-11T00:00:05Z"
+               }
+             }
+           }
+@@ -870,7 +895,11 @@
+                     "evidenceIds": [
+                       "evidence-fixture-1"
+                     ],
+-                    "explanation": "Fixture response"
++                    "explanation": "Fixture response",
++                    "mappingVersion": 1,
++                    "testSuiteHash": "8870408fa2792b454995369546984dd364e9dabb19fd1efea2e13945ef80f9cd",
++                    "startedAt": "2026-12-11T00:00:00Z",
++                    "endedAt": "2026-12-11T00:00:05Z"
+                   }
+                 ]
+               }
+@@ -987,7 +1016,11 @@
+                     "evidenceIds": [
+                       "evidence-fixture-1"
+                     ],
+-                    "explanation": "Fixture response"
++                    "explanation": "Fixture response",
++                    "mappingVersion": 1,
++                    "testSuiteHash": "8870408fa2792b454995369546984dd364e9dabb19fd1efea2e13945ef80f9cd",
++                    "startedAt": "2026-12-11T00:00:00Z",
++                    "endedAt": "2026-12-11T00:00:05Z"
+                   }
+                 ]
+               }
+@@ -1051,6 +1084,12 @@
+                     "startLine": 1,
+                     "text": "package demo;"
+                   }
++                ],
++                "criteria": [
++                  {
++                    "acId": "AC-DEMO-01",
++                    "revision": 1
++                  }
+                 ]
+               }
+             }
+@@ -1191,6 +1230,20 @@
+                           "src-price-1"
+                         ]
+                       }
++                    ],
++                    "sources": [
++                      {
++                        "sourceId": "src-price-1",
++                        "path": "src/main/java/demo/Price.java",
++                        "startLine": 1,
++                        "text": "package demo;"
++                      }
++                    ],
++                    "criteria": [
++                      {
++                        "acId": "AC-DEMO-01",
++                        "revision": 1
++                      }
+                     ]
+                   }
+                 ]
+@@ -1199,6 +1252,152 @@
+           }
+         }
+       }
++    },
++    "/api/projects/{projectId}/drafts": {
++      "get": {
++        "summary": "List saved drafts in project order",
++        "parameters": [
++          {
++            "name": "projectId",
++            "in": "path",
++            "required": true,
++            "schema": {
++              "type": "string",
++              "minLength": 1
++            }
++          }
++        ],
++        "responses": {
++          "200": {
++            "description": "Success",
++            "content": {
++              "application/json": {
++                "schema": {
++                  "type": "array",
++                  "items": {
++                    "$ref": "#/components/schemas/Draft"
++                  }
++                },
++                "example": [
++                  {
++                    "draftId": "draft-demo",
++                    "snapshotId": "snapshot-demo",
++                    "acId": "AC-DEMO-01",
++                    "revision": 1,
++                    "status": "REVIEW_REQUIRED",
++                    "relativeTestPath": "src/test/java/demo/PriceTest.java",
++                    "code": "package demo;",
++                    "draftHash": "579a300c3f77ea01c6102253838192e31dc1d231b2c853b211f9f1c232b07c4a",
++                    "sourceRefs": [
++                      "src-price-1"
++                    ]
++                  }
++                ]
++              }
++            }
++          },
++          "400": {
++            "description": "Invalid request",
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            }
++          },
++          "404": {
++            "description": "Project not found",
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            }
++          }
++        }
++      }
++    },
++    "/api/projects/{projectId}/mappings/history": {
++      "get": {
++        "summary": "Read mapping versions for a single AC revision",
++        "parameters": [
++          {
++            "name": "projectId",
++            "in": "path",
++            "required": true,
++            "schema": {
++              "type": "string",
++              "minLength": 1
++            }
++          },
++          {
++            "name": "acId",
++            "in": "query",
++            "schema": {
++              "type": "string",
++              "minLength": 1
++            },
++            "required": true
++          },
++          {
++            "name": "revision",
++            "in": "query",
++            "schema": {
++              "type": "integer",
++              "minimum": 1
++            },
++            "required": true
++          }
++        ],
++        "responses": {
++          "200": {
++            "description": "Success",
++            "content": {
++              "application/json": {
++                "schema": {
++                  "type": "array",
++                  "items": {
++                    "$ref": "#/components/schemas/Mapping"
++                  }
++                },
++                "example": [
++                  {
++                    "acId": "AC-DEMO-01",
++                    "revision": 1,
++                    "requiredTestcaseKeys": [
++                      "demo.PriceTest#rejectsNegative"
++                    ],
++                    "reviewer": "fixture-reviewer",
++                    "mappingVersion": 1
++                  }
++                ]
++              }
++            }
++          },
++          "400": {
++            "description": "Invalid request",
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            }
++          },
++          "404": {
++            "description": "Project not found",
++            "content": {
++              "application/json": {
++                "schema": {
++                  "$ref": "#/components/schemas/Error"
++                }
++              }
++            }
++          }
++        }
++      }
+     }
+   },
+   "components": {
+@@ -1260,7 +1459,8 @@
+         "properties": {
+           "name": {
+             "type": "string",
+-            "minLength": 1
++            "minLength": 1,
++            "maxLength": 512
+           }
+         }
+       },
+@@ -1275,11 +1475,13 @@
+         "properties": {
+           "projectId": {
+             "type": "string",
+-            "minLength": 1
++            "minLength": 1,
++            "maxLength": 128
+           },
+           "name": {
+             "type": "string",
+-            "minLength": 1
++            "minLength": 1,
++            "maxLength": 512
+           },
+           "createdAt": {
+             "type": "string",
+@@ -1322,7 +1524,8 @@
+         "properties": {
+           "acId": {
+             "type": "string",
+-            "minLength": 1
++            "minLength": 1,
++            "maxLength": 128
+           },
+           "text": {
+             "type": "string",
+@@ -1353,7 +1556,8 @@
+         "properties": {
+           "acId": {
+             "type": "string",
+-            "minLength": 1
++            "minLength": 1,
++            "maxLength": 128
+           },
+           "revision": {
+             "type": "integer",
+@@ -1452,7 +1656,8 @@
+         "properties": {
+           "snapshotId": {
+             "type": "string",
+-            "minLength": 1
++            "minLength": 1,
++            "maxLength": 128
+           },
+           "manifest": {
+             "type": "array",
+@@ -1481,11 +1686,13 @@
+         "properties": {
+           "snapshotId": {
+             "type": "string",
+-            "minLength": 1
++            "minLength": 1,
++            "maxLength": 128
+           },
+           "acId": {
+             "type": "string",
+-            "minLength": 1
++            "minLength": 1,
++            "maxLength": 128
+           },
+           "revision": {
+             "type": "integer",
+@@ -1493,7 +1700,8 @@
+           },
+           "idempotencyKey": {
+             "type": "string",
+-            "minLength": 1
++            "minLength": 1,
++            "maxLength": 256
+           }
+         }
+       },
+@@ -1514,15 +1722,18 @@
+         "properties": {
+           "draftId": {
+             "type": "string",
+-            "minLength": 1
++            "minLength": 1,
++            "maxLength": 128
+           },
+           "snapshotId": {
+             "type": "string",
+-            "minLength": 1
++            "minLength": 1,
++            "maxLength": 128
+           },
+           "acId": {
+             "type": "string",
+-            "minLength": 1
++            "minLength": 1,
++            "maxLength": 128
+           },
+           "revision": {
+             "type": "integer",
+@@ -1538,7 +1749,8 @@
+           },
+           "relativeTestPath": {
+             "type": "string",
+-            "minLength": 1
++            "minLength": 1,
++            "maxLength": 1024
+           },
+           "code": {
+             "type": "string",
+@@ -1568,7 +1780,8 @@
+         "properties": {
+           "jobId": {
+             "type": "string",
+-            "minLength": 1
++            "minLength": 1,
++            "maxLength": 128
+           },
+           "status": {
+             "type": "string",
+@@ -1610,7 +1823,8 @@
+         "properties": {
+           "acId": {
+             "type": "string",
+-            "minLength": 1
++            "minLength": 1,
++            "maxLength": 128
+           },
+           "revision": {
+             "type": "integer",
+@@ -1620,12 +1834,19 @@
+             "type": "array",
+             "items": {
+               "type": "string",
+-              "minLength": 1
++              "minLength": 1,
++              "maxLength": 512
+             }
+           },
+           "reviewer": {
+             "type": "string",
+-            "minLength": 1
++            "minLength": 1,
++            "maxLength": 256
++          },
++          "mappingVersion": {
++            "type": "integer",
++            "minimum": 0,
++            "description": "POST expects the version read by the reviewer (omit or 0 on create). Responses carry the persisted version."
+           }
+         }
+       },
+@@ -1640,7 +1861,8 @@
+         "properties": {
+           "path": {
+             "type": "string",
+-            "minLength": 1
++            "minLength": 1,
++            "maxLength": 1024
+           },
+           "sha256": {
+             "type": "string",
+@@ -1672,11 +1894,13 @@
+         "properties": {
+           "runId": {
+             "type": "string",
+-            "minLength": 1
++            "minLength": 1,
++            "maxLength": 128
+           },
+           "snapshotId": {
+             "type": "string",
+-            "minLength": 1
++            "minLength": 1,
++            "maxLength": 128
+           },
+           "testSuiteHash": {
+             "type": "string",
+@@ -1727,11 +1951,17 @@
+               "properties": {
+                 "acId": {
+                   "type": "string",
+-                  "minLength": 1
++                  "minLength": 1,
++                  "maxLength": 128
+                 },
+                 "revision": {
+                   "type": "integer",
+                   "minimum": 0
++                },
++                "mappingVersion": {
++                  "type": "integer",
++                  "minimum": 0,
++                  "description": "Version confirmed for this run. Use 0 for no mapping."
+                 }
+               }
+             }
+@@ -1741,6 +1971,16 @@
+             "items": {
+               "$ref": "#/components/schemas/ReportFile"
+             }
++          },
++          "startedAt": {
++            "type": "string",
++            "format": "date-time",
++            "description": "UTC timestamp from the local runner. Send both timestamps or omit both."
++          },
++          "endedAt": {
++            "type": "string",
++            "format": "date-time",
++            "description": "UTC timestamp from the local runner. Send both timestamps or omit both."
+           }
+         }
+       },
+@@ -1760,15 +2000,18 @@
+         "properties": {
+           "runId": {
+             "type": "string",
+-            "minLength": 1
++            "minLength": 1,
++            "maxLength": 128
+           },
+           "snapshotId": {
+             "type": "string",
+-            "minLength": 1
++            "minLength": 1,
++            "maxLength": 128
+           },
+           "acId": {
+             "type": "string",
+-            "minLength": 1
++            "minLength": 1,
++            "maxLength": 128
+           },
+           "revision": {
+             "type": "integer",
+@@ -1799,6 +2042,25 @@
+           "explanation": {
+             "type": "string",
+             "minLength": 1
++          },
++          "mappingVersion": {
++            "type": "integer",
++            "minimum": 0,
++            "description": "Frozen at evaluation. Absent for reports before V2."
++          },
++          "startedAt": {
++            "type": "string",
++            "format": "date-time",
++            "description": "UTC timestamp from the local runner. Send both timestamps or omit both."
++          },
++          "endedAt": {
++            "type": "string",
++            "format": "date-time",
++            "description": "UTC timestamp from the local runner. Send both timestamps or omit both."
++          },
++          "testSuiteHash": {
++            "type": "string",
++            "pattern": "^[a-f0-9]{64}$"
+           }
+         }
+       },
+@@ -1906,11 +2168,13 @@
+           },
+           "workingTreeSnapshotId": {
+             "type": "string",
+-            "minLength": 1
++            "minLength": 1,
++            "maxLength": 128
+           },
+           "idempotencyKey": {
+             "type": "string",
+-            "minLength": 1
++            "minLength": 1,
++            "maxLength": 256
+           },
+           "changes": {
+             "type": "array",
+@@ -1929,6 +2193,29 @@
+             "items": {
+               "$ref": "#/components/schemas/SourceChunk"
+             }
++          },
++          "criteria": {
++            "type": "array",
++            "items": {
++              "type": "object",
++              "additionalProperties": false,
++              "required": [
++                "acId",
++                "revision"
++              ],
++              "properties": {
++                "acId": {
++                  "type": "string",
++                  "minLength": 1,
++                  "maxLength": 128
++                },
++                "revision": {
++                  "type": "integer",
++                  "minimum": 1
++                }
++              }
++            },
++            "description": "Immutable AC revisions selected for change analysis."
+           }
+         }
+       },
+@@ -1967,7 +2254,8 @@
+         "properties": {
+           "reportId": {
+             "type": "string",
+-            "minLength": 1
++            "minLength": 1,
++            "maxLength": 128
+           },
+           "baselineCommitSha": {
+             "type": "string",
+@@ -1975,7 +2263,8 @@
+           },
+           "workingTreeSnapshotId": {
+             "type": "string",
+-            "minLength": 1
++            "minLength": 1,
++            "maxLength": 128
+           },
+           "changes": {
+             "type": "array",
+@@ -1994,6 +2283,35 @@
+             "items": {
+               "$ref": "#/components/schemas/Suggestion"
+             }
++          },
++          "criteria": {
++            "type": "array",
++            "items": {
++              "type": "object",
++              "additionalProperties": false,
++              "required": [
++                "acId",
++                "revision"
++              ],
++              "properties": {
++                "acId": {
++                  "type": "string",
++                  "minLength": 1,
++                  "maxLength": 128
++                },
++                "revision": {
++                  "type": "integer",
++                  "minimum": 1
++                }
++              }
++            },
++            "description": "Immutable AC revisions selected for change analysis."
++          },
++          "sources": {
++            "type": "array",
++            "items": {
++              "$ref": "#/components/schemas/SourceChunk"
++            }
+           }
+         }
+       }
+diff --git a/devcheck-contracts/src/test/java/edu/devcheck/contracts/ContentHashesTest.java b/devcheck-contracts/src/test/java/edu/devcheck/contracts/ContentHashesTest.java
+new file mode 100644
+index 0000000..dab92b4
+--- /dev/null
++++ b/devcheck-contracts/src/test/java/edu/devcheck/contracts/ContentHashesTest.java
+@@ -0,0 +1,24 @@
++package edu.devcheck.contracts;
++
++import org.junit.jupiter.api.Test;
++
++import java.util.Map;
++
++import static org.junit.jupiter.api.Assertions.assertEquals;
++import static org.junit.jupiter.api.Assertions.assertNotEquals;
++import static org.junit.jupiter.api.Assertions.assertThrows;
++
++class ContentHashesTest {
++    @Test
++    void canonicalManifestUsesTheSamePathsOnWindowsAndUnixAndExactContent() {
++        String expected = "3d2c39823130e7969001c77e0c5a76a901341c908eba796c8aa9c03cd1a6ead8";
++        String first = "1".repeat(64);
++        String second = "2".repeat(64);
++        assertEquals(expected, ContentHashes.manifest(Map.of("src\\b.java", second, "a.java", first)));
++        assertEquals(expected, ContentHashes.manifest(Map.of("a.java", first, "src/b.java", second)));
++        assertNotEquals(ContentHashes.utf8("a\r\n"), ContentHashes.utf8("a\n"));
++        assertThrows(IllegalArgumentException.class,
++                () -> ContentHashes.manifest(Map.of("a/b", first, "a\\b", second)));
++        assertThrows(IllegalArgumentException.class, () -> ContentHashes.relativePath("../b"));
++    }
++}
+diff --git a/devcheck-contracts/src/test/resources/http-fixtures.json b/devcheck-contracts/src/test/resources/http-fixtures.json
+index 081ea7c..51ae11a 100644
+--- a/devcheck-contracts/src/test/resources/http-fixtures.json
++++ b/devcheck-contracts/src/test/resources/http-fixtures.json
+@@ -154,7 +154,7 @@
+         "manifest": [
+           {
+             "path": "src/main/java/demo/Price.java",
+-            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
++            "sha256": "579a300c3f77ea01c6102253838192e31dc1d231b2c853b211f9f1c232b07c4a"
+           }
+         ],
+         "chunks": [
+@@ -188,7 +188,7 @@
+         "manifest": [
+           {
+             "path": "src/main/java/demo/Price.java",
+-            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
++            "sha256": "579a300c3f77ea01c6102253838192e31dc1d231b2c853b211f9f1c232b07c4a"
+           }
+         ],
+         "chunks": [
+@@ -223,7 +223,8 @@
+         "requiredTestcaseKeys": [
+           "demo.PriceTest#rejectsNegative"
+         ],
+-        "reviewer": "fixture-reviewer"
++        "reviewer": "fixture-reviewer",
++        "mappingVersion": 1
+       }
+     },
+     "scenarios": {
+@@ -249,7 +250,8 @@
+           "requiredTestcaseKeys": [
+             "demo.PriceTest#rejectsNegative"
+           ],
+-          "reviewer": "fixture-reviewer"
++          "reviewer": "fixture-reviewer",
++          "mappingVersion": 1
+         }
+       ]
+     },
+@@ -302,7 +304,7 @@
+           "status": "REVIEW_REQUIRED",
+           "relativeTestPath": "src/test/java/demo/PriceTest.java",
+           "code": "package demo;",
+-          "draftHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
++          "draftHash": "579a300c3f77ea01c6102253838192e31dc1d231b2c853b211f9f1c232b07c4a",
+           "sourceRefs": [
+             "src-price-1"
+           ]
+@@ -379,6 +381,20 @@
+                   "src-price-1"
+                 ]
+               }
++            ],
++            "sources": [
++              {
++                "sourceId": "src-price-1",
++                "path": "src/main/java/demo/Price.java",
++                "startLine": 1,
++                "text": "package demo;"
++              }
++            ],
++            "criteria": [
++              {
++                "acId": "AC-DEMO-01",
++                "revision": 1
++              }
+             ]
+           }
+         }
+@@ -401,7 +417,11 @@
+           "evidenceIds": [
+             "evidence-fixture-1"
+           ],
+-          "explanation": "Fixture response"
++          "explanation": "Fixture response",
++          "mappingVersion": 1,
++          "testSuiteHash": "8870408fa2792b454995369546984dd364e9dabb19fd1efea2e13945ef80f9cd",
++          "startedAt": "2026-12-11T00:00:00Z",
++          "endedAt": "2026-12-11T00:00:05Z"
+         }
+       ]
+     },
+@@ -440,7 +460,11 @@
+           "evidenceIds": [
+             "evidence-fixture-1"
+           ],
+-          "explanation": "Fixture response"
++          "explanation": "Fixture response",
++          "mappingVersion": 1,
++          "testSuiteHash": "8870408fa2792b454995369546984dd364e9dabb19fd1efea2e13945ef80f9cd",
++          "startedAt": "2026-12-11T00:00:00Z",
++          "endedAt": "2026-12-11T00:00:05Z"
+         }
+       ]
+     },
+@@ -460,7 +484,11 @@
+             "evidenceIds": [
+               "evidence-fixture-1"
+             ],
+-            "explanation": "Fixture: assertion failed"
++            "explanation": "Fixture: assertion failed",
++            "mappingVersion": 1,
++            "testSuiteHash": "8870408fa2792b454995369546984dd364e9dabb19fd1efea2e13945ef80f9cd",
++            "startedAt": "2026-12-11T00:00:00Z",
++            "endedAt": "2026-12-11T00:00:05Z"
+           }
+         ]
+       },
+@@ -477,7 +505,11 @@
+               "NO_MAPPING"
+             ],
+             "evidenceIds": [],
+-            "explanation": "Fixture: missing mapping"
++            "explanation": "Fixture: missing mapping",
++            "mappingVersion": 1,
++            "testSuiteHash": "8870408fa2792b454995369546984dd364e9dabb19fd1efea2e13945ef80f9cd",
++            "startedAt": "2026-12-11T00:00:00Z",
++            "endedAt": "2026-12-11T00:00:05Z"
+           }
+         ]
+       }
+@@ -553,10 +585,66 @@
+                 "src-price-1"
+               ]
+             }
++          ],
++          "sources": [
++            {
++              "sourceId": "src-price-1",
++              "path": "src/main/java/demo/Price.java",
++              "startLine": 1,
++              "text": "package demo;"
++            }
++          ],
++          "criteria": [
++            {
++              "acId": "AC-DEMO-01",
++              "revision": 1
++            }
+           ]
+         }
+       ]
+     },
+     "scenarios": {}
++  },
++  {
++    "path": "/api/projects/{projectId}/drafts",
++    "method": "GET",
++    "defaultResponse": {
++      "status": 200,
++      "body": [
++        {
++          "draftId": "draft-demo",
++          "snapshotId": "snapshot-demo",
++          "acId": "AC-DEMO-01",
++          "revision": 1,
++          "status": "REVIEW_REQUIRED",
++          "relativeTestPath": "src/test/java/demo/PriceTest.java",
++          "code": "package demo;",
++          "draftHash": "579a300c3f77ea01c6102253838192e31dc1d231b2c853b211f9f1c232b07c4a",
++          "sourceRefs": [
++            "src-price-1"
++          ]
++        }
++      ]
++    },
++    "scenarios": {}
++  },
++  {
++    "path": "/api/projects/{projectId}/mappings/history",
++    "method": "GET",
++    "defaultResponse": {
++      "status": 200,
++      "body": [
++        {
++          "acId": "AC-DEMO-01",
++          "revision": 1,
++          "requiredTestcaseKeys": [
++            "demo.PriceTest#rejectsNegative"
++          ],
++          "reviewer": "fixture-reviewer",
++          "mappingVersion": 1
++        }
++      ]
++    },
++    "scenarios": {}
+   }
+ ]
+diff --git a/devcheck-it/README.md b/devcheck-it/README.md
+index a8b3ed0..9a67686 100644
+--- a/devcheck-it/README.md
++++ b/devcheck-it/README.md
+@@ -68,7 +68,7 @@ try (DevCheckRuntimeHarness harness = new DevCheckRuntimeHarness()) {
+ 
+ ## 覆盖范围（`DevCheckPlatformIT`）
+ 
+-1. **数据库迁移与健康检查**：校验 `V1__init_schema.sql` 的 11 张业务表与 `schema_migrations`；验证 `/api/health/live` 与 `/api/health/ready` 返回 `status: "UP", mode: "REAL"`（绝不返回 `FIXTURE`），以及数据库不可达时 `/api/health/ready` 返回 `503 DOWN`。
++1. **数据库迁移与健康检查**：校验 `V1__init_schema.sql` 的 11 张业务表、`V2__mapping_history.sql` 的映射版本与 `schema_migrations`；验证 `/api/health/live` 与 `/api/health/ready` 返回 `status: "UP", mode: "REAL"`（绝不返回 `FIXTURE`），以及数据库不可达时 `/api/health/ready` 返回 `503 DOWN`。
+ 2. **项目 CRUD 与严格 OpenAPI 校验**：创建/列表/详情查询、未知项目 `404 NOT_FOUND`、坏 JSON / 空白字段 / 未知额外字段（`additionalProperties: false`）返回 `400 INVALID_INPUT`，所有响应均对照 `/openapi.json` 实时校验 Schema。
+ 3. **AC-03 与 AC-04 版本不可变性**：`expectedRevision=0` 创建 rev 1、重复创建 `409 SNAPSHOT_CONFLICT`、空文本 `400`、`expectedRevision=1` 演进到 rev 2、过期版本更新 `409`、同时读取最新与 `?revision=1` 历史版本；不可变源码快照 `S1`/`S2` 独立保存不覆盖；按 `acId` 与 `revision` 保存和筛选人工确认映射。
+ 4. **M1 生产模式未实现处理器保护**：默认启动模式下 `POST /draft-jobs`、`POST /change-jobs`、`POST /runs` 均返回 `503 NOT_IMPLEMENTED`（绝不伪造替身成功响应），`GET /acceptance-reports` 与 `GET /change-reports` 真实查询 PostgreSQL。
+diff --git a/devcheck-it/src/test/java/edu/devcheck/it/DevCheckPlatformIT.java b/devcheck-it/src/test/java/edu/devcheck/it/DevCheckPlatformIT.java
+index 3694d4d..66dd53d 100644
+--- a/devcheck-it/src/test/java/edu/devcheck/it/DevCheckPlatformIT.java
++++ b/devcheck-it/src/test/java/edu/devcheck/it/DevCheckPlatformIT.java
+@@ -89,6 +89,8 @@ class DevCheckPlatformIT {
+     @Test
+     @Order(1)
+     void schemaMigrationAndHealthEndpointsWorkInRealMode() throws Exception {
++        assertEquals(1, db.countRows(
++                "SELECT COUNT(*) FROM schema_migrations WHERE version = ?", "V2__mapping_history.sql"));
+         Set<String> tables = db.listPublicTables();
+         Set<String> expectedTables = Set.of(
+                 "schema_migrations",
+@@ -271,6 +273,12 @@ class DevCheckPlatformIT {
+         String snapPath = "/api/projects/" + projectId + "/snapshots";
+         String snapTpl = "/api/projects/{projectId}/snapshots";
+ 
++        http.postJson("/api/projects", "/api/projects", Map.of("name", "x".repeat(513)), 400);
++        http.postJson(snapPath, snapTpl, Map.of(
++                "manifest", List.of(Map.of("path", "Price.java", "sha256", SHA_V1)),
++                "chunks", List.of(Map.of("sourceId", "wrong", "path", "Other.java",
++                        "startLine", 1, "text", "class Other {}"))), 400);
++
+         JsonNode s1 = http.postJson(snapPath, snapTpl, Map.of(
+                 "manifest", List.of(Map.of("path", "src/main/java/demo/Price.java", "sha256", SHA_V1)),
+                 "chunks", List.of(Map.of(
+@@ -780,6 +788,10 @@ class DevCheckPlatformIT {
+         assertEquals(persistedDraftHash, draftJobAfterRestart.path("draft").path("draftHash").asText());
+         assertEquals("REVIEW_REQUIRED", draftJobAfterRestart.path("draft").path("status").asText());
+ 
++        JsonNode recoveredDrafts = http.get("/api/projects/" + projectId + "/drafts",
++                "/api/projects/{projectId}/drafts", 200);
++        assertTrue(recoveredDrafts.findValuesAsText("draftId").contains(persistedDraftId));
++
+         JsonNode changeJobAfterRestart = http.get(
+                 "/api/jobs/" + persistedChangeJobId, "/api/jobs/{jobId}", 200);
+         assertEquals("SUCCEEDED", changeJobAfterRestart.path("status").asText());
+@@ -791,6 +803,10 @@ class DevCheckPlatformIT {
+                 "/api/projects/{projectId}/change-reports",
+                 200);
+         assertEquals(1, changeReportsAfterRestart.size());
++        assertEquals("src-price-diff-1", changeReportsAfterRestart.at("/0/sources/0/sourceId").asText());
++        assertEquals("package demo; public record Price(int cents) {}",
++                changeReportsAfterRestart.at("/0/sources/0/text").asText());
++        assertEquals(2, changeReportsAfterRestart.at("/0/criteria/0/revision").asInt());
+         assertEquals(persistedChangeReportId, changeReportsAfterRestart.get(0).path("reportId").asText());
+ 
+         JsonNode accReportsAfterRestart = http.get(
+@@ -798,13 +814,44 @@ class DevCheckPlatformIT {
+                 "/api/projects/{projectId}/acceptance-reports",
+                 200);
+         assertEquals(1, accReportsAfterRestart.size());
++        assertEquals(1, accReportsAfterRestart.at("/0/mappingVersion").asInt());
++        assertEquals(SHA_V2, accReportsAfterRestart.at("/0/testSuiteHash").asText());
++        assertEquals("2026-12-11T00:00:00Z", accReportsAfterRestart.at("/0/startedAt").asText());
++        assertEquals("2026-12-11T00:00:05Z", accReportsAfterRestart.at("/0/endedAt").asText());
+         assertEquals("VERIFIED", accReportsAfterRestart.get(0).path("status").asText());
+     }
+ 
++    @Test
++    @Order(8)
++    void editMappingWithOptimisticVersionAndRecoverHistory() {
++        String base = "/api/projects/" + projectId;
++        String route = "/api/projects/{projectId}/mappings";
++        String path = base + "/mappings";
++        http.postJson(base + "/criteria", "/api/projects/{projectId}/criteria",
++                Map.of("acId", "AC-EDIT", "text", "Editable", "expectedRevision", 0, "selectedPaths", List.of()), 201);
++        JsonNode first = http.postJson(path, route, Map.of("acId", "AC-EDIT", "revision", 1,
++                "requiredTestcaseKeys", List.of(), "reviewer", "tester"), 201);
++        assertEquals(1, first.path("mappingVersion").asInt());
++        var edit = Map.of("acId", "AC-EDIT", "revision", 1, "mappingVersion", 1,
++                "requiredTestcaseKeys", List.of("PriceTest#check"), "reviewer", "tester");
++        assertEquals(2, http.postJson(path, route, edit, 201).path("mappingVersion").asInt());
++        assertEquals(2, http.postJson(path, route, edit, 201).path("mappingVersion").asInt());
++        http.postJson(path, route, Map.of("acId", "AC-EDIT", "revision", 1, "mappingVersion", 1,
++                "requiredTestcaseKeys", List.of("PriceTest#stale"), "reviewer", "tester"), 409);
++        JsonNode current = http.get(path + "?acId=AC-EDIT", route, 200);
++        assertEquals(1, current.size());
++        assertEquals(2, current.at("/0/mappingVersion").asInt());
++        JsonNode history = http.get(path + "/history?acId=AC-EDIT&revision=1", route + "/history", 200);
++        assertEquals(2, history.size());
++        assertTrue(history.at("/0/requiredTestcaseKeys").isEmpty());
++        assertEquals("PriceTest#check", history.at("/1/requiredTestcaseKeys/0").asText());
++    }
++
+     private static Map<String, Object> sampleChangeJobPayload(String baselineSha,
+                                                               String treeSnapshotId,
+                                                               String idempotencyKey) {
+         return Map.of(
++                "criteria", List.of(Map.of("acId", "AC-PRICE-01", "revision", 2)),
+                 "baselineCommitSha", baselineSha,
+                 "workingTreeSnapshotId", treeSnapshotId,
+                 "idempotencyKey", idempotencyKey,
+@@ -836,6 +883,8 @@ class DevCheckPlatformIT {
+                                                             int revision) {
+         return Map.ofEntries(
+                 Map.entry("runId", runId),
++                Map.entry("startedAt", "2026-12-11T00:00:00Z"),
++                Map.entry("endedAt", "2026-12-11T00:00:05Z"),
+                 Map.entry("snapshotId", snapshotId),
+                 Map.entry("testSuiteHash", SHA_V2),
+                 Map.entry("sourceHashBefore", SHA_V2),
+diff --git a/devcheck-it/src/test/java/edu/devcheck/it/support/OpenApiContractValidator.java b/devcheck-it/src/test/java/edu/devcheck/it/support/OpenApiContractValidator.java
+index 01db0ee..378b644 100644
+--- a/devcheck-it/src/test/java/edu/devcheck/it/support/OpenApiContractValidator.java
++++ b/devcheck-it/src/test/java/edu/devcheck/it/support/OpenApiContractValidator.java
+@@ -142,13 +142,13 @@ public final class OpenApiContractValidator {
+         String text = value.asText();
+         if (schema.has("minLength")) {
+             int min = schema.get("minLength").asInt();
+-            assertTrue(text.length() >= min,
+-                    () -> jsonPath + ": string length " + text.length() + " < minLength " + min);
++            assertTrue(text.codePointCount(0, text.length()) >= min,
++                    () -> jsonPath + ": string length " + text.codePointCount(0, text.length()) + " < minLength " + min);
+         }
+         if (schema.has("maxLength")) {
+             int max = schema.get("maxLength").asInt();
+-            assertTrue(text.length() <= max,
+-                    () -> jsonPath + ": string length " + text.length() + " > maxLength " + max);
++            assertTrue(text.codePointCount(0, text.length()) <= max,
++                    () -> jsonPath + ": string length " + text.codePointCount(0, text.length()) + " > maxLength " + max);
+         }
+         if (schema.has("pattern")) {
+             String regex = schema.get("pattern").asText();
+diff --git a/devcheck-server/src/main/java/edu/devcheck/server/dto/ApiDtos.java b/devcheck-server/src/main/java/edu/devcheck/server/dto/ApiDtos.java
+index dff42d1..5de3655 100644
+--- a/devcheck-server/src/main/java/edu/devcheck/server/dto/ApiDtos.java
++++ b/devcheck-server/src/main/java/edu/devcheck/server/dto/ApiDtos.java
+@@ -3,6 +3,7 @@ package edu.devcheck.server.dto;
+ import com.fasterxml.jackson.annotation.JsonInclude;
+ import com.fasterxml.jackson.annotation.JsonPropertyOrder;
+ 
++import java.time.Instant;
+ import java.util.List;
+ 
+ /**
+@@ -121,7 +122,12 @@ public final class ApiDtos {
+             String acId,
+             int revision,
+             List<String> requiredTestcaseKeys,
+-            String reviewer) {
++            String reviewer,
++            Integer mappingVersion) {
++        public MappingDto(String acId, int revision, List<String> keys, String reviewer) {
++            this(acId, revision, keys, reviewer, null);
++        }
++
+         public MappingDto {
+             requiredTestcaseKeys = requiredTestcaseKeys == null ? List.of() : List.copyOf(requiredTestcaseKeys);
+         }
+@@ -132,7 +138,13 @@ public final class ApiDtos {
+     }
+ 
+     @JsonPropertyOrder({"acId", "revision"})
+-    public record CriterionRefDto(String acId, int revision) {
++    public record CriterionRefDto(String acId, int revision, Integer mappingVersion) {
++        public CriterionRefDto(String acId, int revision) {
++            this(acId, revision, null);
++        }
++    }
++
++    public record ChangeCriterionDto(String acId, int revision) {
+     }
+ 
+     @JsonPropertyOrder({
+@@ -151,7 +163,17 @@ public final class ApiDtos {
+             int exitCode,
+             String runStatus,
+             List<CriterionRefDto> criteria,
+-            List<ReportFileDto> reports) {
++            List<ReportFileDto> reports,
++            Instant startedAt,
++            Instant endedAt) {
++        public TestRunDto(String runId, String snapshotId, String testSuiteHash,
++                          String sourceHashBefore, String sourceHashAfter, String testHashBefore,
++                          String testHashAfter, boolean complete, int exitCode, String runStatus,
++                          List<CriterionRefDto> criteria, List<ReportFileDto> reports) {
++            this(runId, snapshotId, testSuiteHash, sourceHashBefore, sourceHashAfter,
++                    testHashBefore, testHashAfter, complete, exitCode, runStatus, criteria, reports, null, null);
++        }
++
+         public TestRunDto {
+             criteria = criteria == null ? List.of() : List.copyOf(criteria);
+             reports = reports == null ? List.of() : List.copyOf(reports);
+@@ -169,7 +191,11 @@ public final class ApiDtos {
+             String status,
+             List<String> reasonCodes,
+             List<String> evidenceIds,
+-            String explanation) {
++            String explanation,
++            Integer mappingVersion,
++            Instant startedAt,
++            Instant endedAt,
++            String testSuiteHash) {
+         public AcceptanceReportDto {
+             reasonCodes = reasonCodes == null ? List.of() : List.copyOf(reasonCodes);
+             evidenceIds = evidenceIds == null ? List.of() : List.copyOf(evidenceIds);
+@@ -210,8 +236,15 @@ public final class ApiDtos {
+             String idempotencyKey,
+             List<ChangeFactDto> changes,
+             List<ImpactDto> impacts,
+-            List<SourceChunkDto> sources) {
++            List<SourceChunkDto> sources,
++            @JsonInclude(JsonInclude.Include.NON_EMPTY) List<ChangeCriterionDto> criteria) {
++        public ChangeJobDto(String baselineCommitSha, String workingTreeSnapshotId, String idempotencyKey,
++                            List<ChangeFactDto> changes, List<ImpactDto> impacts, List<SourceChunkDto> sources) {
++            this(baselineCommitSha, workingTreeSnapshotId, idempotencyKey, changes, impacts, sources, List.of());
++        }
++
+         public ChangeJobDto {
++            criteria = criteria == null ? List.of() : List.copyOf(criteria);
+             changes = changes == null ? List.of() : List.copyOf(changes);
+             impacts = impacts == null ? List.of() : List.copyOf(impacts);
+             sources = sources == null ? List.of() : List.copyOf(sources);
+@@ -234,8 +267,12 @@ public final class ApiDtos {
+             String workingTreeSnapshotId,
+             List<ChangeFactDto> changes,
+             List<ImpactDto> impacts,
+-            List<SuggestionDto> suggestedChecks) {
++            List<SuggestionDto> suggestedChecks,
++            List<SourceChunkDto> sources,
++            List<ChangeCriterionDto> criteria) {
+         public ChangeReportDto {
++            sources = List.copyOf(sources);
++            criteria = List.copyOf(criteria);
+             changes = changes == null ? List.of() : List.copyOf(changes);
+             impacts = impacts == null ? List.of() : List.copyOf(impacts);
+             suggestedChecks = suggestedChecks == null ? List.of() : List.copyOf(suggestedChecks);
+diff --git a/devcheck-server/src/main/java/edu/devcheck/server/entity/AcceptanceMappingEntity.java b/devcheck-server/src/main/java/edu/devcheck/server/entity/AcceptanceMappingEntity.java
+index 4f5dbdb..318a874 100644
+--- a/devcheck-server/src/main/java/edu/devcheck/server/entity/AcceptanceMappingEntity.java
++++ b/devcheck-server/src/main/java/edu/devcheck/server/entity/AcceptanceMappingEntity.java
+@@ -13,8 +13,8 @@ import java.time.Instant;
+ @Table(
+         name = "acceptance_mappings",
+         uniqueConstraints = @UniqueConstraint(
+-                name = "uq_mappings_project_ac_rev",
+-                columnNames = {"project_id", "ac_id", "ac_revision"}
++                name = "uq_mapping_version",
++                columnNames = {"project_id", "ac_id", "ac_revision", "mapping_version"}
+         )
+ )
+ public class AcceptanceMappingEntity {
+@@ -40,6 +40,13 @@ public class AcceptanceMappingEntity {
+     @Column(name = "reviewed_at", nullable = false)
+     private Instant reviewedAt;
+ 
++    @Column(name = "mapping_version", nullable = false, updatable = false)
++    private int mappingVersion;
++
++    public int getMappingVersion() {
++        return mappingVersion;
++    }
++
+     @Version
+     @Column(name = "version", nullable = false)
+     private long version;
+@@ -48,7 +55,8 @@ public class AcceptanceMappingEntity {
+     }
+ 
+     public AcceptanceMappingEntity(String id, String projectId, String acId, int acRevision,
+-                                   String requiredTestcaseKeysJson, String reviewer, Instant reviewedAt) {
++                                   String requiredTestcaseKeysJson, String reviewer, Instant reviewedAt, int mappingVersion) {
++        this.mappingVersion = mappingVersion;
+         this.id = id;
+         this.projectId = projectId;
+         this.acId = acId;
+diff --git a/devcheck-server/src/main/java/edu/devcheck/server/entity/AcceptanceReportEntity.java b/devcheck-server/src/main/java/edu/devcheck/server/entity/AcceptanceReportEntity.java
+index 5753303..c776e2f 100644
+--- a/devcheck-server/src/main/java/edu/devcheck/server/entity/AcceptanceReportEntity.java
++++ b/devcheck-server/src/main/java/edu/devcheck/server/entity/AcceptanceReportEntity.java
+@@ -3,13 +3,15 @@ package edu.devcheck.server.entity;
+ import jakarta.persistence.Column;
+ import jakarta.persistence.Entity;
+ import jakarta.persistence.Id;
++import jakarta.persistence.JoinColumn;
++import jakarta.persistence.ManyToOne;
+ import jakarta.persistence.Table;
+ import jakarta.persistence.UniqueConstraint;
+ 
+ import java.time.Instant;
+ 
+ /**
+- * Immutable AcceptanceReport record binding project, snapshot, AC revision, runId,
++ * Immutable verdict binding project, snapshot, AC revision, runId,
+  * deterministic status, evidence IDs, and validated explanation.
+  */
+ @Entity
+@@ -31,6 +33,13 @@ public class AcceptanceReportEntity {
+     @Column(name = "run_id", length = 128, nullable = false, updatable = false)
+     private String runId;
+ 
++    @ManyToOne(optional = false)
++    @JoinColumn(name = "run_id", insertable = false, updatable = false)
++    private TestRunEntity run;
++
++    @Column(name = "mapping_version", updatable = false)
++    private Integer mappingVersion;
++
+     @Column(name = "snapshot_id", length = 128, nullable = false, updatable = false)
+     private String snapshotId;
+ 
+@@ -49,10 +58,10 @@ public class AcceptanceReportEntity {
+     @Column(name = "evidence_ids_json", columnDefinition = "TEXT", nullable = false, updatable = false)
+     private String evidenceIdsJson;
+ 
+-    @Column(name = "explanation", columnDefinition = "TEXT", nullable = false, updatable = false)
++    @Column(name = "explanation", columnDefinition = "TEXT", nullable = false)
+     private String explanation;
+ 
+-    @Column(name = "explanation_validation_status", length = 64, nullable = false, updatable = false)
++    @Column(name = "explanation_validation_status", length = 64, nullable = false)
+     private String explanationValidationStatus;
+ 
+     @Column(name = "created_at", nullable = false, updatable = false)
+@@ -61,14 +70,16 @@ public class AcceptanceReportEntity {
+     protected AcceptanceReportEntity() {
+     }
+ 
+-    public AcceptanceReportEntity(String id, String projectId, String runId, String snapshotId,
++    public AcceptanceReportEntity(String id, String projectId, TestRunEntity run, Integer mappingVersion, String snapshotId,
+                                   String acId, int acRevision, String deterministicStatus,
+                                   String reasonCodesJson, String evidenceIdsJson,
+                                   String explanation, String explanationValidationStatus,
+                                   Instant createdAt) {
+         this.id = id;
+         this.projectId = projectId;
+-        this.runId = runId;
++        this.run = run;
++        this.runId = run.getId();
++        this.mappingVersion = mappingVersion;
+         this.snapshotId = snapshotId;
+         this.acId = acId;
+         this.acRevision = acRevision;
+@@ -116,6 +127,19 @@ public class AcceptanceReportEntity {
+         return evidenceIdsJson;
+     }
+ 
++    public TestRunEntity getRun() {
++        return run;
++    }
++
++    public Integer getMappingVersion() {
++        return mappingVersion;
++    }
++
++    public void acceptExplanation(String text) {
++        this.explanation = text;
++        this.explanationValidationStatus = "VALIDATED_PROVIDER";
++    }
++
+     public String getExplanation() {
+         return explanation;
+     }
+diff --git a/devcheck-server/src/main/java/edu/devcheck/server/job/JobExecutionCoordinator.java b/devcheck-server/src/main/java/edu/devcheck/server/job/JobExecutionCoordinator.java
+index 41ed001..0f11f3b 100644
+--- a/devcheck-server/src/main/java/edu/devcheck/server/job/JobExecutionCoordinator.java
++++ b/devcheck-server/src/main/java/edu/devcheck/server/job/JobExecutionCoordinator.java
+@@ -176,6 +176,7 @@ public class JobExecutionCoordinator {
+         ChangeJobHandler.Input handlerInput = new ChangeJobHandler.Input(
+                 outcome.project(),
+                 request,
++                outcome.criteria(),
+                 safeMeta);
+ 
+         enqueueOrFail(jobId, () -> executeChangeJob(jobId, projectId, request, handler, handlerInput, timeoutMs));
+diff --git a/devcheck-server/src/main/java/edu/devcheck/server/persistence/SchemaMigrator.java b/devcheck-server/src/main/java/edu/devcheck/server/persistence/SchemaMigrator.java
+index 90475c8..88b465b 100644
+--- a/devcheck-server/src/main/java/edu/devcheck/server/persistence/SchemaMigrator.java
++++ b/devcheck-server/src/main/java/edu/devcheck/server/persistence/SchemaMigrator.java
+@@ -22,7 +22,7 @@ import java.util.logging.Level;
+ import java.util.logging.Logger;
+ 
+ /**
+- * Idempotent SQL schema migrator executing deploy/db/V1__init_schema.sql (packaged at /db/migration/V1__init_schema.sql).
++ * Applies the packaged, idempotent migrations before accepting traffic.
+  */
+ @ApplicationScoped
+ public class SchemaMigrator {
+@@ -58,19 +58,15 @@ public class SchemaMigrator {
+     }
+ 
+     public void applyMigration(DataSource dataSource) throws SQLException {
+-        String sqlScript = loadMigrationSql();
+-        String checksum = HashingAndSanitizer.sha256Hex(sqlScript);
+-        List<String> statements = splitSqlStatements(sqlScript);
+-
++        String initial = loadMigrationSql();
++        String history = loadScript("/db/migration/V2__mapping_history.sql");
+         try (Connection conn = dataSource.getConnection()) {
+             boolean originalAutoCommit = conn.getAutoCommit();
+             try {
+-                try (Statement stmt = conn.createStatement()) {
+-                    for (String ddl : statements) {
+-                        stmt.execute(ddl);
+-                    }
++                runScript(conn, V1_SCRIPT_NAME, initial);
++                if (!hasMigration(conn, "V2__mapping_history.sql")) {
++                    runScript(conn, "V2__mapping_history.sql", history);
+                 }
+-                recordMigrationVersion(conn, V1_SCRIPT_NAME, checksum);
+                 if (!originalAutoCommit) {
+                     conn.commit();
+                 }
+@@ -90,13 +86,8 @@ public class SchemaMigrator {
+     public boolean checkReadiness() {
+         try {
+             DataSource ds = dataSourceProvider.resolve();
+-            if (!migrated.get()) {
+-                synchronized (this) {
+-                    if (!migrated.get()) {
+-                        applyMigration(ds);
+-                        migrated.set(true);
+-                    }
+-                }
++            if (!migrateIfNeeded()) {
++                return false;
+             }
+             try (Connection conn = ds.getConnection();
+                  PreparedStatement ps = conn.prepareStatement("SELECT 1");
+@@ -111,9 +102,13 @@ public class SchemaMigrator {
+     }
+ 
+     public static String loadMigrationSql() {
+-        try (InputStream in = SchemaMigrator.class.getResourceAsStream(V1_CLASSPATH_LOCATION)) {
++        return loadScript(V1_CLASSPATH_LOCATION);
++    }
++
++    private static String loadScript(String path) {
++        try (InputStream in = SchemaMigrator.class.getResourceAsStream(path)) {
+             if (in == null) {
+-                throw new IllegalStateException("Migration script not found on classpath: " + V1_CLASSPATH_LOCATION);
++                throw new IllegalStateException("Migration script not found on classpath: " + path);
+             }
+             return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+         } catch (IOException e) {
+@@ -140,16 +135,25 @@ public class SchemaMigrator {
+         return statements;
+     }
+ 
+-    private static void recordMigrationVersion(Connection conn, String version, String checksum) throws SQLException {
+-        String selectSql = "SELECT checksum FROM schema_migrations WHERE version = ?";
+-        try (PreparedStatement select = conn.prepareStatement(selectSql)) {
+-            select.setString(1, version);
+-            try (ResultSet rs = select.executeQuery()) {
+-                if (rs.next()) {
+-                    return;
+-                }
++    private static boolean hasMigration(Connection conn, String version) throws SQLException {
++        try (PreparedStatement ps = conn.prepareStatement("SELECT 1 FROM schema_migrations WHERE version = ?")) {
++            ps.setString(1, version);
++            try (ResultSet rs = ps.executeQuery()) {
++                return rs.next();
++            }
++        }
++    }
++
++    private static void runScript(Connection conn, String version, String script) throws SQLException {
++        try (Statement stmt = conn.createStatement()) {
++            for (String ddl : splitSqlStatements(script)) {
++                stmt.execute(ddl);
+             }
+         }
++        String checksum = HashingAndSanitizer.sha256Hex(script);
++        if (hasMigration(conn, version)) {
++            return;
++        }
+         String insertSql = "INSERT INTO schema_migrations (version, checksum, applied_at) VALUES (?, ?, ?)";
+         try (PreparedStatement insert = conn.prepareStatement(insertSql)) {
+             insert.setString(1, version);
+diff --git a/devcheck-server/src/main/java/edu/devcheck/server/persistence/StartupInitializer.java b/devcheck-server/src/main/java/edu/devcheck/server/persistence/StartupInitializer.java
+index 6e6c6f3..b2969fc 100644
+--- a/devcheck-server/src/main/java/edu/devcheck/server/persistence/StartupInitializer.java
++++ b/devcheck-server/src/main/java/edu/devcheck/server/persistence/StartupInitializer.java
+@@ -19,6 +19,7 @@ import java.util.logging.Logger;
+ public class StartupInitializer {
+     private static final Logger LOG = Logger.getLogger(StartupInitializer.class.getName());
+ 
++    private boolean initialized;
+     private SchemaMigrator schemaMigrator;
+     private AnalysisJobRepository analysisJobRepository;
+     private JobExecutionCoordinator jobExecutionCoordinator;
+@@ -37,17 +38,28 @@ public class StartupInitializer {
+ 
+     public void onStartup(@Observes @Initialized(ApplicationScoped.class) Object event) {
+         jobExecutionCoordinator.start();
+-        boolean migrated = schemaMigrator.migrateIfNeeded();
+-        if (migrated) {
+-            try {
+-                int recovered = analysisJobRepository.failInterruptedInFlightJobsOnStartup();
+-                if (recovered > 0) {
+-                    LOG.log(Level.INFO, "Marked {0} interrupted in-flight jobs as FAILED on startup", recovered);
+-                }
+-            } catch (Exception e) {
+-                LOG.log(Level.WARNING, "In-flight job startup recovery skipped: {0}",
+-                        HashingAndSanitizer.sanitizeText(e.getMessage()));
++        initializeStorage();
++    }
++
++    // Shared by startup, readiness probes and job submission. Retry until both steps succeed.
++    public synchronized boolean initializeStorage() {
++        if (initialized) {
++            return true;
++        }
++        if (!schemaMigrator.migrateIfNeeded()) {
++            return false;
++        }
++        try {
++            int recovered = analysisJobRepository.failInterruptedInFlightJobsOnStartup();
++            if (recovered > 0) {
++                LOG.log(Level.INFO, "Marked {0} interrupted in-flight jobs as FAILED on startup", recovered);
+             }
++            initialized = true;
++            return true;
++        } catch (RuntimeException e) {
++            LOG.log(Level.WARNING, "Pending job recovery failed: {0}",
++                    HashingAndSanitizer.sanitizeText(e.getMessage()));
++            return false;
+         }
+     }
+ }
+diff --git a/devcheck-server/src/main/java/edu/devcheck/server/repository/AcceptanceReportRepository.java b/devcheck-server/src/main/java/edu/devcheck/server/repository/AcceptanceReportRepository.java
+index 0331f4d..f65817a 100644
+--- a/devcheck-server/src/main/java/edu/devcheck/server/repository/AcceptanceReportRepository.java
++++ b/devcheck-server/src/main/java/edu/devcheck/server/repository/AcceptanceReportRepository.java
+@@ -3,6 +3,7 @@ package edu.devcheck.server.repository;
+ import com.fasterxml.jackson.core.type.TypeReference;
+ import edu.devcheck.server.dto.ApiDtos.AcceptanceReportDto;
+ import edu.devcheck.server.entity.AcceptanceReportEntity;
++import edu.devcheck.server.entity.TestRunEntity;
+ import edu.devcheck.server.persistence.TransactionRunner;
+ import edu.devcheck.server.spi.RunEvaluationHandler;
+ import edu.devcheck.server.support.DevCheckJson;
+@@ -34,13 +35,15 @@ public class AcceptanceReportRepository {
+ 
+     public AcceptanceReportEntity persistInCurrentTx(EntityManager em,
+                                                      String projectId,
+-                                                     String runId,
++                                                     TestRunEntity run,
++                                                     int mappingVersion,
+                                                      String snapshotId,
+                                                      RunEvaluationHandler.EvaluatedReport evaluated) {
+         AcceptanceReportEntity entity = new AcceptanceReportEntity(
+                 HashingAndSanitizer.newId("accreport"),
+                 projectId,
+-                runId,
++                run,
++                mappingVersion,
+                 snapshotId,
+                 evaluated.acId(),
+                 evaluated.revision(),
+@@ -106,6 +109,10 @@ public class AcceptanceReportRepository {
+                 entity.getDeterministicStatus(),
+                 DevCheckJson.fromJson(entity.getReasonCodesJson(), STRING_LIST_TYPE),
+                 DevCheckJson.fromJson(entity.getEvidenceIdsJson(), STRING_LIST_TYPE),
+-                entity.getExplanation());
++                entity.getExplanation(),
++                entity.getMappingVersion(),
++                entity.getMappingVersion() == null ? null : entity.getRun().getStartedAt(),
++                entity.getMappingVersion() == null ? null : entity.getRun().getEndedAt(),
++                entity.getRun().getTestSuiteHash());
+     }
+ }
+diff --git a/devcheck-server/src/main/java/edu/devcheck/server/repository/AnalysisJobRepository.java b/devcheck-server/src/main/java/edu/devcheck/server/repository/AnalysisJobRepository.java
+index ac291f1..036be1b 100644
+--- a/devcheck-server/src/main/java/edu/devcheck/server/repository/AnalysisJobRepository.java
++++ b/devcheck-server/src/main/java/edu/devcheck/server/repository/AnalysisJobRepository.java
+@@ -29,7 +29,9 @@ import jakarta.persistence.EntityManager;
+ import jakarta.persistence.LockModeType;
+ 
+ import java.time.Instant;
++import java.util.HashSet;
+ import java.util.List;
++import java.util.Set;
+ import java.util.Optional;
+ 
+ /**
+@@ -53,7 +55,8 @@ public class AnalysisJobRepository {
+     public record ChangeSubmissionOutcome(
+             JobDto job,
+             boolean newlyCreated,
+-            ProjectDto project) {
++            ProjectDto project,
++            List<CriterionDto> criteria) {
+     }
+ 
+     private TransactionRunner tx;
+@@ -146,7 +149,8 @@ public class AnalysisJobRepository {
+                 "",
+                 request.changes(),
+                 request.impacts(),
+-                request.sources());
++                request.sources(),
++                request.criteria());
+         String fingerprint = HashingAndSanitizer.sha256Hex(DevCheckJson.toJson(canonicalWithoutKey));
+ 
+         return tx.inNewTx(em -> {
+@@ -161,9 +165,24 @@ public class AnalysisJobRepository {
+                             "Idempotency key '" + request.idempotencyKey()
+                                     + "' already used with different change job parameters");
+                 }
+-                return new ChangeSubmissionOutcome(toJobDtoInTx(em, existing), false, null);
++                return new ChangeSubmissionOutcome(toJobDtoInTx(em, existing), false, null, List.of());
+             }
+ 
++            Set<String> sources = new HashSet<>();
++            for (var source : request.sources()) {
++                if (!sources.add(source.sourceId())) {
++                    throw DevCheckApiException.invalidInput("Duplicate change source ID");
++                }
++            }
++            if (request.changes().stream().anyMatch(change -> !sources.containsAll(change.sourceRefs()))
++                    || request.impacts().stream().anyMatch(impact -> !sources.containsAll(impact.sourceRefs()))) {
++                throw DevCheckApiException.invalidInput("Change references an unknown source");
++            }
++            List<CriterionDto> criteria = request.criteria().stream()
++                    .map(ref -> ProjectRepository.findCriterionExactInTx(em, projectId, ref.acId(), ref.revision())
++                            .map(ProjectRepository::toCriterionDto)
++                            .orElseThrow(() -> DevCheckApiException.snapshotConflict("Unknown change criterion revision")))
++                    .toList();
+             if (!handlerRegistered) {
+                 throw DevCheckApiException.notImplemented("Change analysis handler is not registered");
+             }
+@@ -182,7 +201,7 @@ public class AnalysisJobRepository {
+             return new ChangeSubmissionOutcome(
+                     toJobDtoInTx(em, created),
+                     true,
+-                    ProjectRepository.toProjectDto(project));
++                    ProjectRepository.toProjectDto(project), criteria);
+         });
+     }
+ 
+@@ -273,7 +292,7 @@ public class AnalysisJobRepository {
+             if (faultInjector != null) {
+                 faultInjector.checkAfterAudit(jobId, job.getIdempotencyKey());
+             }
+-            return ChangeReportRepository.toChangeReportDto(report);
++            return ChangeReportRepository.toChangeReportDto(report, job);
+         });
+     }
+ 
+@@ -380,7 +399,7 @@ public class AnalysisJobRepository {
+         if (job.getChangeReportId() != null) {
+             ChangeReportEntity report = em.find(ChangeReportEntity.class, job.getChangeReportId());
+             if (report != null) {
+-                changeReportDto = ChangeReportRepository.toChangeReportDto(report);
++                changeReportDto = ChangeReportRepository.toChangeReportDto(report, job);
+             }
+         }
+         ErrorDto errorDto = null;
+diff --git a/devcheck-server/src/main/java/edu/devcheck/server/repository/ChangeReportRepository.java b/devcheck-server/src/main/java/edu/devcheck/server/repository/ChangeReportRepository.java
+index 3f03486..11931ee 100644
+--- a/devcheck-server/src/main/java/edu/devcheck/server/repository/ChangeReportRepository.java
++++ b/devcheck-server/src/main/java/edu/devcheck/server/repository/ChangeReportRepository.java
+@@ -2,7 +2,9 @@ package edu.devcheck.server.repository;
+ 
+ import com.fasterxml.jackson.core.type.TypeReference;
+ import edu.devcheck.server.dto.ApiDtos.ChangeFactDto;
++import edu.devcheck.server.dto.ApiDtos.ChangeJobDto;
+ import edu.devcheck.server.dto.ApiDtos.ChangeReportDto;
++import edu.devcheck.server.entity.AnalysisJobEntity;
+ import edu.devcheck.server.dto.ApiDtos.ImpactDto;
+ import edu.devcheck.server.dto.ApiDtos.SuggestionDto;
+ import edu.devcheck.server.entity.ChangeReportEntity;
+@@ -72,7 +74,12 @@ public class ChangeReportRepository {
+     public Optional<ChangeReportDto> findById(String reportId) {
+         return tx.inRequiredTx(em -> {
+             ChangeReportEntity entity = em.find(ChangeReportEntity.class, reportId);
+-            return entity == null ? Optional.empty() : Optional.of(toChangeReportDto(entity));
++            if (entity == null) {
++                return Optional.empty();
++            }
++            AnalysisJobEntity job = entity.getJobId() == null ? null
++                    : em.find(AnalysisJobEntity.class, entity.getJobId());
++            return Optional.of(toChangeReportDto(entity, job));
+         });
+     }
+ 
+@@ -82,7 +89,8 @@ public class ChangeReportRepository {
+         return tx.inRequiredTx(em -> {
+             ProjectRepository.requireProject(em, projectId, LockModeType.NONE);
+             StringBuilder jpql = new StringBuilder(
+-                    "SELECT r FROM ChangeReportEntity r WHERE r.projectId = :pid");
++                    "SELECT r, j FROM ChangeReportEntity r LEFT JOIN AnalysisJobEntity j "
++                            + "ON j.id = r.jobId AND j.projectId = r.projectId WHERE r.projectId = :pid");
+             if (baselineCommitShaOrNull != null) {
+                 jpql.append(" AND r.baselineCommitSha = :sha");
+             }
+@@ -91,7 +99,7 @@ public class ChangeReportRepository {
+             }
+             jpql.append(" ORDER BY r.createdAt ASC, r.id ASC");
+ 
+-            var query = em.createQuery(jpql.toString(), ChangeReportEntity.class)
++            var query = em.createQuery(jpql.toString(), Object[].class)
+                     .setParameter("pid", projectId);
+             if (baselineCommitShaOrNull != null) {
+                 query.setParameter("sha", baselineCommitShaOrNull);
+@@ -100,18 +108,22 @@ public class ChangeReportRepository {
+                 query.setParameter("snap", workingTreeSnapshotIdOrNull);
+             }
+             return query.getResultList().stream()
+-                    .map(ChangeReportRepository::toChangeReportDto)
++                    .map(row -> toChangeReportDto((ChangeReportEntity) row[0], (AnalysisJobEntity) row[1]))
+                     .toList();
+         });
+     }
+ 
+-    public static ChangeReportDto toChangeReportDto(ChangeReportEntity entity) {
++    public static ChangeReportDto toChangeReportDto(ChangeReportEntity entity, AnalysisJobEntity job) {
++        ChangeJobDto request = job == null ? null
++                : DevCheckJson.fromJson(job.getRequestPayloadJson(), ChangeJobDto.class);
+         return new ChangeReportDto(
+                 entity.getId(),
+                 entity.getBaselineCommitSha(),
+                 entity.getWorkingTreeSnapshotId(),
+                 DevCheckJson.fromJson(entity.getChangesJson(), CHANGE_LIST_TYPE),
+                 DevCheckJson.fromJson(entity.getImpactsJson(), IMPACT_LIST_TYPE),
+-                DevCheckJson.fromJson(entity.getSuggestedChecksJson(), SUGGESTION_LIST_TYPE));
++                DevCheckJson.fromJson(entity.getSuggestedChecksJson(), SUGGESTION_LIST_TYPE),
++                request == null ? List.of() : request.sources(),
++                request == null ? List.of() : request.criteria());
+     }
+ }
+diff --git a/devcheck-server/src/main/java/edu/devcheck/server/repository/ProjectRepository.java b/devcheck-server/src/main/java/edu/devcheck/server/repository/ProjectRepository.java
+index e1cf945..5dc205a 100644
+--- a/devcheck-server/src/main/java/edu/devcheck/server/repository/ProjectRepository.java
++++ b/devcheck-server/src/main/java/edu/devcheck/server/repository/ProjectRepository.java
+@@ -1,6 +1,7 @@
+ package edu.devcheck.server.repository;
+ 
+ import com.fasterxml.jackson.core.type.TypeReference;
++import edu.devcheck.contracts.ContentHashes;
+ import edu.devcheck.server.dto.ApiDtos.CriterionDto;
+ import edu.devcheck.server.dto.ApiDtos.CriterionInputDto;
+ import edu.devcheck.server.dto.ApiDtos.MappingDto;
+@@ -28,7 +29,6 @@ import jakarta.persistence.PersistenceException;
+ import java.nio.charset.StandardCharsets;
+ import java.time.Instant;
+ import java.util.ArrayList;
+-import java.util.Comparator;
+ import java.util.HashSet;
+ import java.util.LinkedHashMap;
+ import java.util.List;
+@@ -176,10 +176,18 @@ public class ProjectRepository {
+         });
+     }
+ 
++    private static String relativePath(String path) {
++        try {
++            return ContentHashes.relativePath(path);
++        } catch (IllegalArgumentException e) {
++            throw DevCheckApiException.invalidInput(e.getMessage());
++        }
++    }
++
+     public SnapshotDto createSnapshot(String projectId, SnapshotInputDto input, String requestedSnapshotIdOrNull) {
+-        Set<String> manifestPaths = new HashSet<>();
++        Map<String, String> manifest = new LinkedHashMap<>();
+         for (SourceFileDto file : input.manifest()) {
+-            if (!manifestPaths.add(file.path())) {
++            if (manifest.put(relativePath(file.path()), file.sha256()) != null) {
+                 throw DevCheckApiException.snapshotConflict(
+                         "Conflicting duplicate manifest path in snapshot: " + file.path());
+             }
+@@ -187,6 +195,9 @@ public class ProjectRepository {
+         Set<String> chunkSourceIds = new HashSet<>();
+         int totalChunkBytes = 0;
+         for (SourceChunkDto chunk : input.chunks()) {
++            if (!manifest.containsKey(relativePath(chunk.path()))) {
++                throw DevCheckApiException.invalidInput("Chunk path is missing from the snapshot manifest");
++            }
+             if (!chunkSourceIds.add(chunk.sourceId())) {
+                 throw DevCheckApiException.snapshotConflict(
+                         "Conflicting duplicate sourceId in snapshot chunks: " + chunk.sourceId());
+@@ -198,9 +209,10 @@ public class ProjectRepository {
+                     "Snapshot chunks exceed 32 KiB total limit (" + totalChunkBytes + " bytes)");
+         }
+ 
+-        List<SourceFileDto> sortedManifest = new ArrayList<>(input.manifest());
+-        sortedManifest.sort(Comparator.comparing(SourceFileDto::path));
+-        String contentHashesDigest = HashingAndSanitizer.sha256Hex(DevCheckJson.toJson(sortedManifest));
++        String contentHashesDigest = ContentHashes.manifest(manifest);
++        if (requestedSnapshotIdOrNull != null && requestedSnapshotIdOrNull.length() > 128) {
++            throw DevCheckApiException.invalidInput("Snapshot ID exceeds 128 characters");
++        }
+         String manifestJson = DevCheckJson.toJson(input.manifest());
+         String chunksJson = DevCheckJson.toJson(input.chunks());
+ 
+@@ -258,26 +270,16 @@ public class ProjectRepository {
+                         "Criterion '" + input.acId() + "' revision " + input.revision() + " does not exist");
+             }
+ 
+-            List<AcceptanceMappingEntity> existingList = em.createQuery(
+-                            "SELECT m FROM AcceptanceMappingEntity m "
+-                                    + "WHERE m.projectId = :pid AND m.acId = :aid AND m.acRevision = :rev",
+-                            AcceptanceMappingEntity.class)
+-                    .setParameter("pid", projectId)
+-                    .setParameter("aid", input.acId())
+-                    .setParameter("rev", input.revision())
+-                    .getResultList();
+-
+             String keysJson = DevCheckJson.toJson(input.requiredTestcaseKeys());
+-            Instant now = Instant.now();
+-            if (!existingList.isEmpty()) {
+-                AcceptanceMappingEntity existing = existingList.get(0);
+-                if (existing.getRequiredTestcaseKeysJson().equals(keysJson)
+-                        && existing.getReviewer().equals(input.reviewer())) {
+-                    return toMappingDto(existing);
+-                }
+-                throw DevCheckApiException.snapshotConflict(
+-                        "Mapping for '" + input.acId() + "' revision " + input.revision()
+-                                + " already exists and is immutable");
++            Optional<AcceptanceMappingEntity> latest = latestMapping(em, projectId, input.acId(), input.revision());
++            int version = latest.map(AcceptanceMappingEntity::getMappingVersion).orElse(0);
++            if (latest.isPresent() && latest.get().getRequiredTestcaseKeysJson().equals(keysJson)
++                    && latest.get().getReviewer().equals(input.reviewer())) {
++                return toMappingDto(latest.get());
++            }
++            int expected = input.mappingVersion() == null ? 0 : input.mappingVersion();
++            if (expected != version) {
++                throw DevCheckApiException.snapshotConflict("Reload mapping version " + version + " before editing");
+             }
+ 
+             AcceptanceMappingEntity created = new AcceptanceMappingEntity(
+@@ -287,54 +289,55 @@ public class ProjectRepository {
+                     input.revision(),
+                     keysJson,
+                     input.reviewer(),
+-                    now);
++                    Instant.now(), version + 1);
+             em.persist(created);
+             em.flush();
+             return toMappingDto(created);
+         });
+     }
+ 
+-    public List<MappingDto> findMappings(String projectId, String acIdOrNull, Integer revisionOrNull) {
++    static Optional<AcceptanceMappingEntity> latestMapping(EntityManager em, String projectId,
++                                                           String acId, int revision) {
++        return em.createQuery("SELECT m FROM AcceptanceMappingEntity m WHERE m.projectId = :pid "
++                        + "AND m.acId = :aid AND m.acRevision = :rev ORDER BY m.mappingVersion DESC",
++                        AcceptanceMappingEntity.class)
++                .setParameter("pid", projectId)
++                .setParameter("aid", acId)
++                .setParameter("rev", revision)
++                .setMaxResults(1)
++                .getResultList().stream().findFirst();
++    }
++
++    public List<MappingDto> mappingHistory(String projectId, String acId, int revision) {
+         return tx.inRequiredTx(em -> {
+             requireProject(em, projectId, LockModeType.NONE);
+-            if (revisionOrNull != null) {
+-                String jpql = "SELECT m FROM AcceptanceMappingEntity m WHERE m.projectId = :pid AND m.acRevision = :rev"
+-                        + (acIdOrNull != null ? " AND m.acId = :aid" : "")
+-                        + " ORDER BY m.acId ASC, m.acRevision ASC";
+-                var query = em.createQuery(jpql, AcceptanceMappingEntity.class)
+-                        .setParameter("pid", projectId)
+-                        .setParameter("rev", revisionOrNull);
+-                if (acIdOrNull != null) {
+-                    query.setParameter("aid", acIdOrNull);
+-                }
+-                return query.getResultList().stream().map(ProjectRepository::toMappingDto).toList();
+-            }
+-
+-            // Default: return mappings bound to the current (latest) revision of each matching AC
+-            Map<String, Integer> currentRevs = new LinkedHashMap<>();
+-            for (CriterionDto current : findCurrentCriteriaInTx(em, projectId)) {
+-                if (acIdOrNull == null || acIdOrNull.equals(current.acId())) {
+-                    currentRevs.put(current.acId(), current.revision());
+-                }
+-            }
+-            if (currentRevs.isEmpty()) {
+-                return List.of();
+-            }
+-
+-            List<AcceptanceMappingEntity> allForProject = em.createQuery(
+-                            "SELECT m FROM AcceptanceMappingEntity m WHERE m.projectId = :pid ORDER BY m.acId ASC",
++            return em.createQuery("SELECT m FROM AcceptanceMappingEntity m WHERE m.projectId = :pid "
++                            + "AND m.acId = :aid AND m.acRevision = :rev ORDER BY m.mappingVersion",
+                             AcceptanceMappingEntity.class)
+                     .setParameter("pid", projectId)
+-                    .getResultList();
++                    .setParameter("aid", acId)
++                    .setParameter("rev", revision)
++                    .getResultList().stream().map(ProjectRepository::toMappingDto).toList();
++        });
++    }
+ 
+-            List<MappingDto> result = new ArrayList<>();
+-            for (AcceptanceMappingEntity entity : allForProject) {
+-                Integer expectedCurrent = currentRevs.get(entity.getAcId());
+-                if (expectedCurrent != null && expectedCurrent == entity.getAcRevision()) {
+-                    result.add(toMappingDto(entity));
+-                }
+-            }
+-            return result;
++    public List<MappingDto> findMappings(String projectId, String acIdOrNull, Integer revisionOrNull) {
++        return tx.inRequiredTx(em -> {
++            requireProject(em, projectId, LockModeType.NONE);
++            String query = """
++                    SELECT m FROM AcceptanceMappingEntity m WHERE m.projectId = :pid
++                      AND (:aid IS NULL OR m.acId = :aid)
++                      AND m.acRevision = COALESCE(:rev, (SELECT MAX(c.revision) FROM AcceptanceCriterionEntity c
++                          WHERE c.projectId = m.projectId AND c.stableId = m.acId))
++                      AND m.mappingVersion = (SELECT MAX(v.mappingVersion) FROM AcceptanceMappingEntity v
++                          WHERE v.projectId = m.projectId AND v.acId = m.acId AND v.acRevision = m.acRevision)
++                    ORDER BY m.acId
++                    """;
++            return em.createQuery(query, AcceptanceMappingEntity.class)
++                    .setParameter("pid", projectId)
++                    .setParameter("aid", acIdOrNull)
++                    .setParameter("rev", revisionOrNull)
++                    .getResultList().stream().map(ProjectRepository::toMappingDto).toList();
+         });
+     }
+ 
+@@ -410,6 +413,6 @@ public class ProjectRepository {
+                 entity.getAcId(),
+                 entity.getAcRevision(),
+                 DevCheckJson.fromJson(entity.getRequiredTestcaseKeysJson(), STRING_LIST_TYPE),
+-                entity.getReviewer());
++                entity.getReviewer(), entity.getMappingVersion());
+     }
+ }
+diff --git a/devcheck-server/src/main/java/edu/devcheck/server/repository/TestDraftRepository.java b/devcheck-server/src/main/java/edu/devcheck/server/repository/TestDraftRepository.java
+index 470b561..633a561 100644
+--- a/devcheck-server/src/main/java/edu/devcheck/server/repository/TestDraftRepository.java
++++ b/devcheck-server/src/main/java/edu/devcheck/server/repository/TestDraftRepository.java
+@@ -10,6 +10,7 @@ import edu.devcheck.server.support.DevCheckJson;
+ import jakarta.enterprise.context.ApplicationScoped;
+ import jakarta.inject.Inject;
+ import jakarta.persistence.EntityManager;
++import jakarta.persistence.LockModeType;
+ 
+ import java.time.Instant;
+ import java.util.List;
+@@ -62,14 +63,17 @@ public class TestDraftRepository {
+     }
+ 
+     public List<DraftDto> findByProject(String projectId) {
+-        return tx.inRequiredTx(em -> em.createQuery(
++        return tx.inRequiredTx(em -> {
++            ProjectRepository.requireProject(em, projectId, LockModeType.NONE);
++            return em.createQuery(
+                         "SELECT d FROM TestDraftEntity d WHERE d.projectId = :pid ORDER BY d.createdAt ASC, d.id ASC",
+                         TestDraftEntity.class)
+                 .setParameter("pid", projectId)
+                 .getResultList()
+                 .stream()
+                 .map(TestDraftRepository::toDraftDto)
+-                .toList());
++                .toList();
++        });
+     }
+ 
+     public static DraftDto toDraftDto(TestDraftEntity entity) {
+diff --git a/devcheck-server/src/main/java/edu/devcheck/server/repository/TestRunRepository.java b/devcheck-server/src/main/java/edu/devcheck/server/repository/TestRunRepository.java
+index 0c9c935..011bbb0 100644
+--- a/devcheck-server/src/main/java/edu/devcheck/server/repository/TestRunRepository.java
++++ b/devcheck-server/src/main/java/edu/devcheck/server/repository/TestRunRepository.java
+@@ -1,5 +1,6 @@
+ package edu.devcheck.server.repository;
+ 
++import edu.devcheck.contracts.DevCheckStates.AcceptanceStatus;
+ import edu.devcheck.contracts.EvidenceExplanation;
+ import edu.devcheck.server.dto.ApiDtos.AcceptanceReportDto;
+ import edu.devcheck.server.dto.ApiDtos.CriterionDto;
+@@ -10,7 +11,6 @@ import edu.devcheck.server.dto.ApiDtos.ReportFileDto;
+ import edu.devcheck.server.dto.ApiDtos.SnapshotDto;
+ import edu.devcheck.server.dto.ApiDtos.TestRunDto;
+ import edu.devcheck.server.entity.AcceptanceCriterionEntity;
+-import edu.devcheck.server.entity.AcceptanceMappingEntity;
+ import edu.devcheck.server.entity.AcceptanceReportEntity;
+ import edu.devcheck.server.entity.ProjectEntity;
+ import edu.devcheck.server.entity.SourceSnapshotEntity;
+@@ -29,7 +29,9 @@ import jakarta.persistence.LockModeType;
+ import java.nio.charset.StandardCharsets;
+ import java.time.Instant;
+ import java.util.ArrayList;
++import java.util.HashSet;
+ import java.util.List;
++import java.util.Set;
+ import java.util.Optional;
+ 
+ /**
+@@ -59,6 +61,17 @@ public class TestRunRepository {
+     }
+ 
+     public List<AcceptanceReportDto> submitRun(String projectId, TestRunDto input) {
++        if ((input.startedAt() == null) != (input.endedAt() == null)
++                || (input.startedAt() != null && input.endedAt().isBefore(input.startedAt()))) {
++            throw DevCheckApiException.invalidInput("Expected a valid startedAt/endedAt pair");
++        }
++        Set<CriterionRefDto> unique = new HashSet<>();
++        for (CriterionRefDto ref : input.criteria()) {
++            if (!unique.add(new CriterionRefDto(ref.acId(), ref.revision()))) {
++                throw DevCheckApiException.invalidInput("Duplicate criterion revision in this run");
++            }
++        }
++
+         long totalXmlBytes = 0L;
+         for (ReportFileDto report : input.reports()) {
+             totalXmlBytes += report.xml().getBytes(StandardCharsets.UTF_8).length;
+@@ -117,17 +130,12 @@ public class TestRunRepository {
+                 }
+                 criteria.add(ProjectRepository.toCriterionDto(crit.get()));
+ 
+-                List<AcceptanceMappingEntity> mapRows = em.createQuery(
+-                                "SELECT m FROM AcceptanceMappingEntity m "
+-                                        + "WHERE m.projectId = :pid AND m.acId = :aid AND m.acRevision = :rev",
+-                                AcceptanceMappingEntity.class)
+-                        .setParameter("pid", projectId)
+-                        .setParameter("aid", ref.acId())
+-                        .setParameter("rev", ref.revision())
+-                        .getResultList();
+-                if (!mapRows.isEmpty()) {
+-                    mappings.add(ProjectRepository.toMappingDto(mapRows.get(0)));
++                var mapping = ProjectRepository.latestMapping(em, projectId, ref.acId(), ref.revision());
++                int current = mapping.map(row -> row.getMappingVersion()).orElse(0);
++                if (ref.mappingVersion() != null && ref.mappingVersion() != current) {
++                    throw DevCheckApiException.snapshotConflict("Mapping changed since review");
+                 }
++                mapping.map(ProjectRepository::toMappingDto).ifPresent(mappings::add);
+             }
+ 
+             return new ValidatedRunContext(
+@@ -145,9 +153,7 @@ public class TestRunRepository {
+         RunEvaluationHandler handler = handlerRegistry.runEvaluationHandler()
+                 .orElseThrow(() -> DevCheckApiException.notImplemented(
+                         "Run evaluation handler is not registered in this deployment"));
+-        EvidenceExplanation explanationProvider = handlerRegistry.evidenceExplanation().orElse(null);
+-
+-        // Phase 2: Evaluate outside any DB transaction (explanation provider may invoke external LLM in M2)
++        // The evaluator only receives deterministic inputs. Explanations run after commit.
+         RunEvaluationHandler.Output evaluated;
+         try {
+             evaluated = handler.evaluate(new RunEvaluationHandler.Input(
+@@ -155,8 +161,7 @@ public class TestRunRepository {
+                     ctx.snapshot(),
+                     ctx.criteria(),
+                     ctx.mappings(),
+-                    input,
+-                    explanationProvider));
++                    input));
+         } catch (DevCheckApiException e) {
+             throw e;
+         } catch (Exception e) {
+@@ -165,7 +170,8 @@ public class TestRunRepository {
+         }
+ 
+         // Phase 3: Commit TestRun + TestEvidence + AcceptanceReport + AuditEvent atomically in one short transaction
+-        return tx.inNewTx(em -> {
++        List<String> created = new ArrayList<>();
++        List<AcceptanceReportDto> committed = tx.inNewTx(em -> {
+             ProjectRepository.requireProject(em, projectId, LockModeType.PESSIMISTIC_WRITE);
+             TestRunEntity concurrent = em.find(TestRunEntity.class, input.runId());
+             if (concurrent != null) {
+@@ -201,8 +207,8 @@ public class TestRunRepository {
+                     input.runStatus(),
+                     DevCheckJson.toJson(input.criteria()),
+                     fingerprint,
+-                    now,
+-                    now,
++                    input.startedAt(),
++                    input.endedAt(),
+                     now);
+             em.persist(runEntity);
+ 
+@@ -222,8 +228,12 @@ public class TestRunRepository {
+ 
+             List<AcceptanceReportDto> savedReports = new ArrayList<>();
+             for (RunEvaluationHandler.EvaluatedReport rep : evaluated.reports()) {
++                int mappingVersion = ctx.mappings().stream()
++                        .filter(m -> m.acId().equals(rep.acId()) && m.revision() == rep.revision())
++                        .mapToInt(MappingDto::mappingVersion).findFirst().orElse(0);
+                 AcceptanceReportEntity reportEntity = acceptanceReportRepository.persistInCurrentTx(
+-                        em, projectId, input.runId(), input.snapshotId(), rep);
++                        em, projectId, runEntity, mappingVersion, input.snapshotId(), rep);
++                created.add(reportEntity.getId());
+                 savedReports.add(AcceptanceReportRepository.toAcceptanceReportDto(reportEntity));
+             }
+ 
+@@ -236,6 +246,36 @@ public class TestRunRepository {
+             em.flush();
+             return savedReports;
+         });
++        if (!created.isEmpty()) {
++            handlerRegistry.evidenceExplanation().ifPresent(provider -> {
++                for (int index = 0; index < created.size(); index++) {
++                    AcceptanceReportDto report = committed.get(index);
++                    committed.set(index, explainAfterCommit(created.get(index), report, provider));
++                }
++            });
++        }
++        return committed;
++    }
++
++    private AcceptanceReportDto explainAfterCommit(String id, AcceptanceReportDto report,
++                                                   EvidenceExplanation provider) {
++        try {
++            var facts = new EvidenceExplanation.Facts(report.acId(), report.snapshotId(), report.runId(),
++                    AcceptanceStatus.valueOf(report.status()), report.reasonCodes(), report.evidenceIds());
++            var explanation = provider.explain(facts);
++            if (explanation == null || explanation.text() == null || explanation.text().isBlank()
++                    || !facts.evidenceIds().containsAll(explanation.evidenceIds())) {
++                return report;
++            }
++            return tx.inNewTx(em -> {
++                var stored = em.find(AcceptanceReportEntity.class, id);
++                stored.acceptExplanation(explanation.text());
++                return AcceptanceReportRepository.toAcceptanceReportDto(stored);
++            });
++        } catch (RuntimeException unavailable) {
++            // Provider or enrichment write failed. The original report is already durable.
++            return report;
++        }
+     }
+ 
+     public Optional<TestRunEntity> findRunById(String runId) {
+diff --git a/devcheck-server/src/main/java/edu/devcheck/server/rest/HealthResource.java b/devcheck-server/src/main/java/edu/devcheck/server/rest/HealthResource.java
+index db39841..a7294be 100644
+--- a/devcheck-server/src/main/java/edu/devcheck/server/rest/HealthResource.java
++++ b/devcheck-server/src/main/java/edu/devcheck/server/rest/HealthResource.java
+@@ -2,6 +2,7 @@ package edu.devcheck.server.rest;
+ 
+ import edu.devcheck.server.dto.ApiDtos.HealthDto;
+ import edu.devcheck.server.persistence.SchemaMigrator;
++import edu.devcheck.server.persistence.StartupInitializer;
+ import edu.devcheck.server.support.ServerConfig;
+ import jakarta.enterprise.context.RequestScoped;
+ import jakarta.inject.Inject;
+@@ -22,6 +23,9 @@ public class HealthResource {
+     @Inject
+     private SchemaMigrator schemaMigrator;
+ 
++    @Inject
++    private StartupInitializer startup;
++
+     public HealthResource() {
+     }
+ 
+@@ -39,7 +43,7 @@ public class HealthResource {
+     @Path("/ready")
+     public Response ready() {
+         String mode = ServerConfig.serverMode();
+-        boolean dbUp = schemaMigrator.checkReadiness();
++        boolean dbUp = (startup == null || startup.initializeStorage()) && schemaMigrator.checkReadiness();
+         if (dbUp) {
+             return RestSupport.json(200, new HealthDto("UP", mode));
+         }
+diff --git a/devcheck-server/src/main/java/edu/devcheck/server/rest/ProjectResource.java b/devcheck-server/src/main/java/edu/devcheck/server/rest/ProjectResource.java
+index d3804b4..78a9f08 100644
+--- a/devcheck-server/src/main/java/edu/devcheck/server/rest/ProjectResource.java
++++ b/devcheck-server/src/main/java/edu/devcheck/server/rest/ProjectResource.java
+@@ -15,7 +15,10 @@ import edu.devcheck.server.dto.ApiDtos.SnapshotDto;
+ import edu.devcheck.server.dto.ApiDtos.SnapshotInputDto;
+ import edu.devcheck.server.dto.ApiDtos.TestRunDto;
+ import edu.devcheck.server.job.JobExecutionCoordinator;
++import edu.devcheck.server.persistence.StartupInitializer;
+ import edu.devcheck.server.repository.AcceptanceReportRepository;
++import edu.devcheck.server.repository.TestDraftRepository;
++import edu.devcheck.server.support.DevCheckApiException;
+ import edu.devcheck.server.repository.ChangeReportRepository;
+ import edu.devcheck.server.repository.ProjectRepository;
+ import edu.devcheck.server.repository.TestRunRepository;
+@@ -58,6 +61,18 @@ public class ProjectResource {
+     @Inject
+     private JobExecutionCoordinator jobCoordinator;
+ 
++    @Inject
++    private StartupInitializer startup;
++
++    @Inject
++    private TestDraftRepository drafts;
++
++    private void requireStorageInitialized() {
++        if (startup != null && !startup.initializeStorage()) {
++            throw DevCheckApiException.dbUnavailable("Storage initialization pending");
++        }
++    }
++
+     public ProjectResource() {
+     }
+ 
+@@ -151,6 +166,18 @@ public class ProjectResource {
+         return RestSupport.json(201, saved);
+     }
+ 
++    @GET
++    @Path("/{projectId}/mappings/history")
++    public Response mappingHistory(@PathParam("projectId") String projectId,
++                                   @QueryParam("acId") String acId,
++                                   @QueryParam("revision") String revision) {
++        Integer rev = RestSupport.optionalRevisionParam(revision);
++        if (acId == null || acId.isBlank() || rev == null || rev < 1) {
++            throw DevCheckApiException.invalidInput("Expected acId and a positive revision");
++        }
++        return RestSupport.json(200, projectRepository.mappingHistory(projectId, acId, rev));
++    }
++
+     @GET
+     @Path("/{projectId}/mappings")
+     public Response getMappings(@PathParam("projectId") String projectId,
+@@ -163,6 +190,12 @@ public class ProjectResource {
+         return RestSupport.json(200, mappings);
+     }
+ 
++    @GET
++    @Path("/{projectId}/drafts")
++    public Response listDrafts(@PathParam("projectId") String projectId) {
++        return RestSupport.json(200, drafts.findByProject(RestSupport.requirePathParam(projectId, "projectId")));
++    }
++
+     @POST
+     @Path("/{projectId}/draft-jobs")
+     public Response submitDraftJob(@PathParam("projectId") String projectId,
+@@ -170,6 +203,7 @@ public class ProjectResource {
+                                    @Context HttpHeaders headers) {
+         String validProjectId = RestSupport.requirePathParam(projectId, "projectId");
+         DraftJobDto input = OpenApiSchemaValidator.parseAndValidate(rawJson, "DraftJob", DraftJobDto.class);
++        requireStorageInitialized();
+         JobDto job = jobCoordinator.submitDraftJob(
+                 validProjectId, input, RestSupport.extractJobMetadata(headers));
+         return RestSupport.json(202, job);
+@@ -208,6 +242,7 @@ public class ProjectResource {
+                                     @Context HttpHeaders headers) {
+         String validProjectId = RestSupport.requirePathParam(projectId, "projectId");
+         ChangeJobDto input = OpenApiSchemaValidator.parseAndValidate(rawJson, "ChangeJob", ChangeJobDto.class);
++        requireStorageInitialized();
+         JobDto job = jobCoordinator.submitChangeJob(
+                 validProjectId, input, RestSupport.extractJobMetadata(headers));
+         return RestSupport.json(202, job);
+diff --git a/devcheck-server/src/main/java/edu/devcheck/server/spi/ChangeJobHandler.java b/devcheck-server/src/main/java/edu/devcheck/server/spi/ChangeJobHandler.java
+index d5dba57..8992f4c 100644
+--- a/devcheck-server/src/main/java/edu/devcheck/server/spi/ChangeJobHandler.java
++++ b/devcheck-server/src/main/java/edu/devcheck/server/spi/ChangeJobHandler.java
+@@ -3,6 +3,7 @@ package edu.devcheck.server.spi;
+ import edu.devcheck.contracts.AnalysisHandler;
+ import edu.devcheck.server.dto.ApiDtos.ChangeFactDto;
+ import edu.devcheck.server.dto.ApiDtos.ChangeJobDto;
++import edu.devcheck.server.dto.ApiDtos.CriterionDto;
+ import edu.devcheck.server.dto.ApiDtos.ImpactDto;
+ import edu.devcheck.server.dto.ApiDtos.ProjectDto;
+ import edu.devcheck.server.dto.ApiDtos.SuggestionDto;
+@@ -20,8 +21,10 @@ public interface ChangeJobHandler extends AnalysisHandler<ChangeJobHandler.Input
+     record Input(
+             ProjectDto project,
+             ChangeJobDto jobRequest,
++            List<CriterionDto> criteria,
+             Map<String, String> metadata) {
+         public Input {
++            criteria = List.copyOf(criteria);
+             metadata = metadata == null ? Map.of() : Map.copyOf(metadata);
+         }
+     }
+diff --git a/devcheck-server/src/main/java/edu/devcheck/server/spi/DraftJobHandler.java b/devcheck-server/src/main/java/edu/devcheck/server/spi/DraftJobHandler.java
+index bb957a5..b2a6c6d 100644
+--- a/devcheck-server/src/main/java/edu/devcheck/server/spi/DraftJobHandler.java
++++ b/devcheck-server/src/main/java/edu/devcheck/server/spi/DraftJobHandler.java
+@@ -45,9 +45,8 @@ public interface DraftJobHandler extends AnalysisHandler<DraftJobHandler.Input,
+             if (code == null || code.isBlank()) {
+                 throw new IllegalArgumentException("code must not be blank");
+             }
+-            if (draftHash == null || !draftHash.matches("^[a-f0-9]{64}$")) {
+-                draftHash = HashingAndSanitizer.sha256Hex(code);
+-            }
++            // The persisted digest must describe the returned code, even if a provider supplied a hash.
++            draftHash = HashingAndSanitizer.sha256Hex(code);
+             sourceRefs = sourceRefs == null ? List.of() : List.copyOf(sourceRefs);
+         }
+ 
+diff --git a/devcheck-server/src/main/java/edu/devcheck/server/spi/RunEvaluationHandler.java b/devcheck-server/src/main/java/edu/devcheck/server/spi/RunEvaluationHandler.java
+index 6f62ac1..7fe7f7e 100644
+--- a/devcheck-server/src/main/java/edu/devcheck/server/spi/RunEvaluationHandler.java
++++ b/devcheck-server/src/main/java/edu/devcheck/server/spi/RunEvaluationHandler.java
+@@ -1,7 +1,6 @@
+ package edu.devcheck.server.spi;
+ 
+ import edu.devcheck.contracts.DevCheckStates.AcceptanceStatus;
+-import edu.devcheck.contracts.EvidenceExplanation;
+ import edu.devcheck.server.dto.ApiDtos.CriterionDto;
+ import edu.devcheck.server.dto.ApiDtos.MappingDto;
+ import edu.devcheck.server.dto.ApiDtos.ProjectDto;
+@@ -24,8 +23,7 @@ public interface RunEvaluationHandler {
+             SnapshotDto snapshot,
+             List<CriterionDto> criteria,
+             List<MappingDto> mappings,
+-            TestRunDto testRun,
+-            EvidenceExplanation explanationProvider) {
++            TestRunDto testRun) {
+         public Input {
+             criteria = criteria == null ? List.of() : List.copyOf(criteria);
+             mappings = mappings == null ? List.of() : List.copyOf(mappings);
+diff --git a/devcheck-server/src/main/java/edu/devcheck/server/spi/ScriptedTestHandlers.java b/devcheck-server/src/main/java/edu/devcheck/server/spi/ScriptedTestHandlers.java
+index 6a02618..af2a82b 100644
+--- a/devcheck-server/src/main/java/edu/devcheck/server/spi/ScriptedTestHandlers.java
++++ b/devcheck-server/src/main/java/edu/devcheck/server/spi/ScriptedTestHandlers.java
+@@ -3,7 +3,6 @@ package edu.devcheck.server.spi;
+ import edu.devcheck.contracts.AnalysisHandler;
+ import edu.devcheck.contracts.DevCheckStates.AcceptanceStatus;
+ import edu.devcheck.contracts.DevCheckStates.EvidenceReason;
+-import edu.devcheck.contracts.EvidenceExplanation;
+ import edu.devcheck.server.dto.ApiDtos.CriterionDto;
+ import edu.devcheck.server.dto.ApiDtos.MappingDto;
+ import edu.devcheck.server.dto.ApiDtos.ReportFileDto;
+@@ -145,22 +144,6 @@ public final class ScriptedTestHandlers {
+                 String explanationText = "Deterministic evaluation for " + criterion.acId()
+                         + "@rev" + criterion.revision() + ": " + status.name();
+                 String validationStatus = "DETERMINISTIC_FALLBACK";
+-                if (input.explanationProvider() != null) {
+-                    EvidenceExplanation.Explanation candidate = input.explanationProvider().explain(
+-                            new EvidenceExplanation.Facts(
+-                                    criterion.acId(),
+-                                    run.snapshotId(),
+-                                    run.runId(),
+-                                    status,
+-                                    reasons,
+-                                    reportEvidences));
+-                    if (candidate != null && candidate.text() != null && !candidate.text().isBlank()
+-                            && reportEvidences.containsAll(candidate.evidenceIds())) {
+-                        explanationText = candidate.text();
+-                        validationStatus = "VALIDATED_PROVIDER";
+-                    }
+-                }
+-
+                 reports.add(new RunEvaluationHandler.EvaluatedReport(
+                         criterion.acId(),
+                         criterion.revision(),
+diff --git a/devcheck-server/src/main/java/edu/devcheck/server/support/HashingAndSanitizer.java b/devcheck-server/src/main/java/edu/devcheck/server/support/HashingAndSanitizer.java
+index 33ac14e..b9fb758 100644
+--- a/devcheck-server/src/main/java/edu/devcheck/server/support/HashingAndSanitizer.java
++++ b/devcheck-server/src/main/java/edu/devcheck/server/support/HashingAndSanitizer.java
+@@ -1,9 +1,6 @@
+ package edu.devcheck.server.support;
+ 
+-import java.nio.charset.StandardCharsets;
+-import java.security.MessageDigest;
+-import java.security.NoSuchAlgorithmException;
+-import java.util.HexFormat;
++import edu.devcheck.contracts.ContentHashes;
+ import java.util.UUID;
+ import java.util.regex.Pattern;
+ 
+@@ -22,13 +19,7 @@ public final class HashingAndSanitizer {
+     }
+ 
+     public static String sha256Hex(String content) {
+-        try {
+-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+-            byte[] bytes = digest.digest(content.getBytes(StandardCharsets.UTF_8));
+-            return HexFormat.of().formatHex(bytes);
+-        } catch (NoSuchAlgorithmException e) {
+-            throw new IllegalStateException("SHA-256 not available", e);
+-        }
++        return ContentHashes.utf8(content);
+     }
+ 
+     public static String newId(String prefix) {
+diff --git a/devcheck-server/src/main/java/edu/devcheck/server/support/OpenApiSchemaValidator.java b/devcheck-server/src/main/java/edu/devcheck/server/support/OpenApiSchemaValidator.java
+index 9fb418f..8835553 100644
+--- a/devcheck-server/src/main/java/edu/devcheck/server/support/OpenApiSchemaValidator.java
++++ b/devcheck-server/src/main/java/edu/devcheck/server/support/OpenApiSchemaValidator.java
+@@ -166,7 +166,7 @@ public final class OpenApiSchemaValidator {
+         }
+         if (schema.has("maxLength")) {
+             int maxLen = schema.get("maxLength").asInt();
+-            if (value.length() > maxLen) {
++            if (value.codePointCount(0, value.length()) > maxLen) {
+                 throw DevCheckApiException.invalidInput(
+                         "String at " + path + " exceeds maxLength " + maxLen);
+             }
+diff --git a/devcheck-server/src/test/java/edu/devcheck/server/BoundedJobAndAtomicRollbackTest.java b/devcheck-server/src/test/java/edu/devcheck/server/BoundedJobAndAtomicRollbackTest.java
+index 31fa778..d1ec00d 100644
+--- a/devcheck-server/src/test/java/edu/devcheck/server/BoundedJobAndAtomicRollbackTest.java
++++ b/devcheck-server/src/test/java/edu/devcheck/server/BoundedJobAndAtomicRollbackTest.java
+@@ -1,5 +1,9 @@
+ package edu.devcheck.server;
+ 
++import edu.devcheck.contracts.EvidenceExplanation;
++import edu.devcheck.server.persistence.DataSourceProvider;
++import edu.devcheck.server.persistence.SchemaMigrator;
++import edu.devcheck.server.persistence.StartupInitializer;
+ import edu.devcheck.server.dto.ApiDtos.AcceptanceReportDto;
+ import edu.devcheck.server.dto.ApiDtos.ChangeFactDto;
+ import edu.devcheck.server.dto.ApiDtos.ChangeJobDto;
+@@ -335,6 +339,71 @@ class BoundedJobAndAtomicRollbackTest {
+         }
+     }
+ 
++    @Test
++    void verdictIsDurableBeforeExplanationAndRetainsTheReviewedMapping() {
++        try (TestServerStack stack = TestServerStack.create("explain_" + UUID.randomUUID())) {
++            Fixture fixture = seedProjectWithCriterionAndSnapshot(stack);
++            String project = fixture.projectId();
++            stack.handlerRegistry.enableScriptedTestHandlers();
++            stack.projectRepository.saveMapping(project,
++                    new MappingDto("AC-01", 1, List.of("A#test"), "tester"));
++            AtomicInteger calls = new AtomicInteger();
++            stack.handlerRegistry.registerEvidenceExplanation(facts -> {
++                calls.incrementAndGet();
++                assertFalse(stack.txRunner.isCurrentThreadInTransaction());
++                assertTrue(stack.testRunRepository.findRunById(facts.runId()).isPresent());
++                assertEquals(1, stack.acceptanceReportRepository.findByFilters(
++                        project, facts.runId(), null, null, null).size());
++                throw new IllegalStateException("Simulated unavailable provider");
++            });
++            TestRunDto original = reviewedRun(fixture, "r1", 1);
++            var saved = stack.testRunRepository.submitRun(project, original);
++            assertEquals("NEEDS_EVIDENCE", saved.getFirst().status());
++            assertEquals(1, saved.getFirst().mappingVersion());
++            stack.projectRepository.saveMapping(project,
++                    new MappingDto("AC-01", 1, List.of("A#corrected"), "tester", 1));
++            assertEquals(saved, stack.testRunRepository.submitRun(project, original));
++            assertEquals(1, calls.get());
++            assertEquals(409, assertThrows(DevCheckApiException.class,
++                    () -> stack.testRunRepository.submitRun(project, reviewedRun(fixture, "r2", 1))).httpStatus());
++            stack.handlerRegistry.registerEvidenceExplanation(facts ->
++                    new EvidenceExplanation.Explanation("Unknown source", List.of("foreign")));
++            var rejected = stack.testRunRepository.submitRun(project, reviewedRun(fixture, "r3", 2));
++            assertFalse(rejected.getFirst().explanation().contains("Unknown source"));
++            stack.handlerRegistry.registerEvidenceExplanation(facts ->
++                    new EvidenceExplanation.Explanation("No report supplied", List.of()));
++            var enriched = stack.testRunRepository.submitRun(project, reviewedRun(fixture, "r4", 2));
++            assertEquals("No report supplied", enriched.getFirst().explanation());
++            assertEquals(enriched, stack.testRunRepository.submitRun(project, reviewedRun(fixture, "r4", 2)));
++        }
++    }
++
++    private static TestRunDto reviewedRun(Fixture fixture, String runId, int version) {
++        return new TestRunDto(runId, fixture.snapshotId(), SHA_A, SHA_A, SHA_A, SHA_A, SHA_A, true, 0,
++                "FINISHED", List.of(new CriterionRefDto("AC-01", 1, version)), List.of());
++    }
++
++    @Test
++    void delayedStorageRecoveryRunsOnlyOnce() {
++        try (TestServerStack stack = TestServerStack.create("retry_" + UUID.randomUUID())) {
++            Fixture fixture = seedProjectWithCriterionAndSnapshot(stack);
++            var jobs = stack.analysisJobRepository;
++            var interrupted = jobs.createOrGetDraftJobInShortTx(fixture.projectId(),
++                    new DraftJobDto(fixture.snapshotId(), "AC-01", 1, "old"), true).job();
++            jobs.markRunningInShortTx(interrupted.jobId(), 3000);
++            DataSourceProvider db = new DataSourceProvider();
++            var startup = new StartupInitializer(new SchemaMigrator(db), jobs, stack.jobCoordinator);
++            assertFalse(startup.initializeStorage());
++            db.setOverrideDataSource(stack.dataSource);
++            assertTrue(startup.initializeStorage());
++            assertEquals("SERVER_RESTARTED", jobs.getJob(interrupted.jobId()).error().code());
++            var fresh = jobs.createOrGetDraftJobInShortTx(fixture.projectId(),
++                    new DraftJobDto(fixture.snapshotId(), "AC-01", 1, "fresh"), true).job();
++            assertTrue(startup.initializeStorage());
++            assertEquals("QUEUED", jobs.getJob(fresh.jobId()).status());
++        }
++    }
++
+     private record Fixture(String projectId, String snapshotId) {
+     }
+ 
+diff --git a/devcheck-server/src/test/java/edu/devcheck/server/TestServerStack.java b/devcheck-server/src/test/java/edu/devcheck/server/TestServerStack.java
+index 26bd4f3..31ffc59 100644
+--- a/devcheck-server/src/test/java/edu/devcheck/server/TestServerStack.java
++++ b/devcheck-server/src/test/java/edu/devcheck/server/TestServerStack.java
+@@ -28,7 +28,7 @@ import java.util.function.Consumer;
+ import java.util.function.Function;
+ 
+ /**
+- * In-process JPA + JDBC test harness executing the exact deploy/db/V1__init_schema.sql migration
++ * In-process JPA + JDBC test harness executing the packaged V1 and V2 migrations
+  * against H2 in PostgreSQL compatibility mode with true REQUIRES_NEW short-transaction isolation.
+  */
+ final class TestServerStack implements AutoCloseable {
+diff --git a/devcheck-server/src/test/java/edu/devcheck/server/VersionedStorageAndRestContractTest.java b/devcheck-server/src/test/java/edu/devcheck/server/VersionedStorageAndRestContractTest.java
+index fe64b34..9046356 100644
+--- a/devcheck-server/src/test/java/edu/devcheck/server/VersionedStorageAndRestContractTest.java
++++ b/devcheck-server/src/test/java/edu/devcheck/server/VersionedStorageAndRestContractTest.java
+@@ -9,6 +9,8 @@ import jakarta.ws.rs.core.HttpHeaders;
+ import jakarta.ws.rs.core.MultivaluedHashMap;
+ import jakarta.ws.rs.core.MultivaluedMap;
+ import jakarta.ws.rs.core.Response;
++import edu.devcheck.server.persistence.SchemaMigrator;
++import org.h2.jdbcx.JdbcDataSource;
+ import org.junit.jupiter.api.Test;
+ 
+ import javax.sql.DataSource;
+@@ -32,6 +34,38 @@ class VersionedStorageAndRestContractTest {
+     private static final String SHA_B = "b".repeat(64);
+     private static final String COMMIT_SHA = "c".repeat(40);
+ 
++    @Test
++    void upgradesExistingV1MappingsWithoutLosingReviewedKeys() throws Exception {
++        String url = "jdbc:h2:mem:legacy_" + java.util.UUID.randomUUID()
++                + ";MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1";
++        JdbcDataSource legacy = new JdbcDataSource();
++        legacy.setURL(url);
++        legacy.setUser("sa");
++        legacy.setPassword("");
++        try (var connection = legacy.getConnection(); var sql = connection.createStatement()) {
++            for (String statement : SchemaMigrator.splitSqlStatements(SchemaMigrator.loadMigrationSql())) {
++                sql.execute(statement);
++            }
++            sql.execute("INSERT INTO projects(id, name, created_at) VALUES ('p','legacy',CURRENT_TIMESTAMP)");
++            sql.execute("INSERT INTO acceptance_criteria VALUES ('a','p','AC',1,'price','[]',CURRENT_TIMESTAMP)");
++            sql.execute("INSERT INTO acceptance_mappings VALUES "
++                    + "('m','p','AC',1,'[\"A#old\"]','reviewer',CURRENT_TIMESTAMP,0)");
++        }
++        try (TestServerStack upgraded = TestServerStack.restartOnExistingUrl(url, 2, 5000)) {
++            var old = upgraded.projectRepository.findMappings("p", "AC", 1).getFirst();
++            assertEquals(1, old.mappingVersion());
++            assertEquals("A#old", old.requiredTestcaseKeys().getFirst());
++            upgraded.projectResource.saveMapping("p", """
++                    {"acId":"AC","revision":1,"requiredTestcaseKeys":["A#new"],"reviewer":"r","mappingVersion":1}
++                    """);
++        }
++        try (TestServerStack restarted = TestServerStack.restartOnExistingUrl(url, 2, 5000)) {
++            var history = restarted.projectRepository.mappingHistory("p", "AC", 1);
++            assertEquals(2, history.size());
++            assertEquals("A#new", history.getLast().requiredTestcaseKeys().getFirst());
++        }
++    }
++
+     @Test
+     void healthLiveAndReadyReflectRealDatabaseConnectivityAndNeverReturnFixture() throws Exception {
+         try (TestServerStack stack = TestServerStack.create("health_" + UUID.randomUUID())) {
+diff --git a/docs/design.md b/docs/design.md
+index b5c122f..23d8a6c 100644
+--- a/docs/design.md
++++ b/docs/design.md
+@@ -63,10 +63,10 @@ interface DraftValidator {
+ | AcceptanceCriterion | projectId、stableId、revision、text、selectedFiles；项目内 stableId + revision 唯一 |
+ | SourceSnapshot | projectId、id、manifest、contentHashes、selectedChunks；不可变 |
+ | TestDraft | id、snapshotId、AC revision、model/provenance、code、draftHash、REVIEW_REQUIRED/APPROVED/REJECTED |
+-| AcceptanceMapping | AC revision、requiredTestcaseKeys、reviewer、reviewedAt；必需测试必须非空才可能 VERIFIED |
++| AcceptanceMapping | AC revision、mappingVersion、requiredTestcaseKeys、reviewer、reviewedAt；必需测试必须非空才可能 VERIFIED |
+ | TestRun | id、snapshotId、testSuiteHash、startedAt/endedAt、exitCode、runStatus、完整性与前后 hash |
+ | TestEvidence | runId、relativeReportPath、reportHash、testcaseKey、原始 XML 与解析状态；限制大小/禁外部实体 |
+-| AcceptanceReport | snapshotId、AC revision、runId、deterministicStatus、evidenceIds、explanation 及解释校验结果 |
++| AcceptanceReport | snapshotId、AC revision、mappingVersion、runId、deterministicStatus、evidenceIds、explanation 及解释校验结果 |
+ | AnalysisJob | jobId、type、idempotencyKey、status、startedAt/deadline、version、error；唯一请求键 |
+ | ChangeReport | baselineCommitSha、workingTreeSnapshotId、diff facts、possible impacts、建议及来源 ID |
+ | AuditEvent | projectId、jobId、动作、时间、脱敏结果；与对应结果同事务保存 |
+@@ -85,7 +85,9 @@ JPA 乐观版本处理冲突，结果写入与审计同一事务；单 PostgreSQ
+ | POST /api/projects/{id}/snapshots | 保存明确选择的内容与 manifest |
+ | POST /api/projects/{id}/draft-jobs | 以 snapshot、AC revision 申请测试草稿 |
+ | GET /api/jobs/{jobId} | 查询有限状态异步模型任务 |
+-| POST /api/projects/{id}/mappings | 保存人工确认的 AC → testcase 映射 |
++| GET /api/projects/{id}/drafts | 列出项目的历史草稿 |
++| POST /api/projects/{id}/mappings | 保存带版本检查的人工映射 |
++| GET /api/projects/{id}/mappings/history | 指定 acId 和 revision，按版本读取映射历史 |
+ | POST /api/projects/{id}/runs | 上传原始报告与运行元数据，服务器重新校验并判定 |
+ | GET /api/projects/{id}/acceptance-reports | 获取对应版本的确定性验收及合规解释 |
+ | POST /api/projects/{id}/change-jobs | 上传差异事实、baseline SHA 与工作区快照，生成建议 |
+@@ -101,6 +103,31 @@ JPA 乐观版本处理冲突，结果写入与审计同一事务；单 PostgreSQ
+ - testcase key 的基础形式为 `全限定类名#XML testcase.name`，保留参数化名称原样。若某运行出现重复 key，先判作映射歧义并显示缺少证据。`complete` 与源码/测试 hash、报告 hash、运行状态一同决定 run 是否可信。相同 `runId` + 同请求幂等返回已有报告，内容冲突返回 409。模型解释失败时仅回退解释字段。
+ - 准备 10 个评估场景和预期的原始样本计划，约定单条 AC、所需源码、编译判据、引用集合和不允许的通过陈述。M3 在真实产品上冻结评估集版本，M4 用同一组场景进行实际评估。
+ 
++## 跨模块契约 0.2
++
++[OpenAPI](../devcheck-contracts/src/main/resources/openapi.json) 定义 19 个 HTTP 操作。桌面端使用 [HTTP 样例](../devcheck-contracts/src/test/resources/http-fixtures.json) 与 [共享摘要工具](../devcheck-contracts/src/main/java/edu/devcheck/contracts/ContentHashes.java)。JPA 实体与仓储留在 WAR 内。替身返回固定样例，编辑、重试与重启用真实服务验证。
++
++### 文件与摘要
++
++- 本机校验根目录、符号链接及排除项后再调用 `ContentHashes.relativePath`。项目相对路径统一使用 `/`，保留大小写，拒绝空段、点段、绝对路径和规范化重名。片段路径必须在 manifest 内，sourceId 在本次请求内唯一。客户端根据同一份文件内容计算摘要并提取片段，服务端校验清单归属。
++- `sha256(byte[])` 对磁盘原始字节计算摘要。草稿和上传的 XML 文本用 `utf8(String)`，固定 UTF-8，保留换行和 BOM。输出 64 位小写十六进制。换行改变会使摘要改变。XML 读取后到上传、服务端重算前都保留原文。
++- `manifest(Map<路径,文件摘要>)` 先规范路径，按 Java String 自然序排列。每项编码为 UTF-8 路径、单字节 0、十六进制摘要、单字节 LF，拼接后取 SHA-256。[跨平台测试向量](../devcheck-contracts/src/test/java/edu/devcheck/contracts/ContentHashesTest.java) 固定预期值。
++- `sourceHashBefore/After` 覆盖生产源码、构建文件和选定配置的同一清单，前值应与快照 manifest 重算值一致。`testSuiteHash` 是批准运行时的测试源清单，写入的草稿按实际目标路径只计一次。`testHashBefore/After` 覆盖同一范围。`workingTreeSnapshotId` 对 Git 分析范围内当前存在的文本文件清单计算，包含测试和未跟踪文件。删除事实另存于 changes，与 baselineCommitSha 共同解读。
++- DEV-003 在执行前后计算摘要，DEV-005 再次核对快照、套件和 `reports[].sha256`。任何不一致都禁止判定为 VERIFIED。DEV-002 的脚本处理器只用于平台测试。
++
++### 需求、映射与运行
++
++1. 桌面重开项目后恢复 AC 和最新快照，调用 `GET /api/projects/{projectId}/drafts` 列出历史草稿。依据 snapshotId 与 AC revision 标明过期。写入、运行前重新核对本地文件并请求授权。
++2. 每个 `(projectId, acId, revision)` 有独立的 `mappingVersion`。第一次 POST 省略此字段或传 0，结果为 1。修改时传读取的版本，成功后加 1。内容和审核人完全相同的重试返回已有版本。过期修改返回 409，刷新后由用户重新确认。允许空映射，判定为缺证据。
++3. GET mappings 默认每条当前 AC 只返回最新映射。用 `mappings/history?acId=AC-1&revision=1` 按升序恢复明确版本。V2 迁移把 V1 映射保留为版本 1。旧报告缺少映射版本时显示来源未知，禁止推断为当前结果。
++4. `POST /runs` 的 criteria 数组元素携带 acId、revision 和 mappingVersion，0 表示当时无映射。新运行遇到版本冲突时返回 409，禁止自动换用新映射提交旧结果。旧客户端缺字段时以服务端读取的最新映射为准。`startedAt`、`endedAt` 为 Runner 采集的 UTC ISO-8601 时间，成对上传，结束时间不得早于开始。缺失时按未知处理。查询报告返回绑定的映射版本、`testSuiteHash` 和可用的起止时间，供桌面端核对当前测试文件是否发生变化。
++5. 同一 runId 和请求重放返回原结果。`RunEvaluationHandler` 只计算确定性结论和保底文案。服务端将运行、证据、结论和审计原子提交后，在事务外调用 `EvidenceExplanation`。DEV-004 的 Provider 设置网络超时并验证回复与 Facts 一致。服务端复查引用，只在新事务中更新合规解释。失败时原结论和文案仍可读。DEV-003 用后台请求处理等待，必要时按 runId 查询。
++6. 旧报告与当前 AC、映射版本、快照或测试套件不一致时只在历史中展示。未知元数据按缺少证据处理。
++
++### 变更与历史来源
++
++DEV-006 为每个片段分配唯一 sourceId，输出 `sources[].path/startLine/text`。DEV-008 将这些片段和 `criteria: [{acId, revision}]` 随 ChangeJob 提交。省略或空列表代表本次没有选取 AC。服务端按项目和精确版本解析需求正文，交给 DEV-007 的 `ChangeJobHandler.Input.criteria()`。请求幂等指纹包含版本选择。改动和影响仅引用随请求提交的来源，建议也须由 DEV-007 校验。历史报告和成功作业均从已保存的作业请求恢复 sources 与 criteria。桌面端按本报告的 ID 导航，文件变化时展示归档片段，旧数据缺失时显示不可定位。
++
+ ## 运行时 AI 契约
+ 
+ | 功能 | 模型允许输出 | Java 必须校验 |
+diff --git a/docs/spec.md b/docs/spec.md
+index 21c88be..0b55f16 100644
+--- a/docs/spec.md
++++ b/docs/spec.md
+@@ -16,7 +16,7 @@
+ 2. R2：模型只生成待审核草稿和解释；Java 校验输入/输出/引用并计算验收状态，用户决定写入和执行。
+ 3. R3：仅在所选项目根内处理明确选择的文件；上传前展示清单，不上传 .git、target、.env、密钥或整个工作区。
+ 4. R4：证据绑定项目、AC revision、源码快照、测试套件 hash、当次 runId 和报告 hash；无法匹配时不能复用为当前通过证据。
+-5. R5：AC 与测试方法的映射由人确认，不用测试名相似度或模型判断来替代。
++5. R5：AC 与测试方法的映射由人确认，不用测试名相似度或模型判断来替代。更正时保留历史映射版本，旧版结果只供追溯。
+ 6. R6：Git 事实与可能影响分开；所有建议保留来源，不声称推断已被验证。
+ 7. R7：失败、超时、无报告、空映射或旧报告均有明确状态；不能把“生成了测试”当成“测试通过”。
+ 
+@@ -24,7 +24,7 @@
+ 
+ sourceSnapshotId 对应待验收的生产源码、pom.xml 和选定构建/配置文件内容清单及 hash；testSuiteHash 单独对应实际测试源与批准的测试草稿内容，避免生成测试本身使生产源码快照无意义失效。完整工作区的 Git 快照则覆盖本次分析范围内所有文本改动，包括测试文件。两类快照用途不同，不能混用。
+ 
+-执行前后都核对生产源码/配置与测试套件 hash。执行期间变化时整次 run 标记 SNAPSHOT_CHANGED，已有报告不计为当前 AC 通过证据。生成草稿不改变 sourceSnapshotId；AC 修改、生产代码/构建配置修改都会使旧结果对当前版本失效。
++执行前后都按[跨模块契约](design.md#跨模块契约-02)核对生产源码/配置与测试套件 hash，记录真实运行时间与已确认的映射版本。执行期间变化时整次 run 标记 SNAPSHOT_CHANGED，已有报告不计为当前 AC 通过证据。生成草稿不改变 sourceSnapshotId；AC 修改、生产代码/构建配置修改都会使旧结果对当前版本失效。
+ 
+ 只有每条 AC 的人工确认必需测试集合非空、当次运行完整有效、各测试均实际通过且所有版本匹配，才标 VERIFIED。有效运行中任一必需测试 failure/error 为 FAILED。其余情况为 NEEDS_EVIDENCE，并给出 SKIPPED、NO_REPORT、NO_MAPPING、STALE 等原因。部分 XML 或非零退出码不能单独决定全部 AC；正常断言失败产生的完整报告仍可用于失败判定，编译失败/进程超时/报告不完整则不构成有效完成运行。
+ 
+diff --git a/docs/tasks.md b/docs/tasks.md
+index 079e337..7887b54 100644
+--- a/docs/tasks.md
++++ b/docs/tasks.md
+@@ -24,7 +24,7 @@
+ 
+ ## 发布与领取
+ 
+-基座已推送到公开的 [GitHub 仓库](https://github.com/Leoyyc1121/DevCheck)。11 个实施任务已挂入 [M1–M5](https://github.com/Leoyyc1121/DevCheck/milestones)。M1 有两项 `ready` 任务，后续任务标记为 `waiting-for-milestone`。
++基座已推送到公开的 [GitHub 仓库](https://github.com/Leoyyc1121/DevCheck)。11 个实施任务已挂入 [M1–M5](https://github.com/Leoyyc1121/DevCheck/milestones)。M1 的 DEV-002 已合并，DEV-003 可独立实施。后续任务标记为 `waiting-for-milestone`。
+ 
+ 1. 仓库负责人进入 [Settings → Collaborators](https://github.com/Leoyyc1121/DevCheck/settings/access)，用 **Add people** 邀请组员。组员接受邀请后，可领取 Issue 和推送工作分支。
+ 2. 组员打开 [可领取的 Issue](https://github.com/Leoyyc1121/DevCheck/issues?q=is%3Aissue%20is%3Aopen%20label%3Aready)，按自己的 `part1`–`part4` 标签筛选，在 **Assignees** 选自己，再从 `main` 创建 `feature/dev-xxx-short-name` 分支。
+@@ -79,6 +79,7 @@ AI 负责设计细化、实现、测试、修复和文档。四名成员负责
+ 
+ 工作包为 [DEV-002](#dev-002)、[DEV-003](#dev-003)。从可构建的发布前基座开始。后端用 OpenAPI 和 PostgreSQL 开发配置，桌面端直接用 HTTP 替身。
+ 
++- [ ] 用同一版接口完成映射更正、过期冲突、历史草稿恢复和摘要对照。核对本地运行起止时间及映射版本在报告中的回读。
+ - [ ] 真实Jakarta EE REST→JPA→PostgreSQL项目/AC/快照CRUD、历史、作业SPI、短事务回滚/幂等检查通过。
+ - [ ] JavaFX真实接入基础CRUD；路径/版本/审批/映射界面具备，固定草稿可经人工确认运行真实Maven并采集当次XML。
+ - [ ] 真实AI/确定性验收/变更处理器尚缺时明确不可用；替身仅用于测试，不能在生产冒充完成。
+@@ -158,7 +159,7 @@ AI 负责设计细化、实现、测试、修复和文档。四名成员负责
+ 
+ **完成 Jakarta EE 数据平台、版本存储与作业框架**
+ 
+-- 状态：OPEN（计划，未实施/未验收）
++- 状态：已合入 main，已完成后端独立验证。等待 part3 人工复核和 M1 联调。
+ - 执行者：领取成员，可使用 AI 实施与验证
+ - 实施人：`part2`。复核人：`part3`。
+ - Milestone：M1
+@@ -170,6 +171,8 @@ AI 负责设计细化、实现、测试、修复和文档。四名成员负责
+ 
+ ### 接手清单
+ 
++- [跨模块契约 0.2](design.md#跨模块契约-02)。在相同 AC revision 下修改映射必须附上读取时的 `mappingVersion`。校验空映射补录、过期编辑冲突、历史映射、项目草稿、片段归属、字段长度和数据库延迟恢复。验证报告保存早于模型解释，变更历史可还原当时的片段及 AC 版本。
++
+ - 开工输入。发布前基座的 DTO/SPI、OpenAPI、样例和 PostgreSQL 开发配置。DEV-002 启动并验证真实 PostgreSQL。
+ - 必须交付。`devcheck-server` WAR、`devcheck-it` 基础 PostgreSQL/REST 套件和可独立运行的环境启动入口。提供运行与报告等数据的公开仓储端口、作业状态机、路由与业务处理器注册机制。
+ - 验收证据。对照 基座 契约实测创建项目、存/改 AC、读取当前与历史版本、保存/读回快照和映射。验证重复键同请求、重复键不同请求、回滚、重启读回和未装处理器返回约定不可用响应。
+@@ -216,7 +219,8 @@ M2的AI、证据工作包可各自注册处理器和复用仓储；不需要补
+ 
+ ### 真实完成记录
+ 
+-- 实际改动：根 `pom.xml`（注册 `devcheck-server`、`devcheck-it` 模块与 `-Pintegration`）、`deploy/db/V1__init_schema.sql`（11 张领域表与 `schema_migrations`）、`devcheck-server/`（Jakarta EE 10 REST 17 个端点、严格 OpenAPI Schema 校验、11 个领域实体与公开仓储、有界异步作业协调器与短事务原子提交、公开处理器注册 SPI 及测试开关隔离的 `ScriptedTestHandlers`）、`devcheck-it/`（WildFly `35.0.1.Final` + PostgreSQL `16` 运行时引导与配置补丁器、`scripts/dev-env.sh` 独立启停脚本、`README.md` 及 `DevCheckPlatformIT` 全栈集成套件）；未改动 `devcheck-contracts/`、`deploy/compose.dev.yaml` 与桌面模块。
++- 当前交付以[跨模块契约 0.2](design.md#跨模块契约-02)为准。后续修复覆盖 19 个 HTTP 操作、共享摘要、V2 迁移和历史查询，见[最新验证](../evidence/M1/DEV-002/verification.md#6-跨模块契约-02)。
++- part2 初次交付的改动：根 `pom.xml`（注册 `devcheck-server`、`devcheck-it` 模块与 `-Pintegration`）、`deploy/db/V1__init_schema.sql`（11 张领域表与 `schema_migrations`）、`devcheck-server/`（Jakarta EE 10 REST 17 个端点、严格 OpenAPI Schema 校验、11 个领域实体与公开仓储、有界异步作业协调器与短事务原子提交、公开处理器注册 SPI 及测试开关隔离的 `ScriptedTestHandlers`）、`devcheck-it/`（WildFly `35.0.1.Final` + PostgreSQL `16` 运行时引导与配置补丁器、`scripts/dev-env.sh` 独立启停脚本、`README.md` 及 `DevCheckPlatformIT` 全栈集成套件）；未改动 `devcheck-contracts/`、`deploy/compose.dev.yaml` 与桌面模块。
+ - 实际检查与结果：`JAVA_HOME=/Library/Java/JavaVirtualMachines/jdk-25.jdk/Contents/Home ./mvnw -B -ntp clean test` 退出码 `0`（Surefire `17` 通过：`devcheck-contracts` 3、`devcheck-server` 10、`devcheck-it` 4，失败 `0`、错误 `0`、跳过 `0`）；`DEV_CHECK_DB_PASSWORD=<REDACTED> JAVA_HOME=/Library/Java/JavaVirtualMachines/jdk-25.jdk/Contents/Home ./mvnw -B -ntp -pl devcheck-it -am verify -Pintegration` 退出码 `0`（Reactor Surefire `17` 通过，Failsafe `DevCheckPlatformIT` `7` 通过，失败 `0`、错误 `0`、跳过 `0`）；`./devcheck-it/scripts/dev-env.sh start|status|stop` 实测 `/api/health/live` 与 `/api/health/ready` 返回 `200 UP`（`mode: REAL`）。证据见 [DEV-002 验证记录](../evidence/M1/DEV-002/verification.md) 与 [脱敏测试摘要](../evidence/M1/DEV-002/test-and-it-summary.txt)。
+ - entryGate与输入检查：已核验通过。发布前基座（`84ecf72`）可构建，`devcheck-contracts` 的 DTO/SPI、`openapi.json`（17 个操作）、HTTP 样例及 `deploy/compose.dev.yaml`（PostgreSQL `16.16`）均完备可用，本包独立于 `DEV-003` 完成全部后端与数据库验证。
+ - PR #12 复核修复：项目负责人追加提交 `c1c16f7f6e8a97d60d9d8a5d9c9e19417a5cc28b`，处理 Maven reactor 启动、超时后处理器的实际并发上限、WildFly 进程身份和数据库认证。Windows 上的 19 项常规测试和 7 项真实集成测试全部通过。详情见 [复测记录](../evidence/M1/DEV-002/verification.md#5-pr-12-修复与独立复测) 和 [修复补丁](../evidence/M1/DEV-002/pr12-fixes.patch)。
+@@ -241,6 +245,8 @@ M2的AI、证据工作包可各自注册处理器和复用仓储；不需要补
+ 
+ ### 接手清单
+ 
++- [跨模块契约 0.2](design.md#跨模块契约-02)。使用 `ContentHashes` 计算清单和报告摘要。恢复项目时读取 `/drafts` 和最新映射，修改映射须回传 `mappingVersion`，冲突时刷新后重新确认。每次运行冻结映射版本并发送 `startedAt`、`endedAt`。历史版本与当前版本不同或未知时提示过期。
++
+ - 开工输入。发布前基座的 OpenAPI、HTTP 替身、DTO/SPI 和 demo 用例设计。
+ - 必须交付。`devcheck-desktop`、`devcheck-local`、独立 `demo` 实例、完整验收界面、审核/映射、Runner 和新报告包。实现桌面客户端对所有 M2 验收接口的请求拼装和响应展示。
+ - 验收证据。用既有替身逐步操作启动草稿、拒绝、审核写入、确认映射、执行和上传。实际跑 demo 的 Maven，保存日志及报告。在相同 UI 下检验越界、过期批准、运行超时和状态展示。M1 关口改用真实后端验证基础 CRUD。
+@@ -310,6 +316,8 @@ M2已有完整调用界面、人工审核/映射、真实本地执行与报告
+ 
+ ### 接手清单
+ 
++- [跨模块契约 0.2](design.md#跨模块契约-02)。草稿引用限定在本次发送的片段中，写入前用 `ContentHashes.utf8` 重算草稿摘要。解释 Provider 仅在判定提交后执行，限定调用时长，校验模型返回的 AC、状态和证据引用，发生冲突或不可用时保留确定性文案。
++
+ - 开工输入。DEV-002 的作业路由、仓储和 DTO/SPI，DEV-003 已实现的桌面请求、跑测入口，M1 已确认的模型账号环境。
+ - 必须交付。创建 `devcheck-ai`，交付草稿作业处理器和解释 Provider。草稿及其快照引用通过 job 查询返回，解释依据固定报告 DTO。
+ - 验收证据。用 基座 报告样例测试解释 Provider，保存实际模型返回的脱敏证据。验证草稿审核状态、非法 JSON、未知引用、错误通过声明及超时。可用固定报告独立检查，不需要 DEV-005 先完成。
+@@ -377,6 +385,8 @@ M3可直接复用真实/Fake模型、输出与来源校验、有限任务基础
+ 
+ ### 接手清单
+ 
++- [跨模块契约 0.2](design.md#跨模块契约-02)。实现 `RunEvaluationHandler` 时仅做确定性判定。核对规范化清单、前后摘要、原始 XML 摘要、运行时间和每项映射版本。判定和审计先落库，解释由服务端在提交后调用。用模型失败和旧映射重放验证已有判定可查。
++
+ - 开工输入。DEV-002 的原始报告与映射仓储、REST 路由和扩展点，DEV-003 的独立 demo、run metadata 和真实报告，基座 的解释接口与测试替身。
+ - 必须交付。创建 `devcheck-core`，交付 Surefire 解析与证据判定、本阶段验收处理器、运行及报告查询接线，以及版本/测试方法/证据追踪。
+ - 验收证据。实际用 demo 生成报告，逐项对照通过、断言失败、错误、跳过、缺映射、旧版本和运行中内容变化。确认模型不可用时 Java 仍返回确定性结果。
+@@ -445,6 +455,8 @@ M3/M4已能获得不可被模型覆盖的真实AC状态、证据与历史；M2
+ 
+ ### 接手清单
+ 
++- [跨模块契约 0.2](design.md#跨模块契约-02)。用 `ContentHashes.manifest` 计算工作树范围内的文件清单摘要。输出唯一 `sourceId` 和可回放的 path、startLine、text，保证改动和影响的 `sourceRefs` 都能在同批 `sources` 中解析。
++
+ - 开工输入。DEV-003 的本地路径、Git 仓库识别与 SHA 解析，发布前基座的 ChangeSet/影响事实契约。
+ - 必须交付。在 `devcheck-local` 交付 Git 差异和轻量影响分析、稳定来源 ID、可重复生成的 Git 测试样本以及符合契约的真实输出样例。
+ - 验收证据。比较基准、HEAD、暂存区、工作树和允许范围内未跟踪文本，核对每类来源及净变化。验证取消或覆盖的改动、重命名、二进制、非法分支与空差异。仅构建 local 和 contracts。
+@@ -513,6 +525,8 @@ M3的变更建议后端与桌面报告页可同时使用真实差异引擎、固
+ 
+ ### 接手清单
+ 
++- [跨模块契约 0.2](design.md#跨模块契约-02)。读取 `ChangeJob.criteria` 指定的版本和 `ChangeJobHandler.Input.criteria()` 中对应的需求正文。建议只引用本次 `sources` 内的来源，历史报告按原始请求返回来源与 AC 引用。验证工作区和 AC 修改后仍能还原。
++
+ - 开工输入。DEV-006 的真实 ChangeSet 样本及来源 ID、DEV-004 的模型客户端与输出校验、DEV-002 的作业/持久化平台。
+ - 必须交付。实现变更作业和历史报告查询，生成带来源的解释/建议。原始差异和推断分栏，保存 SHA、工作区快照及实际引用。
+ - 验收证据。独立用 DEV-006 样本发起真实 REST 作业并查 PostgreSQL 历史，检查 unknown/source ID 拒绝、工作区改动后历史不变及模型超时。
+@@ -580,6 +594,8 @@ M4已具备最终真实变更功能、来源验证与历史数据，效果评估
+ 
+ ### 接手清单
+ 
++- [跨模块契约 0.2](design.md#跨模块契约-02)。提交变更分析时显式附带所选 `criteria` 的 acId 和 revision。历史页面根据返回的 `sources` 定位当时的路径、行号和文本，当前文件有变化时展示原始片段，旧数据缺失时明确标注。
++
+ - 开工输入。DEV-006 的 Git/影响引擎、已有真实验收界面、基座的变更接口替身与成功/失败样例。
+ - 必须交付。交付 JavaFX 变更页、基准选择/历史、源码证据跳转和全部异常/过期提示。使用配置化后端地址，支持 M4 宿主机使用容器后端。
+ - 验收证据。真实 Git 差异接桌面，先以既有替身重放报告、空差异、不可用、超时及历史过期。到 M3 关口再连 DEV-007 的真实接口，保存操作步骤和真实截图。

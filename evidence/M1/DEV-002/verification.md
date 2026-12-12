@@ -61,3 +61,18 @@
 新增回归测试验证了两个边界。处理器收到中断后暂未退出时，作业已记录 `TIMEOUT` 且继续占用并发名额，后续作业保持排队，队列满时返回 `QUEUE_FULL`，迟交结果不会保存。旧式 PID 记录和启动时间不符的记录会被丢弃，记录指向的无关进程保持运行。首次 Windows 部署曾超过旧版 45 秒等待窗口，调整到两分钟后，集成测试和独立重启通过。
 
 本轮验证使用独立 PostgreSQL，覆盖 JDBC、迁移和运行时启停。Compose 自动启动、停止数据库容器和清除卷未在本轮执行。`part3` 人工复核、JavaFX 跨包接线与 M1 验收仍待记录。
+
+## 6. 跨模块契约 0.2
+
+2026-12-12，提交 [0b7a092](https://github.com/Leoyyc1121/DevCheck/commit/0b7a09295a301ef5e94c048586cc2f8810161beb) 的 [Git 补丁](0b7a092.patch) 与[测试摘要](test-and-it-summary.txt) 对应本次复测。环境沿用第 5 节，独立 PostgreSQL 16.16 使用临时数据库，测试结束后销毁。`.\mvnw.cmd -B -ntp -pl devcheck-it -am verify -Pintegration` 退出 0，23 项常规测试（4 + 14 + 5）与 8 项集成测试全部通过，失败、错误、跳过均为 0。
+
+| 验证范围 | 复测结果 |
+| --- | --- |
+| AC-03、AC-04，映射和快照 | `DevCheckPlatformIT` 通过 HTTP 补录空映射，确认同请求重试不增版本、过期修改返回 409，最新与历史查询一致。超长项目名、清单外的片段均返回 400。 |
+| AC-17，升级与历史 | `VersionedStorageAndRestContractTest` 在 H2 中预置 V1 数据，首次测试发现旧索引被外键复用，调整迁移后可保留旧键、写入新版并再次重启。真实 PostgreSQL 从空库应用 V1、V2，WildFly 重启后 HTTP 读回草稿、映射版本、测试套件摘要、起止时间、变更片段及 AC 引用。 |
+| AC-18、AC-19，恢复与事务 | `BoundedJobAndAtomicRollbackTest` 模拟延迟接通数据库，旧作业收口为 `SERVER_RESTARTED`，新任务不受重复探测影响。解释服务在事务外读到已提交的判定，抛错或引用错误时保留原文。更新映射后旧运行可重放，新运行提交过期映射返回 409。 |
+| 共享契约 | `ContentHashesTest` 检查路径排序、分隔符、重复路径、换行差异和固定摘要。`ContractSmokeTest` 覆盖 19 个 HTTP 操作及固定响应。 |
+
+同轮命令行复测执行 `./devcheck-it/scripts/dev-env.sh` 的 start、status、restart、status、stop、status，均退出 0。单独传入错误密码的 start 按预期退出 1。最后补充报告的 `testSuiteHash` 读回断言后，重新执行了上表的完整 Maven 集成命令。
+
+本次仅验证了后端平台及跨模块接口。数据库延迟恢复与已有 V1 数据升级使用 H2，真实 PostgreSQL 覆盖迁移、服务重启及历史回读。解释服务与业务处理器使用测试替身。未验收真实模型、桌面联调、Compose 生命周期和 M1，`part3` 人工复核待记录。

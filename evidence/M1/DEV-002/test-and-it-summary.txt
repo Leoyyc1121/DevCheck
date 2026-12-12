@@ -135,3 +135,44 @@ WildFly (http://127.0.0.1:8080): STOPPED
 [wrong-password.log]
 java.lang.IllegalStateException: PostgreSQL readiness check failed: FATAL: password authentication failed for user "devcheck"
 [INFO] Finished at: 2026-12-12T23:00:19+08:00
+
+=== 2026-12-12 | 0b7a092 | contract 0.2 ===
+mvnw.cmd -B -ntp -pl devcheck-it -am verify -Pintegration (exit 0)
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.061 s -- in edu.devcheck.contracts.ContentHashesTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.736 s -- in edu.devcheck.contracts.ContractSmokeTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 5.442 s -- in edu.devcheck.server.BoundedJobAndAtomicRollbackTest
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.081 s -- in edu.devcheck.server.OpenApiAndDtoValidationTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.050 s -- in edu.devcheck.server.VersionedStorageAndRestContractTest
+[INFO] Tests run: 14, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.178 s -- in edu.devcheck.it.env.DevCheckRuntimeHarnessTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.103 s -- in edu.devcheck.it.env.WildFlyConfigPatcherTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.177 s -- in edu.devcheck.it.support.OpenApiContractValidatorTest
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 35.99 s -- in edu.devcheck.it.DevCheckPlatformIT
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+[INFO] Finished at: 2026-12-12T23:30:21+08:00
+[wrong-password.log] exit=1 (expected)
+[INFO] Finished at: 2026-12-12T23:27:56+08:00
+[start.log] exit=0
+[INFO] Finished at: 2026-12-12T23:28:19+08:00
+[running-status.log] exit=0
+WildFly (http://127.0.0.1:8080): RUNNING
+  /api/health/live  -> HTTP 200 {"status":"UP","mode":"REAL"}
+  /api/health/ready -> HTTP 200 {"status":"UP","mode":"REAL"}
+[INFO] Finished at: 2026-12-12T23:28:27+08:00
+[restart.log] exit=0
+[INFO] Finished at: 2026-12-12T23:28:45+08:00
+[restarted-status.log] exit=0
+WildFly (http://127.0.0.1:8080): RUNNING
+  /api/health/live  -> HTTP 200 {"status":"UP","mode":"REAL"}
+  /api/health/ready -> HTTP 200 {"status":"UP","mode":"REAL"}
+[INFO] Finished at: 2026-12-12T23:28:52+08:00
+[stop.log] exit=0
+[INFO] Finished at: 2026-12-12T23:28:59+08:00
+[stopped-status.log] exit=0
+WildFly (http://127.0.0.1:8080): STOPPED
+  /api/health/live  -> STOPPED
+  /api/health/ready -> STOPPED
+[INFO] Finished at: 2026-12-12T23:29:06+08:00
