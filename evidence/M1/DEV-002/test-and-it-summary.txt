@@ -176,3 +176,19 @@ WildFly (http://127.0.0.1:8080): STOPPED
   /api/health/live  -> STOPPED
   /api/health/ready -> STOPPED
 [INFO] Finished at: 2026-12-12T23:29:06+08:00
+
+=== 2026-12-12 | 9f806e9 | DEV-002 post-merge AI review ===
+mvnw.cmd -B -ntp verify (exit 0)
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.059 s -- in edu.devcheck.contracts.ContentHashesTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.812 s -- in edu.devcheck.contracts.ContractSmokeTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 6.007 s -- in edu.devcheck.server.BoundedJobAndAtomicRollbackTest
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.144 s -- in edu.devcheck.server.OpenApiAndDtoValidationTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.826 s -- in edu.devcheck.server.VersionedStorageAndRestContractTest
+[INFO] Tests run: 14, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.170 s -- in edu.devcheck.it.env.DevCheckRuntimeHarnessTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.120 s -- in edu.devcheck.it.env.WildFlyConfigPatcherTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.173 s -- in edu.devcheck.it.support.OpenApiContractValidatorTest
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+[INFO] Finished at: 2026-12-12T23:42:20+08:00

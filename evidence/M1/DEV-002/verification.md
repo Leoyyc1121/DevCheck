@@ -76,3 +76,21 @@
 同轮命令行复测执行 `./devcheck-it/scripts/dev-env.sh` 的 start、status、restart、status、stop、status，均退出 0。单独传入错误密码的 start 按预期退出 1。最后补充报告的 `testSuiteHash` 读回断言后，重新执行了上表的完整 Maven 集成命令。
 
 本次仅验证了后端平台及跨模块接口。数据库延迟恢复与已有 V1 数据升级使用 H2，真实 PostgreSQL 覆盖迁移、服务重启及历史回读。解释服务与业务处理器使用测试替身。未验收真实模型、桌面联调、Compose 生命周期和 M1，`part3` 人工复核待记录。
+
+## 7. DEV-002 合并后技术复核
+
+2026-12-12，项目负责人委托 Codex 对 [Issue #1](https://github.com/Leoyyc1121/DevCheck/issues/1) 和 [PR #12](https://github.com/Leoyyc1121/DevCheck/pull/12) 进行合并后复核。检查基线为 [main 的 9f806e9](https://github.com/Leoyyc1121/DevCheck/commit/9f806e9a541d4baa4868f06bc3c4cefca3d53cc1)，包含合并后的修复 `0b7a092`。
+
+**复核结论：DEV-002 的 8 项后端独立交付条件均有对应证据，本轮未发现阻塞 DEV-003 接入的问题。** 复核由 AI 执行。`part3` 人工审阅和 M1 联调仍待记录。
+
+| 核对项 | 核对结果 |
+| --- | --- |
+| 部署、迁移、生产模式 | 核对第 5、6 节的 WildFly 和 PostgreSQL 记录。真实数据库就绪后可读写，认证失败按预期报错。默认部署缺少业务处理器时返回 `503 NOT_IMPLEMENTED`。 |
+| AC-03、AC-04 | 检查需求修订、快照不可覆盖、片段归属及映射更正用例。重复提交不会增加映射版本，过期修改返回 409，历史绑定保留。桌面过期提示留待联调。 |
+| AC-17 | 核对重启后读取需求、草稿、运行与变更报告的断言，包括映射版本、测试套件摘要、时间和归档片段。 |
+| AC-18、AC-19 | 核对并发上限、超时隔离、重复键冲突、结果与审计回滚及事务外解释。解释失败仍能读取已保存判定。真实模型调用和 JavaFX 响应性留待相关阶段验证。 |
+| 提交及 AI 记录 | 核对 [DEV-002 三段摘要](../../../docs/decisions.md#issue-dev-002)。确认 `9f7bb33`、`c1c16f7`、`0b7a092` 均在主分支历史中，三个归档补丁与对应 `git show --format=fuller --stat --patch` 输出在统一换行后逐字节一致。 |
+
+**本次重新执行**　Windows 11、Temurin JDK 25，运行 `.\mvnw.cmd -B -ntp verify`，退出码 0。契约 4 项、服务端 14 项、运行环境 5 项，共 23 项通过，无失败、错误或跳过。见[脱敏输出](test-and-it-summary.txt)末尾。
+
+**本次查验既有证据**　逐项核对 Failsafe 的 8 个测试用例与第 6 节集成结果，全部通过。`git diff --name-only 0b7a092 9f806e9` 确认两个版本之间只更新了文档和证据。本次未重跑真实数据库集成套件。测试替身的结果仅用于核对后端平台行为。
