@@ -3,13 +3,15 @@ package edu.devcheck.server.entity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 
 import java.time.Instant;
 
 /**
- * Immutable AcceptanceReport record binding project, snapshot, AC revision, runId,
+ * Immutable verdict binding project, snapshot, AC revision, runId,
  * deterministic status, evidence IDs, and validated explanation.
  */
 @Entity
@@ -31,6 +33,13 @@ public class AcceptanceReportEntity {
     @Column(name = "run_id", length = 128, nullable = false, updatable = false)
     private String runId;
 
+    @ManyToOne(optional = false)
+    @JoinColumn(name = "run_id", insertable = false, updatable = false)
+    private TestRunEntity run;
+
+    @Column(name = "mapping_version", updatable = false)
+    private Integer mappingVersion;
+
     @Column(name = "snapshot_id", length = 128, nullable = false, updatable = false)
     private String snapshotId;
 
@@ -49,10 +58,10 @@ public class AcceptanceReportEntity {
     @Column(name = "evidence_ids_json", columnDefinition = "TEXT", nullable = false, updatable = false)
     private String evidenceIdsJson;
 
-    @Column(name = "explanation", columnDefinition = "TEXT", nullable = false, updatable = false)
+    @Column(name = "explanation", columnDefinition = "TEXT", nullable = false)
     private String explanation;
 
-    @Column(name = "explanation_validation_status", length = 64, nullable = false, updatable = false)
+    @Column(name = "explanation_validation_status", length = 64, nullable = false)
     private String explanationValidationStatus;
 
     @Column(name = "created_at", nullable = false, updatable = false)
@@ -61,14 +70,16 @@ public class AcceptanceReportEntity {
     protected AcceptanceReportEntity() {
     }
 
-    public AcceptanceReportEntity(String id, String projectId, String runId, String snapshotId,
+    public AcceptanceReportEntity(String id, String projectId, TestRunEntity run, Integer mappingVersion, String snapshotId,
                                   String acId, int acRevision, String deterministicStatus,
                                   String reasonCodesJson, String evidenceIdsJson,
                                   String explanation, String explanationValidationStatus,
                                   Instant createdAt) {
         this.id = id;
         this.projectId = projectId;
-        this.runId = runId;
+        this.run = run;
+        this.runId = run.getId();
+        this.mappingVersion = mappingVersion;
         this.snapshotId = snapshotId;
         this.acId = acId;
         this.acRevision = acRevision;
@@ -114,6 +125,19 @@ public class AcceptanceReportEntity {
 
     public String getEvidenceIdsJson() {
         return evidenceIdsJson;
+    }
+
+    public TestRunEntity getRun() {
+        return run;
+    }
+
+    public Integer getMappingVersion() {
+        return mappingVersion;
+    }
+
+    public void acceptExplanation(String text) {
+        this.explanation = text;
+        this.explanationValidationStatus = "VALIDATED_PROVIDER";
     }
 
     public String getExplanation() {

@@ -13,8 +13,8 @@ import java.time.Instant;
 @Table(
         name = "acceptance_mappings",
         uniqueConstraints = @UniqueConstraint(
-                name = "uq_mappings_project_ac_rev",
-                columnNames = {"project_id", "ac_id", "ac_revision"}
+                name = "uq_mapping_version",
+                columnNames = {"project_id", "ac_id", "ac_revision", "mapping_version"}
         )
 )
 public class AcceptanceMappingEntity {
@@ -40,6 +40,13 @@ public class AcceptanceMappingEntity {
     @Column(name = "reviewed_at", nullable = false)
     private Instant reviewedAt;
 
+    @Column(name = "mapping_version", nullable = false, updatable = false)
+    private int mappingVersion;
+
+    public int getMappingVersion() {
+        return mappingVersion;
+    }
+
     @Version
     @Column(name = "version", nullable = false)
     private long version;
@@ -48,7 +55,8 @@ public class AcceptanceMappingEntity {
     }
 
     public AcceptanceMappingEntity(String id, String projectId, String acId, int acRevision,
-                                   String requiredTestcaseKeysJson, String reviewer, Instant reviewedAt) {
+                                   String requiredTestcaseKeysJson, String reviewer, Instant reviewedAt, int mappingVersion) {
+        this.mappingVersion = mappingVersion;
         this.id = id;
         this.projectId = projectId;
         this.acId = acId;

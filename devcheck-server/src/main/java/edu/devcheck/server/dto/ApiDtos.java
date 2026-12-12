@@ -3,6 +3,7 @@ package edu.devcheck.server.dto;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 
+import java.time.Instant;
 import java.util.List;
 
 /**
@@ -121,7 +122,12 @@ public final class ApiDtos {
             String acId,
             int revision,
             List<String> requiredTestcaseKeys,
-            String reviewer) {
+            String reviewer,
+            Integer mappingVersion) {
+        public MappingDto(String acId, int revision, List<String> keys, String reviewer) {
+            this(acId, revision, keys, reviewer, null);
+        }
+
         public MappingDto {
             requiredTestcaseKeys = requiredTestcaseKeys == null ? List.of() : List.copyOf(requiredTestcaseKeys);
         }
@@ -132,7 +138,13 @@ public final class ApiDtos {
     }
 
     @JsonPropertyOrder({"acId", "revision"})
-    public record CriterionRefDto(String acId, int revision) {
+    public record CriterionRefDto(String acId, int revision, Integer mappingVersion) {
+        public CriterionRefDto(String acId, int revision) {
+            this(acId, revision, null);
+        }
+    }
+
+    public record ChangeCriterionDto(String acId, int revision) {
     }
 
     @JsonPropertyOrder({
@@ -151,7 +163,17 @@ public final class ApiDtos {
             int exitCode,
             String runStatus,
             List<CriterionRefDto> criteria,
-            List<ReportFileDto> reports) {
+            List<ReportFileDto> reports,
+            Instant startedAt,
+            Instant endedAt) {
+        public TestRunDto(String runId, String snapshotId, String testSuiteHash,
+                          String sourceHashBefore, String sourceHashAfter, String testHashBefore,
+                          String testHashAfter, boolean complete, int exitCode, String runStatus,
+                          List<CriterionRefDto> criteria, List<ReportFileDto> reports) {
+            this(runId, snapshotId, testSuiteHash, sourceHashBefore, sourceHashAfter,
+                    testHashBefore, testHashAfter, complete, exitCode, runStatus, criteria, reports, null, null);
+        }
+
         public TestRunDto {
             criteria = criteria == null ? List.of() : List.copyOf(criteria);
             reports = reports == null ? List.of() : List.copyOf(reports);
@@ -169,7 +191,11 @@ public final class ApiDtos {
             String status,
             List<String> reasonCodes,
             List<String> evidenceIds,
-            String explanation) {
+            String explanation,
+            Integer mappingVersion,
+            Instant startedAt,
+            Instant endedAt,
+            String testSuiteHash) {
         public AcceptanceReportDto {
             reasonCodes = reasonCodes == null ? List.of() : List.copyOf(reasonCodes);
             evidenceIds = evidenceIds == null ? List.of() : List.copyOf(evidenceIds);
@@ -210,8 +236,15 @@ public final class ApiDtos {
             String idempotencyKey,
             List<ChangeFactDto> changes,
             List<ImpactDto> impacts,
-            List<SourceChunkDto> sources) {
+            List<SourceChunkDto> sources,
+            @JsonInclude(JsonInclude.Include.NON_EMPTY) List<ChangeCriterionDto> criteria) {
+        public ChangeJobDto(String baselineCommitSha, String workingTreeSnapshotId, String idempotencyKey,
+                            List<ChangeFactDto> changes, List<ImpactDto> impacts, List<SourceChunkDto> sources) {
+            this(baselineCommitSha, workingTreeSnapshotId, idempotencyKey, changes, impacts, sources, List.of());
+        }
+
         public ChangeJobDto {
+            criteria = criteria == null ? List.of() : List.copyOf(criteria);
             changes = changes == null ? List.of() : List.copyOf(changes);
             impacts = impacts == null ? List.of() : List.copyOf(impacts);
             sources = sources == null ? List.of() : List.copyOf(sources);
@@ -234,8 +267,12 @@ public final class ApiDtos {
             String workingTreeSnapshotId,
             List<ChangeFactDto> changes,
             List<ImpactDto> impacts,
-            List<SuggestionDto> suggestedChecks) {
+            List<SuggestionDto> suggestedChecks,
+            List<SourceChunkDto> sources,
+            List<ChangeCriterionDto> criteria) {
         public ChangeReportDto {
+            sources = List.copyOf(sources);
+            criteria = List.copyOf(criteria);
             changes = changes == null ? List.of() : List.copyOf(changes);
             impacts = impacts == null ? List.of() : List.copyOf(impacts);
             suggestedChecks = suggestedChecks == null ? List.of() : List.copyOf(suggestedChecks);

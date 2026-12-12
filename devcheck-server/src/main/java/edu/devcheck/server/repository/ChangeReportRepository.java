@@ -2,7 +2,9 @@ package edu.devcheck.server.repository;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import edu.devcheck.server.dto.ApiDtos.ChangeFactDto;
+import edu.devcheck.server.dto.ApiDtos.ChangeJobDto;
 import edu.devcheck.server.dto.ApiDtos.ChangeReportDto;
+import edu.devcheck.server.entity.AnalysisJobEntity;
 import edu.devcheck.server.dto.ApiDtos.ImpactDto;
 import edu.devcheck.server.dto.ApiDtos.SuggestionDto;
 import edu.devcheck.server.entity.ChangeReportEntity;
@@ -72,7 +74,12 @@ public class ChangeReportRepository {
     public Optional<ChangeReportDto> findById(String reportId) {
         return tx.inRequiredTx(em -> {
             ChangeReportEntity entity = em.find(ChangeReportEntity.class, reportId);
-            return entity == null ? Optional.empty() : Optional.of(toChangeReportDto(entity));
+            if (entity == null) {
+                return Optional.empty();
+            }
+            AnalysisJobEntity job = entity.getJobId() == null ? null
+                    : em.find(AnalysisJobEntity.class, entity.getJobId());
+            return Optional.of(toChangeReportDto(entity, job));
         });
     }
 
@@ -82,7 +89,8 @@ public class ChangeReportRepository {
         return tx.inRequiredTx(em -> {
             ProjectRepository.requireProject(em, projectId, LockModeType.NONE);
             StringBuilder jpql = new StringBuilder(
-                    "SELECT r FROM ChangeReportEntity r WHERE r.projectId = :pid");
+                    "SELECT r, j FROM ChangeReportEntity r LEFT JOIN AnalysisJobEntity j "
+                            + "ON j.id = r.jobId AND j.projectId = r.projectId WHERE r.projectId = :pid");
             if (baselineCommitShaOrNull != null) {
                 jpql.append(" AND r.baselineCommitSha = :sha");
             }
@@ -91,7 +99,7 @@ public class ChangeReportRepository {
             }
             jpql.append(" ORDER BY r.createdAt ASC, r.id ASC");
 
-            var query = em.createQuery(jpql.toString(), ChangeReportEntity.class)
+            var query = em.createQuery(jpql.toString(), Object[].class)
                     .setParameter("pid", projectId);
             if (baselineCommitShaOrNull != null) {
                 query.setParameter("sha", baselineCommitShaOrNull);
@@ -100,18 +108,22 @@ public class ChangeReportRepository {
                 query.setParameter("snap", workingTreeSnapshotIdOrNull);
             }
             return query.getResultList().stream()
-                    .map(ChangeReportRepository::toChangeReportDto)
+                    .map(row -> toChangeReportDto((ChangeReportEntity) row[0], (AnalysisJobEntity) row[1]))
                     .toList();
         });
     }
 
-    public static ChangeReportDto toChangeReportDto(ChangeReportEntity entity) {
+    public static ChangeReportDto toChangeReportDto(ChangeReportEntity entity, AnalysisJobEntity job) {
+        ChangeJobDto request = job == null ? null
+                : DevCheckJson.fromJson(job.getRequestPayloadJson(), ChangeJobDto.class);
         return new ChangeReportDto(
                 entity.getId(),
                 entity.getBaselineCommitSha(),
                 entity.getWorkingTreeSnapshotId(),
                 DevCheckJson.fromJson(entity.getChangesJson(), CHANGE_LIST_TYPE),
                 DevCheckJson.fromJson(entity.getImpactsJson(), IMPACT_LIST_TYPE),
-                DevCheckJson.fromJson(entity.getSuggestedChecksJson(), SUGGESTION_LIST_TYPE));
+                DevCheckJson.fromJson(entity.getSuggestedChecksJson(), SUGGESTION_LIST_TYPE),
+                request == null ? List.of() : request.sources(),
+                request == null ? List.of() : request.criteria());
     }
 }

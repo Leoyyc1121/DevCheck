@@ -166,7 +166,7 @@ public final class OpenApiSchemaValidator {
         }
         if (schema.has("maxLength")) {
             int maxLen = schema.get("maxLength").asInt();
-            if (value.length() > maxLen) {
+            if (value.codePointCount(0, value.length()) > maxLen) {
                 throw DevCheckApiException.invalidInput(
                         "String at " + path + " exceeds maxLength " + maxLen);
             }

@@ -89,6 +89,8 @@ class DevCheckPlatformIT {
     @Test
     @Order(1)
     void schemaMigrationAndHealthEndpointsWorkInRealMode() throws Exception {
+        assertEquals(1, db.countRows(
+                "SELECT COUNT(*) FROM schema_migrations WHERE version = ?", "V2__mapping_history.sql"));
         Set<String> tables = db.listPublicTables();
         Set<String> expectedTables = Set.of(
                 "schema_migrations",
@@ -270,6 +272,12 @@ class DevCheckPlatformIT {
         // AC-04: Create two immutable source snapshots S1 and S2; verify S1 is never overwritten
         String snapPath = "/api/projects/" + projectId + "/snapshots";
         String snapTpl = "/api/projects/{projectId}/snapshots";
+
+        http.postJson("/api/projects", "/api/projects", Map.of("name", "x".repeat(513)), 400);
+        http.postJson(snapPath, snapTpl, Map.of(
+                "manifest", List.of(Map.of("path", "Price.java", "sha256", SHA_V1)),
+                "chunks", List.of(Map.of("sourceId", "wrong", "path", "Other.java",
+                        "startLine", 1, "text", "class Other {}"))), 400);
 
         JsonNode s1 = http.postJson(snapPath, snapTpl, Map.of(
                 "manifest", List.of(Map.of("path", "src/main/java/demo/Price.java", "sha256", SHA_V1)),
@@ -780,6 +788,10 @@ class DevCheckPlatformIT {
         assertEquals(persistedDraftHash, draftJobAfterRestart.path("draft").path("draftHash").asText());
         assertEquals("REVIEW_REQUIRED", draftJobAfterRestart.path("draft").path("status").asText());
 
+        JsonNode recoveredDrafts = http.get("/api/projects/" + projectId + "/drafts",
+                "/api/projects/{projectId}/drafts", 200);
+        assertTrue(recoveredDrafts.findValuesAsText("draftId").contains(persistedDraftId));
+
         JsonNode changeJobAfterRestart = http.get(
                 "/api/jobs/" + persistedChangeJobId, "/api/jobs/{jobId}", 200);
         assertEquals("SUCCEEDED", changeJobAfterRestart.path("status").asText());
@@ -791,6 +803,10 @@ class DevCheckPlatformIT {
                 "/api/projects/{projectId}/change-reports",
                 200);
         assertEquals(1, changeReportsAfterRestart.size());
+        assertEquals("src-price-diff-1", changeReportsAfterRestart.at("/0/sources/0/sourceId").asText());
+        assertEquals("package demo; public record Price(int cents) {}",
+                changeReportsAfterRestart.at("/0/sources/0/text").asText());
+        assertEquals(2, changeReportsAfterRestart.at("/0/criteria/0/revision").asInt());
         assertEquals(persistedChangeReportId, changeReportsAfterRestart.get(0).path("reportId").asText());
 
         JsonNode accReportsAfterRestart = http.get(
@@ -798,13 +814,44 @@ class DevCheckPlatformIT {
                 "/api/projects/{projectId}/acceptance-reports",
                 200);
         assertEquals(1, accReportsAfterRestart.size());
+        assertEquals(1, accReportsAfterRestart.at("/0/mappingVersion").asInt());
+        assertEquals(SHA_V2, accReportsAfterRestart.at("/0/testSuiteHash").asText());
+        assertEquals("2026-12-11T00:00:00Z", accReportsAfterRestart.at("/0/startedAt").asText());
+        assertEquals("2026-12-11T00:00:05Z", accReportsAfterRestart.at("/0/endedAt").asText());
         assertEquals("VERIFIED", accReportsAfterRestart.get(0).path("status").asText());
+    }
+
+    @Test
+    @Order(8)
+    void editMappingWithOptimisticVersionAndRecoverHistory() {
+        String base = "/api/projects/" + projectId;
+        String route = "/api/projects/{projectId}/mappings";
+        String path = base + "/mappings";
+        http.postJson(base + "/criteria", "/api/projects/{projectId}/criteria",
+                Map.of("acId", "AC-EDIT", "text", "Editable", "expectedRevision", 0, "selectedPaths", List.of()), 201);
+        JsonNode first = http.postJson(path, route, Map.of("acId", "AC-EDIT", "revision", 1,
+                "requiredTestcaseKeys", List.of(), "reviewer", "tester"), 201);
+        assertEquals(1, first.path("mappingVersion").asInt());
+        var edit = Map.of("acId", "AC-EDIT", "revision", 1, "mappingVersion", 1,
+                "requiredTestcaseKeys", List.of("PriceTest#check"), "reviewer", "tester");
+        assertEquals(2, http.postJson(path, route, edit, 201).path("mappingVersion").asInt());
+        assertEquals(2, http.postJson(path, route, edit, 201).path("mappingVersion").asInt());
+        http.postJson(path, route, Map.of("acId", "AC-EDIT", "revision", 1, "mappingVersion", 1,
+                "requiredTestcaseKeys", List.of("PriceTest#stale"), "reviewer", "tester"), 409);
+        JsonNode current = http.get(path + "?acId=AC-EDIT", route, 200);
+        assertEquals(1, current.size());
+        assertEquals(2, current.at("/0/mappingVersion").asInt());
+        JsonNode history = http.get(path + "/history?acId=AC-EDIT&revision=1", route + "/history", 200);
+        assertEquals(2, history.size());
+        assertTrue(history.at("/0/requiredTestcaseKeys").isEmpty());
+        assertEquals("PriceTest#check", history.at("/1/requiredTestcaseKeys/0").asText());
     }
 
     private static Map<String, Object> sampleChangeJobPayload(String baselineSha,
                                                               String treeSnapshotId,
                                                               String idempotencyKey) {
         return Map.of(
+                "criteria", List.of(Map.of("acId", "AC-PRICE-01", "revision", 2)),
                 "baselineCommitSha", baselineSha,
                 "workingTreeSnapshotId", treeSnapshotId,
                 "idempotencyKey", idempotencyKey,
@@ -836,6 +883,8 @@ class DevCheckPlatformIT {
                                                             int revision) {
         return Map.ofEntries(
                 Map.entry("runId", runId),
+                Map.entry("startedAt", "2026-12-11T00:00:00Z"),
+                Map.entry("endedAt", "2026-12-11T00:00:05Z"),
                 Map.entry("snapshotId", snapshotId),
                 Map.entry("testSuiteHash", SHA_V2),
                 Map.entry("sourceHashBefore", SHA_V2),

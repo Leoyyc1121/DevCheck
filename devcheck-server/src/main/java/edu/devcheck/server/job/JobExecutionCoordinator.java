@@ -176,6 +176,7 @@ public class JobExecutionCoordinator {
         ChangeJobHandler.Input handlerInput = new ChangeJobHandler.Input(
                 outcome.project(),
                 request,
+                outcome.criteria(),
                 safeMeta);
 
         enqueueOrFail(jobId, () -> executeChangeJob(jobId, projectId, request, handler, handlerInput, timeoutMs));

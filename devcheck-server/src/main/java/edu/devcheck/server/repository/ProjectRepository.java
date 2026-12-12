@@ -1,6 +1,7 @@
 package edu.devcheck.server.repository;
 
 import com.fasterxml.jackson.core.type.TypeReference;
+import edu.devcheck.contracts.ContentHashes;
 import edu.devcheck.server.dto.ApiDtos.CriterionDto;
 import edu.devcheck.server.dto.ApiDtos.CriterionInputDto;
 import edu.devcheck.server.dto.ApiDtos.MappingDto;
@@ -28,7 +29,6 @@ import jakarta.persistence.PersistenceException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -176,10 +176,18 @@ public class ProjectRepository {
         });
     }
 
+    private static String relativePath(String path) {
+        try {
+            return ContentHashes.relativePath(path);
+        } catch (IllegalArgumentException e) {
+            throw DevCheckApiException.invalidInput(e.getMessage());
+        }
+    }
+
     public SnapshotDto createSnapshot(String projectId, SnapshotInputDto input, String requestedSnapshotIdOrNull) {
-        Set<String> manifestPaths = new HashSet<>();
+        Map<String, String> manifest = new LinkedHashMap<>();
         for (SourceFileDto file : input.manifest()) {
-            if (!manifestPaths.add(file.path())) {
+            if (manifest.put(relativePath(file.path()), file.sha256()) != null) {
                 throw DevCheckApiException.snapshotConflict(
                         "Conflicting duplicate manifest path in snapshot: " + file.path());
             }
@@ -187,6 +195,9 @@ public class ProjectRepository {
         Set<String> chunkSourceIds = new HashSet<>();
         int totalChunkBytes = 0;
         for (SourceChunkDto chunk : input.chunks()) {
+            if (!manifest.containsKey(relativePath(chunk.path()))) {
+                throw DevCheckApiException.invalidInput("Chunk path is missing from the snapshot manifest");
+            }
             if (!chunkSourceIds.add(chunk.sourceId())) {
                 throw DevCheckApiException.snapshotConflict(
                         "Conflicting duplicate sourceId in snapshot chunks: " + chunk.sourceId());
@@ -198,9 +209,10 @@ public class ProjectRepository {
                     "Snapshot chunks exceed 32 KiB total limit (" + totalChunkBytes + " bytes)");
         }
 
-        List<SourceFileDto> sortedManifest = new ArrayList<>(input.manifest());
-        sortedManifest.sort(Comparator.comparing(SourceFileDto::path));
-        String contentHashesDigest = HashingAndSanitizer.sha256Hex(DevCheckJson.toJson(sortedManifest));
+        String contentHashesDigest = ContentHashes.manifest(manifest);
+        if (requestedSnapshotIdOrNull != null && requestedSnapshotIdOrNull.length() > 128) {
+            throw DevCheckApiException.invalidInput("Snapshot ID exceeds 128 characters");
+        }
         String manifestJson = DevCheckJson.toJson(input.manifest());
         String chunksJson = DevCheckJson.toJson(input.chunks());
 
@@ -258,26 +270,16 @@ public class ProjectRepository {
                         "Criterion '" + input.acId() + "' revision " + input.revision() + " does not exist");
             }
 
-            List<AcceptanceMappingEntity> existingList = em.createQuery(
-                            "SELECT m FROM AcceptanceMappingEntity m "
-                                    + "WHERE m.projectId = :pid AND m.acId = :aid AND m.acRevision = :rev",
-                            AcceptanceMappingEntity.class)
-                    .setParameter("pid", projectId)
-                    .setParameter("aid", input.acId())
-                    .setParameter("rev", input.revision())
-                    .getResultList();
-
             String keysJson = DevCheckJson.toJson(input.requiredTestcaseKeys());
-            Instant now = Instant.now();
-            if (!existingList.isEmpty()) {
-                AcceptanceMappingEntity existing = existingList.get(0);
-                if (existing.getRequiredTestcaseKeysJson().equals(keysJson)
-                        && existing.getReviewer().equals(input.reviewer())) {
-                    return toMappingDto(existing);
-                }
-                throw DevCheckApiException.snapshotConflict(
-                        "Mapping for '" + input.acId() + "' revision " + input.revision()
-                                + " already exists and is immutable");
+            Optional<AcceptanceMappingEntity> latest = latestMapping(em, projectId, input.acId(), input.revision());
+            int version = latest.map(AcceptanceMappingEntity::getMappingVersion).orElse(0);
+            if (latest.isPresent() && latest.get().getRequiredTestcaseKeysJson().equals(keysJson)
+                    && latest.get().getReviewer().equals(input.reviewer())) {
+                return toMappingDto(latest.get());
+            }
+            int expected = input.mappingVersion() == null ? 0 : input.mappingVersion();
+            if (expected != version) {
+                throw DevCheckApiException.snapshotConflict("Reload mapping version " + version + " before editing");
             }
 
             AcceptanceMappingEntity created = new AcceptanceMappingEntity(
@@ -287,54 +289,55 @@ public class ProjectRepository {
                     input.revision(),
                     keysJson,
                     input.reviewer(),
-                    now);
+                    Instant.now(), version + 1);
             em.persist(created);
             em.flush();
             return toMappingDto(created);
         });
     }
 
+    static Optional<AcceptanceMappingEntity> latestMapping(EntityManager em, String projectId,
+                                                           String acId, int revision) {
+        return em.createQuery("SELECT m FROM AcceptanceMappingEntity m WHERE m.projectId = :pid "
+                        + "AND m.acId = :aid AND m.acRevision = :rev ORDER BY m.mappingVersion DESC",
+                        AcceptanceMappingEntity.class)
+                .setParameter("pid", projectId)
+                .setParameter("aid", acId)
+                .setParameter("rev", revision)
+                .setMaxResults(1)
+                .getResultList().stream().findFirst();
+    }
+
+    public List<MappingDto> mappingHistory(String projectId, String acId, int revision) {
+        return tx.inRequiredTx(em -> {
+            requireProject(em, projectId, LockModeType.NONE);
+            return em.createQuery("SELECT m FROM AcceptanceMappingEntity m WHERE m.projectId = :pid "
+                            + "AND m.acId = :aid AND m.acRevision = :rev ORDER BY m.mappingVersion",
+                            AcceptanceMappingEntity.class)
+                    .setParameter("pid", projectId)
+                    .setParameter("aid", acId)
+                    .setParameter("rev", revision)
+                    .getResultList().stream().map(ProjectRepository::toMappingDto).toList();
+        });
+    }
+
     public List<MappingDto> findMappings(String projectId, String acIdOrNull, Integer revisionOrNull) {
         return tx.inRequiredTx(em -> {
             requireProject(em, projectId, LockModeType.NONE);
-            if (revisionOrNull != null) {
-                String jpql = "SELECT m FROM AcceptanceMappingEntity m WHERE m.projectId = :pid AND m.acRevision = :rev"
-                        + (acIdOrNull != null ? " AND m.acId = :aid" : "")
-                        + " ORDER BY m.acId ASC, m.acRevision ASC";
-                var query = em.createQuery(jpql, AcceptanceMappingEntity.class)
-                        .setParameter("pid", projectId)
-                        .setParameter("rev", revisionOrNull);
-                if (acIdOrNull != null) {
-                    query.setParameter("aid", acIdOrNull);
-                }
-                return query.getResultList().stream().map(ProjectRepository::toMappingDto).toList();
-            }
-
-            // Default: return mappings bound to the current (latest) revision of each matching AC
-            Map<String, Integer> currentRevs = new LinkedHashMap<>();
-            for (CriterionDto current : findCurrentCriteriaInTx(em, projectId)) {
-                if (acIdOrNull == null || acIdOrNull.equals(current.acId())) {
-                    currentRevs.put(current.acId(), current.revision());
-                }
-            }
-            if (currentRevs.isEmpty()) {
-                return List.of();
-            }
-
-            List<AcceptanceMappingEntity> allForProject = em.createQuery(
-                            "SELECT m FROM AcceptanceMappingEntity m WHERE m.projectId = :pid ORDER BY m.acId ASC",
-                            AcceptanceMappingEntity.class)
+            String query = """
+                    SELECT m FROM AcceptanceMappingEntity m WHERE m.projectId = :pid
+                      AND (:aid IS NULL OR m.acId = :aid)
+                      AND m.acRevision = COALESCE(:rev, (SELECT MAX(c.revision) FROM AcceptanceCriterionEntity c
+                          WHERE c.projectId = m.projectId AND c.stableId = m.acId))
+                      AND m.mappingVersion = (SELECT MAX(v.mappingVersion) FROM AcceptanceMappingEntity v
+                          WHERE v.projectId = m.projectId AND v.acId = m.acId AND v.acRevision = m.acRevision)
+                    ORDER BY m.acId
+                    """;
+            return em.createQuery(query, AcceptanceMappingEntity.class)
                     .setParameter("pid", projectId)
-                    .getResultList();
-
-            List<MappingDto> result = new ArrayList<>();
-            for (AcceptanceMappingEntity entity : allForProject) {
-                Integer expectedCurrent = currentRevs.get(entity.getAcId());
-                if (expectedCurrent != null && expectedCurrent == entity.getAcRevision()) {
-                    result.add(toMappingDto(entity));
-                }
-            }
-            return result;
+                    .setParameter("aid", acIdOrNull)
+                    .setParameter("rev", revisionOrNull)
+                    .getResultList().stream().map(ProjectRepository::toMappingDto).toList();
         });
     }
 
@@ -410,6 +413,6 @@ public class ProjectRepository {
                 entity.getAcId(),
                 entity.getAcRevision(),
                 DevCheckJson.fromJson(entity.getRequiredTestcaseKeysJson(), STRING_LIST_TYPE),
-                entity.getReviewer());
+                entity.getReviewer(), entity.getMappingVersion());
     }
 }

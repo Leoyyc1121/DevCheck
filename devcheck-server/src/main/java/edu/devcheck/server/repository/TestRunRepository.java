@@ -1,5 +1,6 @@
 package edu.devcheck.server.repository;
 
+import edu.devcheck.contracts.DevCheckStates.AcceptanceStatus;
 import edu.devcheck.contracts.EvidenceExplanation;
 import edu.devcheck.server.dto.ApiDtos.AcceptanceReportDto;
 import edu.devcheck.server.dto.ApiDtos.CriterionDto;
@@ -10,7 +11,6 @@ import edu.devcheck.server.dto.ApiDtos.ReportFileDto;
 import edu.devcheck.server.dto.ApiDtos.SnapshotDto;
 import edu.devcheck.server.dto.ApiDtos.TestRunDto;
 import edu.devcheck.server.entity.AcceptanceCriterionEntity;
-import edu.devcheck.server.entity.AcceptanceMappingEntity;
 import edu.devcheck.server.entity.AcceptanceReportEntity;
 import edu.devcheck.server.entity.ProjectEntity;
 import edu.devcheck.server.entity.SourceSnapshotEntity;
@@ -29,7 +29,9 @@ import jakarta.persistence.LockModeType;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.Optional;
 
 /**
@@ -59,6 +61,17 @@ public class TestRunRepository {
     }
 
     public List<AcceptanceReportDto> submitRun(String projectId, TestRunDto input) {
+        if ((input.startedAt() == null) != (input.endedAt() == null)
+                || (input.startedAt() != null && input.endedAt().isBefore(input.startedAt()))) {
+            throw DevCheckApiException.invalidInput("Expected a valid startedAt/endedAt pair");
+        }
+        Set<CriterionRefDto> unique = new HashSet<>();
+        for (CriterionRefDto ref : input.criteria()) {
+            if (!unique.add(new CriterionRefDto(ref.acId(), ref.revision()))) {
+                throw DevCheckApiException.invalidInput("Duplicate criterion revision in this run");
+            }
+        }
+
         long totalXmlBytes = 0L;
         for (ReportFileDto report : input.reports()) {
             totalXmlBytes += report.xml().getBytes(StandardCharsets.UTF_8).length;
@@ -117,17 +130,12 @@ public class TestRunRepository {
                 }
                 criteria.add(ProjectRepository.toCriterionDto(crit.get()));
 
-                List<AcceptanceMappingEntity> mapRows = em.createQuery(
-                                "SELECT m FROM AcceptanceMappingEntity m "
-                                        + "WHERE m.projectId = :pid AND m.acId = :aid AND m.acRevision = :rev",
-                                AcceptanceMappingEntity.class)
-                        .setParameter("pid", projectId)
-                        .setParameter("aid", ref.acId())
-                        .setParameter("rev", ref.revision())
-                        .getResultList();
-                if (!mapRows.isEmpty()) {
-                    mappings.add(ProjectRepository.toMappingDto(mapRows.get(0)));
+                var mapping = ProjectRepository.latestMapping(em, projectId, ref.acId(), ref.revision());
+                int current = mapping.map(row -> row.getMappingVersion()).orElse(0);
+                if (ref.mappingVersion() != null && ref.mappingVersion() != current) {
+                    throw DevCheckApiException.snapshotConflict("Mapping changed since review");
                 }
+                mapping.map(ProjectRepository::toMappingDto).ifPresent(mappings::add);
             }
 
             return new ValidatedRunContext(
@@ -145,9 +153,7 @@ public class TestRunRepository {
         RunEvaluationHandler handler = handlerRegistry.runEvaluationHandler()
                 .orElseThrow(() -> DevCheckApiException.notImplemented(
                         "Run evaluation handler is not registered in this deployment"));
-        EvidenceExplanation explanationProvider = handlerRegistry.evidenceExplanation().orElse(null);
-
-        // Phase 2: Evaluate outside any DB transaction (explanation provider may invoke external LLM in M2)
+        // The evaluator only receives deterministic inputs. Explanations run after commit.
         RunEvaluationHandler.Output evaluated;
         try {
             evaluated = handler.evaluate(new RunEvaluationHandler.Input(
@@ -155,8 +161,7 @@ public class TestRunRepository {
                     ctx.snapshot(),
                     ctx.criteria(),
                     ctx.mappings(),
-                    input,
-                    explanationProvider));
+                    input));
         } catch (DevCheckApiException e) {
             throw e;
         } catch (Exception e) {
@@ -165,7 +170,8 @@ public class TestRunRepository {
         }
 
         // Phase 3: Commit TestRun + TestEvidence + AcceptanceReport + AuditEvent atomically in one short transaction
-        return tx.inNewTx(em -> {
+        List<String> created = new ArrayList<>();
+        List<AcceptanceReportDto> committed = tx.inNewTx(em -> {
             ProjectRepository.requireProject(em, projectId, LockModeType.PESSIMISTIC_WRITE);
             TestRunEntity concurrent = em.find(TestRunEntity.class, input.runId());
             if (concurrent != null) {
@@ -201,8 +207,8 @@ public class TestRunRepository {
                     input.runStatus(),
                     DevCheckJson.toJson(input.criteria()),
                     fingerprint,
-                    now,
-                    now,
+                    input.startedAt(),
+                    input.endedAt(),
                     now);
             em.persist(runEntity);
 
@@ -222,8 +228,12 @@ public class TestRunRepository {
 
             List<AcceptanceReportDto> savedReports = new ArrayList<>();
             for (RunEvaluationHandler.EvaluatedReport rep : evaluated.reports()) {
+                int mappingVersion = ctx.mappings().stream()
+                        .filter(m -> m.acId().equals(rep.acId()) && m.revision() == rep.revision())
+                        .mapToInt(MappingDto::mappingVersion).findFirst().orElse(0);
                 AcceptanceReportEntity reportEntity = acceptanceReportRepository.persistInCurrentTx(
-                        em, projectId, input.runId(), input.snapshotId(), rep);
+                        em, projectId, runEntity, mappingVersion, input.snapshotId(), rep);
+                created.add(reportEntity.getId());
                 savedReports.add(AcceptanceReportRepository.toAcceptanceReportDto(reportEntity));
             }
 
@@ -236,6 +246,36 @@ public class TestRunRepository {
             em.flush();
             return savedReports;
         });
+        if (!created.isEmpty()) {
+            handlerRegistry.evidenceExplanation().ifPresent(provider -> {
+                for (int index = 0; index < created.size(); index++) {
+                    AcceptanceReportDto report = committed.get(index);
+                    committed.set(index, explainAfterCommit(created.get(index), report, provider));
+                }
+            });
+        }
+        return committed;
+    }
+
+    private AcceptanceReportDto explainAfterCommit(String id, AcceptanceReportDto report,
+                                                   EvidenceExplanation provider) {
+        try {
+            var facts = new EvidenceExplanation.Facts(report.acId(), report.snapshotId(), report.runId(),
+                    AcceptanceStatus.valueOf(report.status()), report.reasonCodes(), report.evidenceIds());
+            var explanation = provider.explain(facts);
+            if (explanation == null || explanation.text() == null || explanation.text().isBlank()
+                    || !facts.evidenceIds().containsAll(explanation.evidenceIds())) {
+                return report;
+            }
+            return tx.inNewTx(em -> {
+                var stored = em.find(AcceptanceReportEntity.class, id);
+                stored.acceptExplanation(explanation.text());
+                return AcceptanceReportRepository.toAcceptanceReportDto(stored);
+            });
+        } catch (RuntimeException unavailable) {
+            // Provider or enrichment write failed. The original report is already durable.
+            return report;
+        }
     }
 
     public Optional<TestRunEntity> findRunById(String runId) {

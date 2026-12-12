@@ -154,7 +154,7 @@
         "manifest": [
           {
             "path": "src/main/java/demo/Price.java",
-            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            "sha256": "579a300c3f77ea01c6102253838192e31dc1d231b2c853b211f9f1c232b07c4a"
           }
         ],
         "chunks": [
@@ -188,7 +188,7 @@
         "manifest": [
           {
             "path": "src/main/java/demo/Price.java",
-            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            "sha256": "579a300c3f77ea01c6102253838192e31dc1d231b2c853b211f9f1c232b07c4a"
           }
         ],
         "chunks": [
@@ -223,7 +223,8 @@
         "requiredTestcaseKeys": [
           "demo.PriceTest#rejectsNegative"
         ],
-        "reviewer": "fixture-reviewer"
+        "reviewer": "fixture-reviewer",
+        "mappingVersion": 1
       }
     },
     "scenarios": {
@@ -249,7 +250,8 @@
           "requiredTestcaseKeys": [
             "demo.PriceTest#rejectsNegative"
           ],
-          "reviewer": "fixture-reviewer"
+          "reviewer": "fixture-reviewer",
+          "mappingVersion": 1
         }
       ]
     },
@@ -302,7 +304,7 @@
           "status": "REVIEW_REQUIRED",
           "relativeTestPath": "src/test/java/demo/PriceTest.java",
           "code": "package demo;",
-          "draftHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "draftHash": "579a300c3f77ea01c6102253838192e31dc1d231b2c853b211f9f1c232b07c4a",
           "sourceRefs": [
             "src-price-1"
           ]
@@ -379,6 +381,20 @@
                   "src-price-1"
                 ]
               }
+            ],
+            "sources": [
+              {
+                "sourceId": "src-price-1",
+                "path": "src/main/java/demo/Price.java",
+                "startLine": 1,
+                "text": "package demo;"
+              }
+            ],
+            "criteria": [
+              {
+                "acId": "AC-DEMO-01",
+                "revision": 1
+              }
             ]
           }
         }
@@ -401,7 +417,11 @@
           "evidenceIds": [
             "evidence-fixture-1"
           ],
-          "explanation": "Fixture response"
+          "explanation": "Fixture response",
+          "mappingVersion": 1,
+          "testSuiteHash": "8870408fa2792b454995369546984dd364e9dabb19fd1efea2e13945ef80f9cd",
+          "startedAt": "2026-12-11T00:00:00Z",
+          "endedAt": "2026-12-11T00:00:05Z"
         }
       ]
     },
@@ -440,7 +460,11 @@
           "evidenceIds": [
             "evidence-fixture-1"
           ],
-          "explanation": "Fixture response"
+          "explanation": "Fixture response",
+          "mappingVersion": 1,
+          "testSuiteHash": "8870408fa2792b454995369546984dd364e9dabb19fd1efea2e13945ef80f9cd",
+          "startedAt": "2026-12-11T00:00:00Z",
+          "endedAt": "2026-12-11T00:00:05Z"
         }
       ]
     },
@@ -460,7 +484,11 @@
             "evidenceIds": [
               "evidence-fixture-1"
             ],
-            "explanation": "Fixture: assertion failed"
+            "explanation": "Fixture: assertion failed",
+            "mappingVersion": 1,
+            "testSuiteHash": "8870408fa2792b454995369546984dd364e9dabb19fd1efea2e13945ef80f9cd",
+            "startedAt": "2026-12-11T00:00:00Z",
+            "endedAt": "2026-12-11T00:00:05Z"
           }
         ]
       },
@@ -477,7 +505,11 @@
               "NO_MAPPING"
             ],
             "evidenceIds": [],
-            "explanation": "Fixture: missing mapping"
+            "explanation": "Fixture: missing mapping",
+            "mappingVersion": 1,
+            "testSuiteHash": "8870408fa2792b454995369546984dd364e9dabb19fd1efea2e13945ef80f9cd",
+            "startedAt": "2026-12-11T00:00:00Z",
+            "endedAt": "2026-12-11T00:00:05Z"
           }
         ]
       }
@@ -553,7 +585,63 @@
                 "src-price-1"
               ]
             }
+          ],
+          "sources": [
+            {
+              "sourceId": "src-price-1",
+              "path": "src/main/java/demo/Price.java",
+              "startLine": 1,
+              "text": "package demo;"
+            }
+          ],
+          "criteria": [
+            {
+              "acId": "AC-DEMO-01",
+              "revision": 1
+            }
           ]
+        }
+      ]
+    },
+    "scenarios": {}
+  },
+  {
+    "path": "/api/projects/{projectId}/drafts",
+    "method": "GET",
+    "defaultResponse": {
+      "status": 200,
+      "body": [
+        {
+          "draftId": "draft-demo",
+          "snapshotId": "snapshot-demo",
+          "acId": "AC-DEMO-01",
+          "revision": 1,
+          "status": "REVIEW_REQUIRED",
+          "relativeTestPath": "src/test/java/demo/PriceTest.java",
+          "code": "package demo;",
+          "draftHash": "579a300c3f77ea01c6102253838192e31dc1d231b2c853b211f9f1c232b07c4a",
+          "sourceRefs": [
+            "src-price-1"
+          ]
+        }
+      ]
+    },
+    "scenarios": {}
+  },
+  {
+    "path": "/api/projects/{projectId}/mappings/history",
+    "method": "GET",
+    "defaultResponse": {
+      "status": 200,
+      "body": [
+        {
+          "acId": "AC-DEMO-01",
+          "revision": 1,
+          "requiredTestcaseKeys": [
+            "demo.PriceTest#rejectsNegative"
+          ],
+          "reviewer": "fixture-reviewer",
+          "mappingVersion": 1
         }
       ]
     },

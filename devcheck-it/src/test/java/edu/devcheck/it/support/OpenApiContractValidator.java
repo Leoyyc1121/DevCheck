@@ -142,13 +142,13 @@ public final class OpenApiContractValidator {
         String text = value.asText();
         if (schema.has("minLength")) {
             int min = schema.get("minLength").asInt();
-            assertTrue(text.length() >= min,
-                    () -> jsonPath + ": string length " + text.length() + " < minLength " + min);
+            assertTrue(text.codePointCount(0, text.length()) >= min,
+                    () -> jsonPath + ": string length " + text.codePointCount(0, text.length()) + " < minLength " + min);
         }
         if (schema.has("maxLength")) {
             int max = schema.get("maxLength").asInt();
-            assertTrue(text.length() <= max,
-                    () -> jsonPath + ": string length " + text.length() + " > maxLength " + max);
+            assertTrue(text.codePointCount(0, text.length()) <= max,
+                    () -> jsonPath + ": string length " + text.codePointCount(0, text.length()) + " > maxLength " + max);
         }
         if (schema.has("pattern")) {
             String regex = schema.get("pattern").asText();

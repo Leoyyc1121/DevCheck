@@ -1,5 +1,9 @@
 package edu.devcheck.server;
 
+import edu.devcheck.contracts.EvidenceExplanation;
+import edu.devcheck.server.persistence.DataSourceProvider;
+import edu.devcheck.server.persistence.SchemaMigrator;
+import edu.devcheck.server.persistence.StartupInitializer;
 import edu.devcheck.server.dto.ApiDtos.AcceptanceReportDto;
 import edu.devcheck.server.dto.ApiDtos.ChangeFactDto;
 import edu.devcheck.server.dto.ApiDtos.ChangeJobDto;
@@ -332,6 +336,71 @@ class BoundedJobAndAtomicRollbackTest {
             assertEquals("TRANSACTION_ROLLED_BACK", terminal.error().code());
             assertEquals(0, stack.testDraftRepository.findByProject(fixture.projectId()).size());
             assertEquals(0, stack.auditEventRepository.findByJobId(asyncRollbackJob.jobId()).size());
+        }
+    }
+
+    @Test
+    void verdictIsDurableBeforeExplanationAndRetainsTheReviewedMapping() {
+        try (TestServerStack stack = TestServerStack.create("explain_" + UUID.randomUUID())) {
+            Fixture fixture = seedProjectWithCriterionAndSnapshot(stack);
+            String project = fixture.projectId();
+            stack.handlerRegistry.enableScriptedTestHandlers();
+            stack.projectRepository.saveMapping(project,
+                    new MappingDto("AC-01", 1, List.of("A#test"), "tester"));
+            AtomicInteger calls = new AtomicInteger();
+            stack.handlerRegistry.registerEvidenceExplanation(facts -> {
+                calls.incrementAndGet();
+                assertFalse(stack.txRunner.isCurrentThreadInTransaction());
+                assertTrue(stack.testRunRepository.findRunById(facts.runId()).isPresent());
+                assertEquals(1, stack.acceptanceReportRepository.findByFilters(
+                        project, facts.runId(), null, null, null).size());
+                throw new IllegalStateException("Simulated unavailable provider");
+            });
+            TestRunDto original = reviewedRun(fixture, "r1", 1);
+            var saved = stack.testRunRepository.submitRun(project, original);
+            assertEquals("NEEDS_EVIDENCE", saved.getFirst().status());
+            assertEquals(1, saved.getFirst().mappingVersion());
+            stack.projectRepository.saveMapping(project,
+                    new MappingDto("AC-01", 1, List.of("A#corrected"), "tester", 1));
+            assertEquals(saved, stack.testRunRepository.submitRun(project, original));
+            assertEquals(1, calls.get());
+            assertEquals(409, assertThrows(DevCheckApiException.class,
+                    () -> stack.testRunRepository.submitRun(project, reviewedRun(fixture, "r2", 1))).httpStatus());
+            stack.handlerRegistry.registerEvidenceExplanation(facts ->
+                    new EvidenceExplanation.Explanation("Unknown source", List.of("foreign")));
+            var rejected = stack.testRunRepository.submitRun(project, reviewedRun(fixture, "r3", 2));
+            assertFalse(rejected.getFirst().explanation().contains("Unknown source"));
+            stack.handlerRegistry.registerEvidenceExplanation(facts ->
+                    new EvidenceExplanation.Explanation("No report supplied", List.of()));
+            var enriched = stack.testRunRepository.submitRun(project, reviewedRun(fixture, "r4", 2));
+            assertEquals("No report supplied", enriched.getFirst().explanation());
+            assertEquals(enriched, stack.testRunRepository.submitRun(project, reviewedRun(fixture, "r4", 2)));
+        }
+    }
+
+    private static TestRunDto reviewedRun(Fixture fixture, String runId, int version) {
+        return new TestRunDto(runId, fixture.snapshotId(), SHA_A, SHA_A, SHA_A, SHA_A, SHA_A, true, 0,
+                "FINISHED", List.of(new CriterionRefDto("AC-01", 1, version)), List.of());
+    }
+
+    @Test
+    void delayedStorageRecoveryRunsOnlyOnce() {
+        try (TestServerStack stack = TestServerStack.create("retry_" + UUID.randomUUID())) {
+            Fixture fixture = seedProjectWithCriterionAndSnapshot(stack);
+            var jobs = stack.analysisJobRepository;
+            var interrupted = jobs.createOrGetDraftJobInShortTx(fixture.projectId(),
+                    new DraftJobDto(fixture.snapshotId(), "AC-01", 1, "old"), true).job();
+            jobs.markRunningInShortTx(interrupted.jobId(), 3000);
+            DataSourceProvider db = new DataSourceProvider();
+            var startup = new StartupInitializer(new SchemaMigrator(db), jobs, stack.jobCoordinator);
+            assertFalse(startup.initializeStorage());
+            db.setOverrideDataSource(stack.dataSource);
+            assertTrue(startup.initializeStorage());
+            assertEquals("SERVER_RESTARTED", jobs.getJob(interrupted.jobId()).error().code());
+            var fresh = jobs.createOrGetDraftJobInShortTx(fixture.projectId(),
+                    new DraftJobDto(fixture.snapshotId(), "AC-01", 1, "fresh"), true).job();
+            assertTrue(startup.initializeStorage());
+            assertEquals("QUEUED", jobs.getJob(fresh.jobId()).status());
         }
     }
 

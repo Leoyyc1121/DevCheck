@@ -19,6 +19,7 @@ import java.util.logging.Logger;
 public class StartupInitializer {
     private static final Logger LOG = Logger.getLogger(StartupInitializer.class.getName());
 
+    private boolean initialized;
     private SchemaMigrator schemaMigrator;
     private AnalysisJobRepository analysisJobRepository;
     private JobExecutionCoordinator jobExecutionCoordinator;
@@ -37,17 +38,28 @@ public class StartupInitializer {
 
     public void onStartup(@Observes @Initialized(ApplicationScoped.class) Object event) {
         jobExecutionCoordinator.start();
-        boolean migrated = schemaMigrator.migrateIfNeeded();
-        if (migrated) {
-            try {
-                int recovered = analysisJobRepository.failInterruptedInFlightJobsOnStartup();
-                if (recovered > 0) {
-                    LOG.log(Level.INFO, "Marked {0} interrupted in-flight jobs as FAILED on startup", recovered);
-                }
-            } catch (Exception e) {
-                LOG.log(Level.WARNING, "In-flight job startup recovery skipped: {0}",
-                        HashingAndSanitizer.sanitizeText(e.getMessage()));
+        initializeStorage();
+    }
+
+    // Shared by startup, readiness probes and job submission. Retry until both steps succeed.
+    public synchronized boolean initializeStorage() {
+        if (initialized) {
+            return true;
+        }
+        if (!schemaMigrator.migrateIfNeeded()) {
+            return false;
+        }
+        try {
+            int recovered = analysisJobRepository.failInterruptedInFlightJobsOnStartup();
+            if (recovered > 0) {
+                LOG.log(Level.INFO, "Marked {0} interrupted in-flight jobs as FAILED on startup", recovered);
             }
+            initialized = true;
+            return true;
+        } catch (RuntimeException e) {
+            LOG.log(Level.WARNING, "Pending job recovery failed: {0}",
+                    HashingAndSanitizer.sanitizeText(e.getMessage()));
+            return false;
         }
     }
 }

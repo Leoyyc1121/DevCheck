@@ -24,7 +24,7 @@
 
 ## 发布与领取
 
-基座已推送到公开的 [GitHub 仓库](https://github.com/Leoyyc1121/DevCheck)。11 个实施任务已挂入 [M1–M5](https://github.com/Leoyyc1121/DevCheck/milestones)。M1 有两项 `ready` 任务，后续任务标记为 `waiting-for-milestone`。
+基座已推送到公开的 [GitHub 仓库](https://github.com/Leoyyc1121/DevCheck)。11 个实施任务已挂入 [M1–M5](https://github.com/Leoyyc1121/DevCheck/milestones)。M1 的 DEV-002 已合并，DEV-003 可独立实施。后续任务标记为 `waiting-for-milestone`。
 
 1. 仓库负责人进入 [Settings → Collaborators](https://github.com/Leoyyc1121/DevCheck/settings/access)，用 **Add people** 邀请组员。组员接受邀请后，可领取 Issue 和推送工作分支。
 2. 组员打开 [可领取的 Issue](https://github.com/Leoyyc1121/DevCheck/issues?q=is%3Aissue%20is%3Aopen%20label%3Aready)，按自己的 `part1`–`part4` 标签筛选，在 **Assignees** 选自己，再从 `main` 创建 `feature/dev-xxx-short-name` 分支。
@@ -79,6 +79,7 @@ AI 负责设计细化、实现、测试、修复和文档。四名成员负责�
 
 工作包为 [DEV-002](#dev-002)、[DEV-003](#dev-003)。从可构建的发布前基座开始。后端用 OpenAPI 和 PostgreSQL 开发配置，桌面端直接用 HTTP 替身。
 
+- [ ] 用同一版接口完成映射更正、过期冲突、历史草稿恢复和摘要对照。核对本地运行起止时间及映射版本在报告中的回读。
 - [ ] 真实Jakarta EE REST→JPA→PostgreSQL项目/AC/快照CRUD、历史、作业SPI、短事务回滚/幂等检查通过。
 - [ ] JavaFX真实接入基础CRUD；路径/版本/审批/映射界面具备，固定草稿可经人工确认运行真实Maven并采集当次XML。
 - [ ] 真实AI/确定性验收/变更处理器尚缺时明确不可用；替身仅用于测试，不能在生产冒充完成。
@@ -158,7 +159,7 @@ AI 负责设计细化、实现、测试、修复和文档。四名成员负责�
 
 **完成 Jakarta EE 数据平台、版本存储与作业框架**
 
-- 状态：OPEN（计划，未实施/未验收）
+- 状态：已合入 main，已完成后端独立验证。等待 part3 人工复核和 M1 联调。
 - 执行者：领取成员，可使用 AI 实施与验证
 - 实施人：`part2`。复核人：`part3`。
 - Milestone：M1
@@ -169,6 +170,8 @@ AI 负责设计细化、实现、测试、修复和文档。四名成员负责�
 - 远程 Issue：[GitHub #1](https://github.com/Leoyyc1121/DevCheck/issues/1)。
 
 ### 接手清单
+
+- [跨模块契约 0.2](design.md#跨模块契约-02)。在相同 AC revision 下修改映射必须附上读取时的 `mappingVersion`。校验空映射补录、过期编辑冲突、历史映射、项目草稿、片段归属、字段长度和数据库延迟恢复。验证报告保存早于模型解释，变更历史可还原当时的片段及 AC 版本。
 
 - 开工输入。发布前基座的 DTO/SPI、OpenAPI、样例和 PostgreSQL 开发配置。DEV-002 启动并验证真实 PostgreSQL。
 - 必须交付。`devcheck-server` WAR、`devcheck-it` 基础 PostgreSQL/REST 套件和可独立运行的环境启动入口。提供运行与报告等数据的公开仓储端口、作业状态机、路由与业务处理器注册机制。
@@ -216,7 +219,8 @@ M2的AI、证据工作包可各自注册处理器和复用仓储；不需要补�
 
 ### 真实完成记录
 
-- 实际改动：根 `pom.xml`（注册 `devcheck-server`、`devcheck-it` 模块与 `-Pintegration`）、`deploy/db/V1__init_schema.sql`（11 张领域表与 `schema_migrations`）、`devcheck-server/`（Jakarta EE 10 REST 17 个端点、严格 OpenAPI Schema 校验、11 个领域实体与公开仓储、有界异步作业协调器与短事务原子提交、公开处理器注册 SPI 及测试开关隔离的 `ScriptedTestHandlers`）、`devcheck-it/`（WildFly `35.0.1.Final` + PostgreSQL `16` 运行时引导与配置补丁器、`scripts/dev-env.sh` 独立启停脚本、`README.md` 及 `DevCheckPlatformIT` 全栈集成套件）；未改动 `devcheck-contracts/`、`deploy/compose.dev.yaml` 与桌面模块。
+- 当前交付以[跨模块契约 0.2](design.md#跨模块契约-02)为准。后续修复覆盖 19 个 HTTP 操作、共享摘要、V2 迁移和历史查询，见[最新验证](../evidence/M1/DEV-002/verification.md#6-跨模块契约-02)。
+- part2 初次交付的改动：根 `pom.xml`（注册 `devcheck-server`、`devcheck-it` 模块与 `-Pintegration`）、`deploy/db/V1__init_schema.sql`（11 张领域表与 `schema_migrations`）、`devcheck-server/`（Jakarta EE 10 REST 17 个端点、严格 OpenAPI Schema 校验、11 个领域实体与公开仓储、有界异步作业协调器与短事务原子提交、公开处理器注册 SPI 及测试开关隔离的 `ScriptedTestHandlers`）、`devcheck-it/`（WildFly `35.0.1.Final` + PostgreSQL `16` 运行时引导与配置补丁器、`scripts/dev-env.sh` 独立启停脚本、`README.md` 及 `DevCheckPlatformIT` 全栈集成套件）；未改动 `devcheck-contracts/`、`deploy/compose.dev.yaml` 与桌面模块。
 - 实际检查与结果：`JAVA_HOME=/Library/Java/JavaVirtualMachines/jdk-25.jdk/Contents/Home ./mvnw -B -ntp clean test` 退出码 `0`（Surefire `17` 通过：`devcheck-contracts` 3、`devcheck-server` 10、`devcheck-it` 4，失败 `0`、错误 `0`、跳过 `0`）；`DEV_CHECK_DB_PASSWORD=<REDACTED> JAVA_HOME=/Library/Java/JavaVirtualMachines/jdk-25.jdk/Contents/Home ./mvnw -B -ntp -pl devcheck-it -am verify -Pintegration` 退出码 `0`（Reactor Surefire `17` 通过，Failsafe `DevCheckPlatformIT` `7` 通过，失败 `0`、错误 `0`、跳过 `0`）；`./devcheck-it/scripts/dev-env.sh start|status|stop` 实测 `/api/health/live` 与 `/api/health/ready` 返回 `200 UP`（`mode: REAL`）。证据见 [DEV-002 验证记录](../evidence/M1/DEV-002/verification.md) 与 [脱敏测试摘要](../evidence/M1/DEV-002/test-and-it-summary.txt)。
 - entryGate与输入检查：已核验通过。发布前基座（`84ecf72`）可构建，`devcheck-contracts` 的 DTO/SPI、`openapi.json`（17 个操作）、HTTP 样例及 `deploy/compose.dev.yaml`（PostgreSQL `16.16`）均完备可用，本包独立于 `DEV-003` 完成全部后端与数据库验证。
 - PR #12 复核修复：项目负责人追加提交 `c1c16f7f6e8a97d60d9d8a5d9c9e19417a5cc28b`，处理 Maven reactor 启动、超时后处理器的实际并发上限、WildFly 进程身份和数据库认证。Windows 上的 19 项常规测试和 7 项真实集成测试全部通过。详情见 [复测记录](../evidence/M1/DEV-002/verification.md#5-pr-12-修复与独立复测) 和 [修复补丁](../evidence/M1/DEV-002/pr12-fixes.patch)。
@@ -240,6 +244,8 @@ M2的AI、证据工作包可各自注册处理器和复用仓储；不需要补�
 - 远程 Issue：[GitHub #2](https://github.com/Leoyyc1121/DevCheck/issues/2)。
 
 ### 接手清单
+
+- [跨模块契约 0.2](design.md#跨模块契约-02)。使用 `ContentHashes` 计算清单和报告摘要。恢复项目时读取 `/drafts` 和最新映射，修改映射须回传 `mappingVersion`，冲突时刷新后重新确认。每次运行冻结映射版本并发送 `startedAt`、`endedAt`。历史版本与当前版本不同或未知时提示过期。
 
 - 开工输入。发布前基座的 OpenAPI、HTTP 替身、DTO/SPI 和 demo 用例设计。
 - 必须交付。`devcheck-desktop`、`devcheck-local`、独立 `demo` 实例、完整验收界面、审核/映射、Runner 和新报告包。实现桌面客户端对所有 M2 验收接口的请求拼装和响应展示。
@@ -310,6 +316,8 @@ M2已有完整调用界面、人工审核/映射、真实本地执行与报告�
 
 ### 接手清单
 
+- [跨模块契约 0.2](design.md#跨模块契约-02)。草稿引用限定在本次发送的片段中，写入前用 `ContentHashes.utf8` 重算草稿摘要。解释 Provider 仅在判定提交后执行，限定调用时长，校验模型返回的 AC、状态和证据引用，发生冲突或不可用时保留确定性文案。
+
 - 开工输入。DEV-002 的作业路由、仓储和 DTO/SPI，DEV-003 已实现的桌面请求、跑测入口，M1 已确认的模型账号环境。
 - 必须交付。创建 `devcheck-ai`，交付草稿作业处理器和解释 Provider。草稿及其快照引用通过 job 查询返回，解释依据固定报告 DTO。
 - 验收证据。用 基座 报告样例测试解释 Provider，保存实际模型返回的脱敏证据。验证草稿审核状态、非法 JSON、未知引用、错误通过声明及超时。可用固定报告独立检查，不需要 DEV-005 先完成。
@@ -376,6 +384,8 @@ M3可直接复用真实/Fake模型、输出与来源校验、有限任务基础�
 - 远程 Issue：[GitHub #4](https://github.com/Leoyyc1121/DevCheck/issues/4)。
 
 ### 接手清单
+
+- [跨模块契约 0.2](design.md#跨模块契约-02)。实现 `RunEvaluationHandler` 时仅做确定性判定。核对规范化清单、前后摘要、原始 XML 摘要、运行时间和每项映射版本。判定和审计先落库，解释由服务端在提交后调用。用模型失败和旧映射重放验证已有判定可查。
 
 - 开工输入。DEV-002 的原始报告与映射仓储、REST 路由和扩展点，DEV-003 的独立 demo、run metadata 和真实报告，基座 的解释接口与测试替身。
 - 必须交付。创建 `devcheck-core`，交付 Surefire 解析与证据判定、本阶段验收处理器、运行及报告查询接线，以及版本/测试方法/证据追踪。
@@ -445,6 +455,8 @@ M3/M4已能获得不可被模型覆盖的真实AC状态、证据与历史；M2�
 
 ### 接手清单
 
+- [跨模块契约 0.2](design.md#跨模块契约-02)。用 `ContentHashes.manifest` 计算工作树范围内的文件清单摘要。输出唯一 `sourceId` 和可回放的 path、startLine、text，保证改动和影响的 `sourceRefs` 都能在同批 `sources` 中解析。
+
 - 开工输入。DEV-003 的本地路径、Git 仓库识别与 SHA 解析，发布前基座的 ChangeSet/影响事实契约。
 - 必须交付。在 `devcheck-local` 交付 Git 差异和轻量影响分析、稳定来源 ID、可重复生成的 Git 测试样本以及符合契约的真实输出样例。
 - 验收证据。比较基准、HEAD、暂存区、工作树和允许范围内未跟踪文本，核对每类来源及净变化。验证取消或覆盖的改动、重命名、二进制、非法分支与空差异。仅构建 local 和 contracts。
@@ -513,6 +525,8 @@ M3的变更建议后端与桌面报告页可同时使用真实差异引擎、固
 
 ### 接手清单
 
+- [跨模块契约 0.2](design.md#跨模块契约-02)。读取 `ChangeJob.criteria` 指定的版本和 `ChangeJobHandler.Input.criteria()` 中对应的需求正文。建议只引用本次 `sources` 内的来源，历史报告按原始请求返回来源与 AC 引用。验证工作区和 AC 修改后仍能还原。
+
 - 开工输入。DEV-006 的真实 ChangeSet 样本及来源 ID、DEV-004 的模型客户端与输出校验、DEV-002 的作业/持久化平台。
 - 必须交付。实现变更作业和历史报告查询，生成带来源的解释/建议。原始差异和推断分栏，保存 SHA、工作区快照及实际引用。
 - 验收证据。独立用 DEV-006 样本发起真实 REST 作业并查 PostgreSQL 历史，检查 unknown/source ID 拒绝、工作区改动后历史不变及模型超时。
@@ -579,6 +593,8 @@ M4已具备最终真实变更功能、来源验证与历史数据，效果评估
 - 远程 Issue：[GitHub #7](https://github.com/Leoyyc1121/DevCheck/issues/7)。
 
 ### 接手清单
+
+- [跨模块契约 0.2](design.md#跨模块契约-02)。提交变更分析时显式附带所选 `criteria` 的 acId 和 revision。历史页面根据返回的 `sources` 定位当时的路径、行号和文本，当前文件有变化时展示原始片段，旧数据缺失时明确标注。
 
 - 开工输入。DEV-006 的 Git/影响引擎、已有真实验收界面、基座的变更接口替身与成功/失败样例。
 - 必须交付。交付 JavaFX 变更页、基准选择/历史、源码证据跳转和全部异常/过期提示。使用配置化后端地址，支持 M4 宿主机使用容器后端。

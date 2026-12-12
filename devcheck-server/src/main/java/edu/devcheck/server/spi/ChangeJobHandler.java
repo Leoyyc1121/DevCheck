@@ -3,6 +3,7 @@ package edu.devcheck.server.spi;
 import edu.devcheck.contracts.AnalysisHandler;
 import edu.devcheck.server.dto.ApiDtos.ChangeFactDto;
 import edu.devcheck.server.dto.ApiDtos.ChangeJobDto;
+import edu.devcheck.server.dto.ApiDtos.CriterionDto;
 import edu.devcheck.server.dto.ApiDtos.ImpactDto;
 import edu.devcheck.server.dto.ApiDtos.ProjectDto;
 import edu.devcheck.server.dto.ApiDtos.SuggestionDto;
@@ -20,8 +21,10 @@ public interface ChangeJobHandler extends AnalysisHandler<ChangeJobHandler.Input
     record Input(
             ProjectDto project,
             ChangeJobDto jobRequest,
+            List<CriterionDto> criteria,
             Map<String, String> metadata) {
         public Input {
+            criteria = List.copyOf(criteria);
             metadata = metadata == null ? Map.of() : Map.copyOf(metadata);
         }
     }

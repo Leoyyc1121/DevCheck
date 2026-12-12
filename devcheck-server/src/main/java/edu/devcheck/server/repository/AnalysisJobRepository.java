@@ -29,7 +29,9 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 
 import java.time.Instant;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.Optional;
 
 /**
@@ -53,7 +55,8 @@ public class AnalysisJobRepository {
     public record ChangeSubmissionOutcome(
             JobDto job,
             boolean newlyCreated,
-            ProjectDto project) {
+            ProjectDto project,
+            List<CriterionDto> criteria) {
     }
 
     private TransactionRunner tx;
@@ -146,7 +149,8 @@ public class AnalysisJobRepository {
                 "",
                 request.changes(),
                 request.impacts(),
-                request.sources());
+                request.sources(),
+                request.criteria());
         String fingerprint = HashingAndSanitizer.sha256Hex(DevCheckJson.toJson(canonicalWithoutKey));
 
         return tx.inNewTx(em -> {
@@ -161,9 +165,24 @@ public class AnalysisJobRepository {
                             "Idempotency key '" + request.idempotencyKey()
                                     + "' already used with different change job parameters");
                 }
-                return new ChangeSubmissionOutcome(toJobDtoInTx(em, existing), false, null);
+                return new ChangeSubmissionOutcome(toJobDtoInTx(em, existing), false, null, List.of());
             }
 
+            Set<String> sources = new HashSet<>();
+            for (var source : request.sources()) {
+                if (!sources.add(source.sourceId())) {
+                    throw DevCheckApiException.invalidInput("Duplicate change source ID");
+                }
+            }
+            if (request.changes().stream().anyMatch(change -> !sources.containsAll(change.sourceRefs()))
+                    || request.impacts().stream().anyMatch(impact -> !sources.containsAll(impact.sourceRefs()))) {
+                throw DevCheckApiException.invalidInput("Change references an unknown source");
+            }
+            List<CriterionDto> criteria = request.criteria().stream()
+                    .map(ref -> ProjectRepository.findCriterionExactInTx(em, projectId, ref.acId(), ref.revision())
+                            .map(ProjectRepository::toCriterionDto)
+                            .orElseThrow(() -> DevCheckApiException.snapshotConflict("Unknown change criterion revision")))
+                    .toList();
             if (!handlerRegistered) {
                 throw DevCheckApiException.notImplemented("Change analysis handler is not registered");
             }
@@ -182,7 +201,7 @@ public class AnalysisJobRepository {
             return new ChangeSubmissionOutcome(
                     toJobDtoInTx(em, created),
                     true,
-                    ProjectRepository.toProjectDto(project));
+                    ProjectRepository.toProjectDto(project), criteria);
         });
     }
 
@@ -273,7 +292,7 @@ public class AnalysisJobRepository {
             if (faultInjector != null) {
                 faultInjector.checkAfterAudit(jobId, job.getIdempotencyKey());
             }
-            return ChangeReportRepository.toChangeReportDto(report);
+            return ChangeReportRepository.toChangeReportDto(report, job);
         });
     }
 
@@ -380,7 +399,7 @@ public class AnalysisJobRepository {
         if (job.getChangeReportId() != null) {
             ChangeReportEntity report = em.find(ChangeReportEntity.class, job.getChangeReportId());
             if (report != null) {
-                changeReportDto = ChangeReportRepository.toChangeReportDto(report);
+                changeReportDto = ChangeReportRepository.toChangeReportDto(report, job);
             }
         }
         ErrorDto errorDto = null;

@@ -15,7 +15,10 @@ import edu.devcheck.server.dto.ApiDtos.SnapshotDto;
 import edu.devcheck.server.dto.ApiDtos.SnapshotInputDto;
 import edu.devcheck.server.dto.ApiDtos.TestRunDto;
 import edu.devcheck.server.job.JobExecutionCoordinator;
+import edu.devcheck.server.persistence.StartupInitializer;
 import edu.devcheck.server.repository.AcceptanceReportRepository;
+import edu.devcheck.server.repository.TestDraftRepository;
+import edu.devcheck.server.support.DevCheckApiException;
 import edu.devcheck.server.repository.ChangeReportRepository;
 import edu.devcheck.server.repository.ProjectRepository;
 import edu.devcheck.server.repository.TestRunRepository;
@@ -57,6 +60,18 @@ public class ProjectResource {
 
     @Inject
     private JobExecutionCoordinator jobCoordinator;
+
+    @Inject
+    private StartupInitializer startup;
+
+    @Inject
+    private TestDraftRepository drafts;
+
+    private void requireStorageInitialized() {
+        if (startup != null && !startup.initializeStorage()) {
+            throw DevCheckApiException.dbUnavailable("Storage initialization pending");
+        }
+    }
 
     public ProjectResource() {
     }
@@ -152,6 +167,18 @@ public class ProjectResource {
     }
 
     @GET
+    @Path("/{projectId}/mappings/history")
+    public Response mappingHistory(@PathParam("projectId") String projectId,
+                                   @QueryParam("acId") String acId,
+                                   @QueryParam("revision") String revision) {
+        Integer rev = RestSupport.optionalRevisionParam(revision);
+        if (acId == null || acId.isBlank() || rev == null || rev < 1) {
+            throw DevCheckApiException.invalidInput("Expected acId and a positive revision");
+        }
+        return RestSupport.json(200, projectRepository.mappingHistory(projectId, acId, rev));
+    }
+
+    @GET
     @Path("/{projectId}/mappings")
     public Response getMappings(@PathParam("projectId") String projectId,
                                 @QueryParam("acId") String acId,
@@ -163,6 +190,12 @@ public class ProjectResource {
         return RestSupport.json(200, mappings);
     }
 
+    @GET
+    @Path("/{projectId}/drafts")
+    public Response listDrafts(@PathParam("projectId") String projectId) {
+        return RestSupport.json(200, drafts.findByProject(RestSupport.requirePathParam(projectId, "projectId")));
+    }
+
     @POST
     @Path("/{projectId}/draft-jobs")
     public Response submitDraftJob(@PathParam("projectId") String projectId,
@@ -170,6 +203,7 @@ public class ProjectResource {
                                    @Context HttpHeaders headers) {
         String validProjectId = RestSupport.requirePathParam(projectId, "projectId");
         DraftJobDto input = OpenApiSchemaValidator.parseAndValidate(rawJson, "DraftJob", DraftJobDto.class);
+        requireStorageInitialized();
         JobDto job = jobCoordinator.submitDraftJob(
                 validProjectId, input, RestSupport.extractJobMetadata(headers));
         return RestSupport.json(202, job);
@@ -208,6 +242,7 @@ public class ProjectResource {
                                     @Context HttpHeaders headers) {
         String validProjectId = RestSupport.requirePathParam(projectId, "projectId");
         ChangeJobDto input = OpenApiSchemaValidator.parseAndValidate(rawJson, "ChangeJob", ChangeJobDto.class);
+        requireStorageInitialized();
         JobDto job = jobCoordinator.submitChangeJob(
                 validProjectId, input, RestSupport.extractJobMetadata(headers));
         return RestSupport.json(202, job);

@@ -2,6 +2,7 @@ package edu.devcheck.server.rest;
 
 import edu.devcheck.server.dto.ApiDtos.HealthDto;
 import edu.devcheck.server.persistence.SchemaMigrator;
+import edu.devcheck.server.persistence.StartupInitializer;
 import edu.devcheck.server.support.ServerConfig;
 import jakarta.enterprise.context.RequestScoped;
 import jakarta.inject.Inject;
@@ -22,6 +23,9 @@ public class HealthResource {
     @Inject
     private SchemaMigrator schemaMigrator;
 
+    @Inject
+    private StartupInitializer startup;
+
     public HealthResource() {
     }
 
@@ -39,7 +43,7 @@ public class HealthResource {
     @Path("/ready")
     public Response ready() {
         String mode = ServerConfig.serverMode();
-        boolean dbUp = schemaMigrator.checkReadiness();
+        boolean dbUp = (startup == null || startup.initializeStorage()) && schemaMigrator.checkReadiness();
         if (dbUp) {
             return RestSupport.json(200, new HealthDto("UP", mode));
         }

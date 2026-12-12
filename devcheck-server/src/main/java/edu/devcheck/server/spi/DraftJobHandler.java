@@ -45,9 +45,8 @@ public interface DraftJobHandler extends AnalysisHandler<DraftJobHandler.Input, 
             if (code == null || code.isBlank()) {
                 throw new IllegalArgumentException("code must not be blank");
             }
-            if (draftHash == null || !draftHash.matches("^[a-f0-9]{64}$")) {
-                draftHash = HashingAndSanitizer.sha256Hex(code);
-            }
+            // The persisted digest must describe the returned code, even if a provider supplied a hash.
+            draftHash = HashingAndSanitizer.sha256Hex(code);
             sourceRefs = sourceRefs == null ? List.of() : List.copyOf(sourceRefs);
         }
 

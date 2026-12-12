@@ -22,7 +22,7 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 
 /**
- * Idempotent SQL schema migrator executing deploy/db/V1__init_schema.sql (packaged at /db/migration/V1__init_schema.sql).
+ * Applies the packaged, idempotent migrations before accepting traffic.
  */
 @ApplicationScoped
 public class SchemaMigrator {
@@ -58,19 +58,15 @@ public class SchemaMigrator {
     }
 
     public void applyMigration(DataSource dataSource) throws SQLException {
-        String sqlScript = loadMigrationSql();
-        String checksum = HashingAndSanitizer.sha256Hex(sqlScript);
-        List<String> statements = splitSqlStatements(sqlScript);
-
+        String initial = loadMigrationSql();
+        String history = loadScript("/db/migration/V2__mapping_history.sql");
         try (Connection conn = dataSource.getConnection()) {
             boolean originalAutoCommit = conn.getAutoCommit();
             try {
-                try (Statement stmt = conn.createStatement()) {
-                    for (String ddl : statements) {
-                        stmt.execute(ddl);
-                    }
+                runScript(conn, V1_SCRIPT_NAME, initial);
+                if (!hasMigration(conn, "V2__mapping_history.sql")) {
+                    runScript(conn, "V2__mapping_history.sql", history);
                 }
-                recordMigrationVersion(conn, V1_SCRIPT_NAME, checksum);
                 if (!originalAutoCommit) {
                     conn.commit();
                 }
@@ -90,13 +86,8 @@ public class SchemaMigrator {
     public boolean checkReadiness() {
         try {
             DataSource ds = dataSourceProvider.resolve();
-            if (!migrated.get()) {
-                synchronized (this) {
-                    if (!migrated.get()) {
-                        applyMigration(ds);
-                        migrated.set(true);
-                    }
-                }
+            if (!migrateIfNeeded()) {
+                return false;
             }
             try (Connection conn = ds.getConnection();
                  PreparedStatement ps = conn.prepareStatement("SELECT 1");
@@ -111,9 +102,13 @@ public class SchemaMigrator {
     }
 
     public static String loadMigrationSql() {
-        try (InputStream in = SchemaMigrator.class.getResourceAsStream(V1_CLASSPATH_LOCATION)) {
+        return loadScript(V1_CLASSPATH_LOCATION);
+    }
+
+    private static String loadScript(String path) {
+        try (InputStream in = SchemaMigrator.class.getResourceAsStream(path)) {
             if (in == null) {
-                throw new IllegalStateException("Migration script not found on classpath: " + V1_CLASSPATH_LOCATION);
+                throw new IllegalStateException("Migration script not found on classpath: " + path);
             }
             return new String(in.readAllBytes(), StandardCharsets.UTF_8);
         } catch (IOException e) {
@@ -140,15 +135,24 @@ public class SchemaMigrator {
         return statements;
     }
 
-    private static void recordMigrationVersion(Connection conn, String version, String checksum) throws SQLException {
-        String selectSql = "SELECT checksum FROM schema_migrations WHERE version = ?";
-        try (PreparedStatement select = conn.prepareStatement(selectSql)) {
-            select.setString(1, version);
-            try (ResultSet rs = select.executeQuery()) {
-                if (rs.next()) {
-                    return;
-                }
+    private static boolean hasMigration(Connection conn, String version) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement("SELECT 1 FROM schema_migrations WHERE version = ?")) {
+            ps.setString(1, version);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next();
             }
+        }
+    }
+
+    private static void runScript(Connection conn, String version, String script) throws SQLException {
+        try (Statement stmt = conn.createStatement()) {
+            for (String ddl : splitSqlStatements(script)) {
+                stmt.execute(ddl);
+            }
+        }
+        String checksum = HashingAndSanitizer.sha256Hex(script);
+        if (hasMigration(conn, version)) {
+            return;
         }
         String insertSql = "INSERT INTO schema_migrations (version, checksum, applied_at) VALUES (?, ?, ?)";
         try (PreparedStatement insert = conn.prepareStatement(insertSql)) {

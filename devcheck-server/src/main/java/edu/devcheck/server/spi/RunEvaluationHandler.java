@@ -1,7 +1,6 @@
 package edu.devcheck.server.spi;
 
 import edu.devcheck.contracts.DevCheckStates.AcceptanceStatus;
-import edu.devcheck.contracts.EvidenceExplanation;
 import edu.devcheck.server.dto.ApiDtos.CriterionDto;
 import edu.devcheck.server.dto.ApiDtos.MappingDto;
 import edu.devcheck.server.dto.ApiDtos.ProjectDto;
@@ -24,8 +23,7 @@ public interface RunEvaluationHandler {
             SnapshotDto snapshot,
             List<CriterionDto> criteria,
             List<MappingDto> mappings,
-            TestRunDto testRun,
-            EvidenceExplanation explanationProvider) {
+            TestRunDto testRun) {
         public Input {
             criteria = criteria == null ? List.of() : List.copyOf(criteria);
             mappings = mappings == null ? List.of() : List.copyOf(mappings);

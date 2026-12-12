@@ -28,7 +28,7 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 
 /**
- * In-process JPA + JDBC test harness executing the exact deploy/db/V1__init_schema.sql migration
+ * In-process JPA + JDBC test harness executing the packaged V1 and V2 migrations
  * against H2 in PostgreSQL compatibility mode with true REQUIRES_NEW short-transaction isolation.
  */
 final class TestServerStack implements AutoCloseable {

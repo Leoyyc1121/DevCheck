@@ -3,6 +3,7 @@ package edu.devcheck.server.repository;
 import com.fasterxml.jackson.core.type.TypeReference;
 import edu.devcheck.server.dto.ApiDtos.AcceptanceReportDto;
 import edu.devcheck.server.entity.AcceptanceReportEntity;
+import edu.devcheck.server.entity.TestRunEntity;
 import edu.devcheck.server.persistence.TransactionRunner;
 import edu.devcheck.server.spi.RunEvaluationHandler;
 import edu.devcheck.server.support.DevCheckJson;
@@ -34,13 +35,15 @@ public class AcceptanceReportRepository {
 
     public AcceptanceReportEntity persistInCurrentTx(EntityManager em,
                                                      String projectId,
-                                                     String runId,
+                                                     TestRunEntity run,
+                                                     int mappingVersion,
                                                      String snapshotId,
                                                      RunEvaluationHandler.EvaluatedReport evaluated) {
         AcceptanceReportEntity entity = new AcceptanceReportEntity(
                 HashingAndSanitizer.newId("accreport"),
                 projectId,
-                runId,
+                run,
+                mappingVersion,
                 snapshotId,
                 evaluated.acId(),
                 evaluated.revision(),
@@ -106,6 +109,10 @@ public class AcceptanceReportRepository {
                 entity.getDeterministicStatus(),
                 DevCheckJson.fromJson(entity.getReasonCodesJson(), STRING_LIST_TYPE),
                 DevCheckJson.fromJson(entity.getEvidenceIdsJson(), STRING_LIST_TYPE),
-                entity.getExplanation());
+                entity.getExplanation(),
+                entity.getMappingVersion(),
+                entity.getMappingVersion() == null ? null : entity.getRun().getStartedAt(),
+                entity.getMappingVersion() == null ? null : entity.getRun().getEndedAt(),
+                entity.getRun().getTestSuiteHash());
     }
 }

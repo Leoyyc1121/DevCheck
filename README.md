@@ -2,7 +2,7 @@
 
 DevCheck 面向交付 Java/Maven 项目的开发者。用户录入验收条件并选取源码，AI 起草 JUnit 5 测试，用户审核后在本机运行。软件根据真实测试报告判定通过、失败或缺少证据。用户也能比较 Git 基准分支和当前工作区，查看改动、可能影响及验证建议。
 
-需求分析和设计由项目负责人完成。当前基座已推送到 GitHub。组员按 [领取流程](docs/tasks.md#发布与领取) 从 [DEV-002 后端](https://github.com/Leoyyc1121/DevCheck/issues/1) 或 [DEV-003 桌面](https://github.com/Leoyyc1121/DevCheck/issues/2) 开始，两包可独立开发。其余 Issue 按 [Milestone](https://github.com/Leoyyc1121/DevCheck/milestones) 验收结果开工。
+需求分析和设计由项目负责人完成。[DEV-002 后端](https://github.com/Leoyyc1121/DevCheck/issues/1) 已合入主分支。[DEV-003 桌面](https://github.com/Leoyyc1121/DevCheck/issues/2) 和后续工作包请使用 [跨模块契约 0.2](docs/design.md#跨模块契约-02)。其余 Issue 按 [Milestone](https://github.com/Leoyyc1121/DevCheck/milestones) 验收结果开工。
 
 | 文档 | 内容 |
 | --- | --- |
@@ -19,7 +19,7 @@ DevCheck 面向交付 Java/Maven 项目的开发者。用户录入验收条件�
 .\mvnw.cmd -B -ntp clean verify
 ~~~
 
-macOS 和 Linux 使用 `./mvnw -B -ntp clean verify`。当前构建编译公共契约、打包 OpenAPI，并检查 HTTP 测试替身。
+macOS 和 Linux 使用 `./mvnw -B -ntp clean verify`。默认构建覆盖公共契约、HTTP 测试替身、服务端与运行环境单元测试，并打包 WAR。
 
 桌面端可先启动只监听本机的 HTTP 替身，另开终端访问健康接口。返回带有 `X-DevCheck-Mode: FIXTURE` 的固定样例，方便在后端实现前开发界面和错误反馈。
 
@@ -39,7 +39,7 @@ docker compose -f deploy/compose.dev.yaml up -d --wait
 docker compose -f deploy/compose.dev.yaml exec -T postgres pg_isready -U devcheck -d devcheck
 ~~~
 
-连接地址是 `jdbc:postgresql://127.0.0.1:55432/devcheck`，用户名为 `devcheck`。该 Compose 只提供开发数据库，真实 WAR 部署和联调属于 DEV-002。M4 再验收后端与数据库的完整容器化。
+连接地址是 `jdbc:postgresql://127.0.0.1:55432/devcheck`，用户名为 `devcheck`。开发 Compose 提供数据库。按 [集成套件说明](devcheck-it/README.md) 启动 WildFly 或运行 `./mvnw -pl devcheck-it -am verify -Pintegration`。M4 验收后端与数据库的完整容器化。
 
 ## 三个工程亮点
 

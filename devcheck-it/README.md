@@ -68,7 +68,7 @@ try (DevCheckRuntimeHarness harness = new DevCheckRuntimeHarness()) {
 
 ## 覆盖范围（`DevCheckPlatformIT`）
 
-1. **数据库迁移与健康检查**：校验 `V1__init_schema.sql` 的 11 张业务表与 `schema_migrations`；验证 `/api/health/live` 与 `/api/health/ready` 返回 `status: "UP", mode: "REAL"`（绝不返回 `FIXTURE`），以及数据库不可达时 `/api/health/ready` 返回 `503 DOWN`。
+1. **数据库迁移与健康检查**：校验 `V1__init_schema.sql` 的 11 张业务表、`V2__mapping_history.sql` 的映射版本与 `schema_migrations`；验证 `/api/health/live` 与 `/api/health/ready` 返回 `status: "UP", mode: "REAL"`（绝不返回 `FIXTURE`），以及数据库不可达时 `/api/health/ready` 返回 `503 DOWN`。
 2. **项目 CRUD 与严格 OpenAPI 校验**：创建/列表/详情查询、未知项目 `404 NOT_FOUND`、坏 JSON / 空白字段 / 未知额外字段（`additionalProperties: false`）返回 `400 INVALID_INPUT`，所有响应均对照 `/openapi.json` 实时校验 Schema。
 3. **AC-03 与 AC-04 版本不可变性**：`expectedRevision=0` 创建 rev 1、重复创建 `409 SNAPSHOT_CONFLICT`、空文本 `400`、`expectedRevision=1` 演进到 rev 2、过期版本更新 `409`、同时读取最新与 `?revision=1` 历史版本；不可变源码快照 `S1`/`S2` 独立保存不覆盖；按 `acId` 与 `revision` 保存和筛选人工确认映射。
 4. **M1 生产模式未实现处理器保护**：默认启动模式下 `POST /draft-jobs`、`POST /change-jobs`、`POST /runs` 均返回 `503 NOT_IMPLEMENTED`（绝不伪造替身成功响应），`GET /acceptance-reports` 与 `GET /change-reports` 真实查询 PostgreSQL。

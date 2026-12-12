@@ -1,9 +1,6 @@
 package edu.devcheck.server.support;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
+import edu.devcheck.contracts.ContentHashes;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
@@ -22,13 +19,7 @@ public final class HashingAndSanitizer {
     }
 
     public static String sha256Hex(String content) {
-        try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            byte[] bytes = digest.digest(content.getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(bytes);
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 not available", e);
-        }
+        return ContentHashes.utf8(content);
     }
 
     public static String newId(String prefix) {

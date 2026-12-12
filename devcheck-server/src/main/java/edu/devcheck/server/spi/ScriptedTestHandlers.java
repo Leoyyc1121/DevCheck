@@ -3,7 +3,6 @@ package edu.devcheck.server.spi;
 import edu.devcheck.contracts.AnalysisHandler;
 import edu.devcheck.contracts.DevCheckStates.AcceptanceStatus;
 import edu.devcheck.contracts.DevCheckStates.EvidenceReason;
-import edu.devcheck.contracts.EvidenceExplanation;
 import edu.devcheck.server.dto.ApiDtos.CriterionDto;
 import edu.devcheck.server.dto.ApiDtos.MappingDto;
 import edu.devcheck.server.dto.ApiDtos.ReportFileDto;
@@ -145,22 +144,6 @@ public final class ScriptedTestHandlers {
                 String explanationText = "Deterministic evaluation for " + criterion.acId()
                         + "@rev" + criterion.revision() + ": " + status.name();
                 String validationStatus = "DETERMINISTIC_FALLBACK";
-                if (input.explanationProvider() != null) {
-                    EvidenceExplanation.Explanation candidate = input.explanationProvider().explain(
-                            new EvidenceExplanation.Facts(
-                                    criterion.acId(),
-                                    run.snapshotId(),
-                                    run.runId(),
-                                    status,
-                                    reasons,
-                                    reportEvidences));
-                    if (candidate != null && candidate.text() != null && !candidate.text().isBlank()
-                            && reportEvidences.containsAll(candidate.evidenceIds())) {
-                        explanationText = candidate.text();
-                        validationStatus = "VALIDATED_PROVIDER";
-                    }
-                }
-
                 reports.add(new RunEvaluationHandler.EvaluatedReport(
                         criterion.acId(),
                         criterion.revision(),

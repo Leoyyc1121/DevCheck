@@ -9,6 +9,8 @@ import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.core.MultivaluedHashMap;
 import jakarta.ws.rs.core.MultivaluedMap;
 import jakarta.ws.rs.core.Response;
+import edu.devcheck.server.persistence.SchemaMigrator;
+import org.h2.jdbcx.JdbcDataSource;
 import org.junit.jupiter.api.Test;
 
 import javax.sql.DataSource;
@@ -31,6 +33,38 @@ class VersionedStorageAndRestContractTest {
     private static final String SHA_A = "a".repeat(64);
     private static final String SHA_B = "b".repeat(64);
     private static final String COMMIT_SHA = "c".repeat(40);
+
+    @Test
+    void upgradesExistingV1MappingsWithoutLosingReviewedKeys() throws Exception {
+        String url = "jdbc:h2:mem:legacy_" + java.util.UUID.randomUUID()
+                + ";MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1";
+        JdbcDataSource legacy = new JdbcDataSource();
+        legacy.setURL(url);
+        legacy.setUser("sa");
+        legacy.setPassword("");
+        try (var connection = legacy.getConnection(); var sql = connection.createStatement()) {
+            for (String statement : SchemaMigrator.splitSqlStatements(SchemaMigrator.loadMigrationSql())) {
+                sql.execute(statement);
+            }
+            sql.execute("INSERT INTO projects(id, name, created_at) VALUES ('p','legacy',CURRENT_TIMESTAMP)");
+            sql.execute("INSERT INTO acceptance_criteria VALUES ('a','p','AC',1,'price','[]',CURRENT_TIMESTAMP)");
+            sql.execute("INSERT INTO acceptance_mappings VALUES "
+                    + "('m','p','AC',1,'[\"A#old\"]','reviewer',CURRENT_TIMESTAMP,0)");
+        }
+        try (TestServerStack upgraded = TestServerStack.restartOnExistingUrl(url, 2, 5000)) {
+            var old = upgraded.projectRepository.findMappings("p", "AC", 1).getFirst();
+            assertEquals(1, old.mappingVersion());
+            assertEquals("A#old", old.requiredTestcaseKeys().getFirst());
+            upgraded.projectResource.saveMapping("p", """
+                    {"acId":"AC","revision":1,"requiredTestcaseKeys":["A#new"],"reviewer":"r","mappingVersion":1}
+                    """);
+        }
+        try (TestServerStack restarted = TestServerStack.restartOnExistingUrl(url, 2, 5000)) {
+            var history = restarted.projectRepository.mappingHistory("p", "AC", 1);
+            assertEquals(2, history.size());
+            assertEquals("A#new", history.getLast().requiredTestcaseKeys().getFirst());
+        }
+    }
 
     @Test
     void healthLiveAndReadyReflectRealDatabaseConnectivityAndNeverReturnFixture() throws Exception {

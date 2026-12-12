@@ -63,10 +63,10 @@ interface DraftValidator {
 | AcceptanceCriterion | projectId、stableId、revision、text、selectedFiles；项目内 stableId + revision 唯一 |
 | SourceSnapshot | projectId、id、manifest、contentHashes、selectedChunks；不可变 |
 | TestDraft | id、snapshotId、AC revision、model/provenance、code、draftHash、REVIEW_REQUIRED/APPROVED/REJECTED |
-| AcceptanceMapping | AC revision、requiredTestcaseKeys、reviewer、reviewedAt；必需测试必须非空才可能 VERIFIED |
+| AcceptanceMapping | AC revision、mappingVersion、requiredTestcaseKeys、reviewer、reviewedAt；必需测试必须非空才可能 VERIFIED |
 | TestRun | id、snapshotId、testSuiteHash、startedAt/endedAt、exitCode、runStatus、完整性与前后 hash |
 | TestEvidence | runId、relativeReportPath、reportHash、testcaseKey、原始 XML 与解析状态；限制大小/禁外部实体 |
-| AcceptanceReport | snapshotId、AC revision、runId、deterministicStatus、evidenceIds、explanation 及解释校验结果 |
+| AcceptanceReport | snapshotId、AC revision、mappingVersion、runId、deterministicStatus、evidenceIds、explanation 及解释校验结果 |
 | AnalysisJob | jobId、type、idempotencyKey、status、startedAt/deadline、version、error；唯一请求键 |
 | ChangeReport | baselineCommitSha、workingTreeSnapshotId、diff facts、possible impacts、建议及来源 ID |
 | AuditEvent | projectId、jobId、动作、时间、脱敏结果；与对应结果同事务保存 |
@@ -85,7 +85,9 @@ JPA 乐观版本处理冲突，结果写入与审计同一事务；单 PostgreSQ
 | POST /api/projects/{id}/snapshots | 保存明确选择的内容与 manifest |
 | POST /api/projects/{id}/draft-jobs | 以 snapshot、AC revision 申请测试草稿 |
 | GET /api/jobs/{jobId} | 查询有限状态异步模型任务 |
-| POST /api/projects/{id}/mappings | 保存人工确认的 AC → testcase 映射 |
+| GET /api/projects/{id}/drafts | 列出项目的历史草稿 |
+| POST /api/projects/{id}/mappings | 保存带版本检查的人工映射 |
+| GET /api/projects/{id}/mappings/history | 指定 acId 和 revision，按版本读取映射历史 |
 | POST /api/projects/{id}/runs | 上传原始报告与运行元数据，服务器重新校验并判定 |
 | GET /api/projects/{id}/acceptance-reports | 获取对应版本的确定性验收及合规解释 |
 | POST /api/projects/{id}/change-jobs | 上传差异事实、baseline SHA 与工作区快照，生成建议 |
@@ -100,6 +102,31 @@ JPA 乐观版本处理冲突，结果写入与审计同一事务；单 PostgreSQ
 - OpenAPI 在 `devcheck-contracts/src/main/resources/openapi.json`，测试替身在 `devcheck-contracts/src/test/`。job 从提交端点返回 `202` 和 `jobId`，客户端查询 job，成功后读取 `draft` 或 `changeReport`。共享 Java 作业与解释接口在 `devcheck-contracts/src/main/java/`。
 - testcase key 的基础形式为 `全限定类名#XML testcase.name`，保留参数化名称原样。若某运行出现重复 key，先判作映射歧义并显示缺少证据。`complete` 与源码/测试 hash、报告 hash、运行状态一同决定 run 是否可信。相同 `runId` + 同请求幂等返回已有报告，内容冲突返回 409。模型解释失败时仅回退解释字段。
 - 准备 10 个评估场景和预期的原始样本计划，约定单条 AC、所需源码、编译判据、引用集合和不允许的通过陈述。M3 在真实产品上冻结评估集版本，M4 用同一组场景进行实际评估。
+
+## 跨模块契约 0.2
+
+[OpenAPI](../devcheck-contracts/src/main/resources/openapi.json) 定义 19 个 HTTP 操作。桌面端使用 [HTTP 样例](../devcheck-contracts/src/test/resources/http-fixtures.json) 与 [共享摘要工具](../devcheck-contracts/src/main/java/edu/devcheck/contracts/ContentHashes.java)。JPA 实体与仓储留在 WAR 内。替身返回固定样例，编辑、重试与重启用真实服务验证。
+
+### 文件与摘要
+
+- 本机校验根目录、符号链接及排除项后再调用 `ContentHashes.relativePath`。项目相对路径统一使用 `/`，保留大小写，拒绝空段、点段、绝对路径和规范化重名。片段路径必须在 manifest 内，sourceId 在本次请求内唯一。客户端根据同一份文件内容计算摘要并提取片段，服务端校验清单归属。
+- `sha256(byte[])` 对磁盘原始字节计算摘要。草稿和上传的 XML 文本用 `utf8(String)`，固定 UTF-8，保留换行和 BOM。输出 64 位小写十六进制。换行改变会使摘要改变。XML 读取后到上传、服务端重算前都保留原文。
+- `manifest(Map<路径,文件摘要>)` 先规范路径，按 Java String 自然序排列。每项编码为 UTF-8 路径、单字节 0、十六进制摘要、单字节 LF，拼接后取 SHA-256。[跨平台测试向量](../devcheck-contracts/src/test/java/edu/devcheck/contracts/ContentHashesTest.java) 固定预期值。
+- `sourceHashBefore/After` 覆盖生产源码、构建文件和选定配置的同一清单，前值应与快照 manifest 重算值一致。`testSuiteHash` 是批准运行时的测试源清单，写入的草稿按实际目标路径只计一次。`testHashBefore/After` 覆盖同一范围。`workingTreeSnapshotId` 对 Git 分析范围内当前存在的文本文件清单计算，包含测试和未跟踪文件。删除事实另存于 changes，与 baselineCommitSha 共同解读。
+- DEV-003 在执行前后计算摘要，DEV-005 再次核对快照、套件和 `reports[].sha256`。任何不一致都禁止判定为 VERIFIED。DEV-002 的脚本处理器只用于平台测试。
+
+### 需求、映射与运行
+
+1. 桌面重开项目后恢复 AC 和最新快照，调用 `GET /api/projects/{projectId}/drafts` 列出历史草稿。依据 snapshotId 与 AC revision 标明过期。写入、运行前重新核对本地文件并请求授权。
+2. 每个 `(projectId, acId, revision)` 有独立的 `mappingVersion`。第一次 POST 省略此字段或传 0，结果为 1。修改时传读取的版本，成功后加 1。内容和审核人完全相同的重试返回已有版本。过期修改返回 409，刷新后由用户重新确认。允许空映射，判定为缺证据。
+3. GET mappings 默认每条当前 AC 只返回最新映射。用 `mappings/history?acId=AC-1&revision=1` 按升序恢复明确版本。V2 迁移把 V1 映射保留为版本 1。旧报告缺少映射版本时显示来源未知，禁止推断为当前结果。
+4. `POST /runs` 的 criteria 数组元素携带 acId、revision 和 mappingVersion，0 表示当时无映射。新运行遇到版本冲突时返回 409，禁止自动换用新映射提交旧结果。旧客户端缺字段时以服务端读取的最新映射为准。`startedAt`、`endedAt` 为 Runner 采集的 UTC ISO-8601 时间，成对上传，结束时间不得早于开始。缺失时按未知处理。查询报告返回绑定的映射版本、`testSuiteHash` 和可用的起止时间，供桌面端核对当前测试文件是否发生变化。
+5. 同一 runId 和请求重放返回原结果。`RunEvaluationHandler` 只计算确定性结论和保底文案。服务端将运行、证据、结论和审计原子提交后，在事务外调用 `EvidenceExplanation`。DEV-004 的 Provider 设置网络超时并验证回复与 Facts 一致。服务端复查引用，只在新事务中更新合规解释。失败时原结论和文案仍可读。DEV-003 用后台请求处理等待，必要时按 runId 查询。
+6. 旧报告与当前 AC、映射版本、快照或测试套件不一致时只在历史中展示。未知元数据按缺少证据处理。
+
+### 变更与历史来源
+
+DEV-006 为每个片段分配唯一 sourceId，输出 `sources[].path/startLine/text`。DEV-008 将这些片段和 `criteria: [{acId, revision}]` 随 ChangeJob 提交。省略或空列表代表本次没有选取 AC。服务端按项目和精确版本解析需求正文，交给 DEV-007 的 `ChangeJobHandler.Input.criteria()`。请求幂等指纹包含版本选择。改动和影响仅引用随请求提交的来源，建议也须由 DEV-007 校验。历史报告和成功作业均从已保存的作业请求恢复 sources 与 criteria。桌面端按本报告的 ID 导航，文件变化时展示归档片段，旧数据缺失时显示不可定位。
 
 ## 运行时 AI 契约
 

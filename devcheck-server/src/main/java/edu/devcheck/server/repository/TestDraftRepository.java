@@ -10,6 +10,7 @@ import edu.devcheck.server.support.DevCheckJson;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 
 import java.time.Instant;
 import java.util.List;
@@ -62,14 +63,17 @@ public class TestDraftRepository {
     }
 
     public List<DraftDto> findByProject(String projectId) {
-        return tx.inRequiredTx(em -> em.createQuery(
+        return tx.inRequiredTx(em -> {
+            ProjectRepository.requireProject(em, projectId, LockModeType.NONE);
+            return em.createQuery(
                         "SELECT d FROM TestDraftEntity d WHERE d.projectId = :pid ORDER BY d.createdAt ASC, d.id ASC",
                         TestDraftEntity.class)
                 .setParameter("pid", projectId)
                 .getResultList()
                 .stream()
                 .map(TestDraftRepository::toDraftDto)
-                .toList());
+                .toList();
+        });
     }
 
     public static DraftDto toDraftDto(TestDraftEntity entity) {

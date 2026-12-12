@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "DevCheck local HTTP contract",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "description": "Development fixture responses are examples. A production server must base run states on real evidence."
   },
   "servers": [
@@ -375,7 +375,7 @@
                 "manifest": [
                   {
                     "path": "src/main/java/demo/Price.java",
-                    "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                    "sha256": "579a300c3f77ea01c6102253838192e31dc1d231b2c853b211f9f1c232b07c4a"
                   }
                 ],
                 "chunks": [
@@ -403,7 +403,7 @@
                   "manifest": [
                     {
                       "path": "src/main/java/demo/Price.java",
-                      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                      "sha256": "579a300c3f77ea01c6102253838192e31dc1d231b2c853b211f9f1c232b07c4a"
                     }
                   ],
                   "chunks": [
@@ -482,7 +482,7 @@
                   "manifest": [
                     {
                       "path": "src/main/java/demo/Price.java",
-                      "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                      "sha256": "579a300c3f77ea01c6102253838192e31dc1d231b2c853b211f9f1c232b07c4a"
                     }
                   ],
                   "chunks": [
@@ -561,7 +561,8 @@
                   "requiredTestcaseKeys": [
                     "demo.PriceTest#rejectsNegative"
                   ],
-                  "reviewer": "fixture-reviewer"
+                  "reviewer": "fixture-reviewer",
+                  "mappingVersion": 1
                 }
               }
             }
@@ -640,9 +641,30 @@
                     "requiredTestcaseKeys": [
                       "demo.PriceTest#rejectsNegative"
                     ],
-                    "reviewer": "fixture-reviewer"
+                    "reviewer": "fixture-reviewer",
+                    "mappingVersion": 1
                   }
                 ]
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Project not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
               }
             }
           }
@@ -772,7 +794,7 @@
                     "status": "REVIEW_REQUIRED",
                     "relativeTestPath": "src/test/java/demo/PriceTest.java",
                     "code": "package demo;",
-                    "draftHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                    "draftHash": "579a300c3f77ea01c6102253838192e31dc1d231b2c853b211f9f1c232b07c4a",
                     "sourceRefs": [
                       "src-price-1"
                     ]
@@ -823,27 +845,30 @@
               "example": {
                 "runId": "run-demo",
                 "snapshotId": "snapshot-demo",
-                "testSuiteHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-                "sourceHashBefore": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-                "sourceHashAfter": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-                "testHashBefore": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-                "testHashAfter": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "testSuiteHash": "8870408fa2792b454995369546984dd364e9dabb19fd1efea2e13945ef80f9cd",
+                "sourceHashBefore": "864de68ea389e19b5af0da2c041b3295000047e3b6c047180a8b8b2558e95469",
+                "sourceHashAfter": "864de68ea389e19b5af0da2c041b3295000047e3b6c047180a8b8b2558e95469",
+                "testHashBefore": "8870408fa2792b454995369546984dd364e9dabb19fd1efea2e13945ef80f9cd",
+                "testHashAfter": "8870408fa2792b454995369546984dd364e9dabb19fd1efea2e13945ef80f9cd",
                 "complete": true,
                 "exitCode": 0,
                 "runStatus": "FINISHED",
                 "criteria": [
                   {
                     "acId": "AC-DEMO-01",
-                    "revision": 1
+                    "revision": 1,
+                    "mappingVersion": 1
                   }
                 ],
                 "reports": [
                   {
                     "path": "target/surefire-reports/TEST-demo.PriceTest.xml",
-                    "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                    "sha256": "55a2c4dabbdd641e56e0ce28262e1d43b8fff7534ced8580f39ba573eca56f2c",
                     "xml": "<testsuite/>"
                   }
-                ]
+                ],
+                "startedAt": "2026-12-11T00:00:00Z",
+                "endedAt": "2026-12-11T00:00:05Z"
               }
             }
           }
@@ -870,7 +895,11 @@
                     "evidenceIds": [
                       "evidence-fixture-1"
                     ],
-                    "explanation": "Fixture response"
+                    "explanation": "Fixture response",
+                    "mappingVersion": 1,
+                    "testSuiteHash": "8870408fa2792b454995369546984dd364e9dabb19fd1efea2e13945ef80f9cd",
+                    "startedAt": "2026-12-11T00:00:00Z",
+                    "endedAt": "2026-12-11T00:00:05Z"
                   }
                 ]
               }
@@ -987,7 +1016,11 @@
                     "evidenceIds": [
                       "evidence-fixture-1"
                     ],
-                    "explanation": "Fixture response"
+                    "explanation": "Fixture response",
+                    "mappingVersion": 1,
+                    "testSuiteHash": "8870408fa2792b454995369546984dd364e9dabb19fd1efea2e13945ef80f9cd",
+                    "startedAt": "2026-12-11T00:00:00Z",
+                    "endedAt": "2026-12-11T00:00:05Z"
                   }
                 ]
               }
@@ -1050,6 +1083,12 @@
                     "path": "src/main/java/demo/Price.java",
                     "startLine": 1,
                     "text": "package demo;"
+                  }
+                ],
+                "criteria": [
+                  {
+                    "acId": "AC-DEMO-01",
+                    "revision": 1
                   }
                 ]
               }
@@ -1191,9 +1230,169 @@
                           "src-price-1"
                         ]
                       }
+                    ],
+                    "sources": [
+                      {
+                        "sourceId": "src-price-1",
+                        "path": "src/main/java/demo/Price.java",
+                        "startLine": 1,
+                        "text": "package demo;"
+                      }
+                    ],
+                    "criteria": [
+                      {
+                        "acId": "AC-DEMO-01",
+                        "revision": 1
+                      }
                     ]
                   }
                 ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{projectId}/drafts": {
+      "get": {
+        "summary": "List saved drafts in project order",
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Draft"
+                  }
+                },
+                "example": [
+                  {
+                    "draftId": "draft-demo",
+                    "snapshotId": "snapshot-demo",
+                    "acId": "AC-DEMO-01",
+                    "revision": 1,
+                    "status": "REVIEW_REQUIRED",
+                    "relativeTestPath": "src/test/java/demo/PriceTest.java",
+                    "code": "package demo;",
+                    "draftHash": "579a300c3f77ea01c6102253838192e31dc1d231b2c853b211f9f1c232b07c4a",
+                    "sourceRefs": [
+                      "src-price-1"
+                    ]
+                  }
+                ]
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Project not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{projectId}/mappings/history": {
+      "get": {
+        "summary": "Read mapping versions for a single AC revision",
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "acId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": true
+          },
+          {
+            "name": "revision",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Mapping"
+                  }
+                },
+                "example": [
+                  {
+                    "acId": "AC-DEMO-01",
+                    "revision": 1,
+                    "requiredTestcaseKeys": [
+                      "demo.PriceTest#rejectsNegative"
+                    ],
+                    "reviewer": "fixture-reviewer",
+                    "mappingVersion": 1
+                  }
+                ]
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Project not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
               }
             }
           }
@@ -1260,7 +1459,8 @@
         "properties": {
           "name": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "maxLength": 512
           }
         }
       },
@@ -1275,11 +1475,13 @@
         "properties": {
           "projectId": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "maxLength": 128
           },
           "name": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "maxLength": 512
           },
           "createdAt": {
             "type": "string",
@@ -1322,7 +1524,8 @@
         "properties": {
           "acId": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "maxLength": 128
           },
           "text": {
             "type": "string",
@@ -1353,7 +1556,8 @@
         "properties": {
           "acId": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "maxLength": 128
           },
           "revision": {
             "type": "integer",
@@ -1452,7 +1656,8 @@
         "properties": {
           "snapshotId": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "maxLength": 128
           },
           "manifest": {
             "type": "array",
@@ -1481,11 +1686,13 @@
         "properties": {
           "snapshotId": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "maxLength": 128
           },
           "acId": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "maxLength": 128
           },
           "revision": {
             "type": "integer",
@@ -1493,7 +1700,8 @@
           },
           "idempotencyKey": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "maxLength": 256
           }
         }
       },
@@ -1514,15 +1722,18 @@
         "properties": {
           "draftId": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "maxLength": 128
           },
           "snapshotId": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "maxLength": 128
           },
           "acId": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "maxLength": 128
           },
           "revision": {
             "type": "integer",
@@ -1538,7 +1749,8 @@
           },
           "relativeTestPath": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "maxLength": 1024
           },
           "code": {
             "type": "string",
@@ -1568,7 +1780,8 @@
         "properties": {
           "jobId": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "maxLength": 128
           },
           "status": {
             "type": "string",
@@ -1610,7 +1823,8 @@
         "properties": {
           "acId": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "maxLength": 128
           },
           "revision": {
             "type": "integer",
@@ -1620,12 +1834,19 @@
             "type": "array",
             "items": {
               "type": "string",
-              "minLength": 1
+              "minLength": 1,
+              "maxLength": 512
             }
           },
           "reviewer": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "maxLength": 256
+          },
+          "mappingVersion": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "POST expects the version read by the reviewer (omit or 0 on create). Responses carry the persisted version."
           }
         }
       },
@@ -1640,7 +1861,8 @@
         "properties": {
           "path": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "maxLength": 1024
           },
           "sha256": {
             "type": "string",
@@ -1672,11 +1894,13 @@
         "properties": {
           "runId": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "maxLength": 128
           },
           "snapshotId": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "maxLength": 128
           },
           "testSuiteHash": {
             "type": "string",
@@ -1727,11 +1951,17 @@
               "properties": {
                 "acId": {
                   "type": "string",
-                  "minLength": 1
+                  "minLength": 1,
+                  "maxLength": 128
                 },
                 "revision": {
                   "type": "integer",
                   "minimum": 0
+                },
+                "mappingVersion": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Version confirmed for this run. Use 0 for no mapping."
                 }
               }
             }
@@ -1741,6 +1971,16 @@
             "items": {
               "$ref": "#/components/schemas/ReportFile"
             }
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "UTC timestamp from the local runner. Send both timestamps or omit both."
+          },
+          "endedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "UTC timestamp from the local runner. Send both timestamps or omit both."
           }
         }
       },
@@ -1760,15 +2000,18 @@
         "properties": {
           "runId": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "maxLength": 128
           },
           "snapshotId": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "maxLength": 128
           },
           "acId": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "maxLength": 128
           },
           "revision": {
             "type": "integer",
@@ -1799,6 +2042,25 @@
           "explanation": {
             "type": "string",
             "minLength": 1
+          },
+          "mappingVersion": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Frozen at evaluation. Absent for reports before V2."
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "UTC timestamp from the local runner. Send both timestamps or omit both."
+          },
+          "endedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "UTC timestamp from the local runner. Send both timestamps or omit both."
+          },
+          "testSuiteHash": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
           }
         }
       },
@@ -1906,11 +2168,13 @@
           },
           "workingTreeSnapshotId": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "maxLength": 128
           },
           "idempotencyKey": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "maxLength": 256
           },
           "changes": {
             "type": "array",
@@ -1929,6 +2193,29 @@
             "items": {
               "$ref": "#/components/schemas/SourceChunk"
             }
+          },
+          "criteria": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "acId",
+                "revision"
+              ],
+              "properties": {
+                "acId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "revision": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "description": "Immutable AC revisions selected for change analysis."
           }
         }
       },
@@ -1967,7 +2254,8 @@
         "properties": {
           "reportId": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "maxLength": 128
           },
           "baselineCommitSha": {
             "type": "string",
@@ -1975,7 +2263,8 @@
           },
           "workingTreeSnapshotId": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "maxLength": 128
           },
           "changes": {
             "type": "array",
@@ -1993,6 +2282,35 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Suggestion"
+            }
+          },
+          "criteria": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "acId",
+                "revision"
+              ],
+              "properties": {
+                "acId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "revision": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "description": "Immutable AC revisions selected for change analysis."
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SourceChunk"
             }
           }
         }
