@@ -187,14 +187,14 @@ devcheck-server/ 的共享资源/持久化/作业基础，deploy/db/ 实际迁�
 
 ### 完成条件
 
-- [ ] 使用 `deploy/compose.dev.yaml` 或可访问的独立 PostgreSQL，记录启动、迁移和连通证据。
-- [ ] 真实部署Jakarta EE REST/CDI/JPA与PostgreSQL，打通项目、AC revision、不可变源码快照、测试草稿/执行/映射/验收报告/变更报告存储。
-- [ ] 所有历史记录绑定项目、快照、AC版本、runId/hash或baseline SHA；重启可恢复，不用最新内容覆盖历史。
-- [ ] 实现有界模型作业平台与固定SPI：幂等键、QUEUED/RUNNING/SUCCEEDED/FAILED/TIMEOUT、并发/期限和查询；处理器以基座脚本替身独立测试。
-- [ ] 项目、历史 AC、最新快照与映射可按契约查询和恢复。尚未实现处理器的路由返回约定的不可用响应，通用作业和仓储仍可独立检查。
-- [ ] 外部模型等待放事务外；结果与审计同短事务提交；异常时共同回滚，重复请求不产生两份结果。
-- [ ] 明确尚未实现的功能处理器为NOT_IMPLEMENTED；禁止在生产模式返回替身成功报告。
-- [ ] 提供真实REST/PostgreSQL集成测试、部署/健康检查、启动清理流程，供M2业务处理器与M4测试工作包直接复用。
+- [x] 使用 `deploy/compose.dev.yaml` 或可访问的独立 PostgreSQL，记录启动、迁移和连通证据。
+- [x] 真实部署Jakarta EE REST/CDI/JPA与PostgreSQL，打通项目、AC revision、不可变源码快照、测试草稿/执行/映射/验收报告/变更报告存储。
+- [x] 所有历史记录绑定项目、快照、AC版本、runId/hash或baseline SHA；重启可恢复，不用最新内容覆盖历史。
+- [x] 实现有界模型作业平台与固定SPI：幂等键、QUEUED/RUNNING/SUCCEEDED/FAILED/TIMEOUT、并发/期限和查询；处理器以基座脚本替身独立测试。
+- [x] 项目、历史 AC、最新快照与映射可按契约查询和恢复。尚未实现处理器的路由返回约定的不可用响应，通用作业和仓储仍可独立检查。
+- [x] 外部模型等待放事务外；结果与审计同短事务提交；异常时共同回滚，重复请求不产生两份结果。
+- [x] 明确尚未实现的功能处理器为NOT_IMPLEMENTED；禁止在生产模式返回替身成功报告。
+- [x] 提供真实REST/PostgreSQL集成测试、部署/健康检查、启动清理流程，供M2业务处理器与M4测试工作包直接复用。
 
 ### 独立检查方式
 
@@ -216,13 +216,13 @@ M2的AI、证据工作包可各自注册处理器和复用仓储；不需要补�
 
 ### 真实完成记录
 
-- 实际改动：未开始
-- 实际检查与结果：未运行
-- entryGate与输入检查：未验收
-- AC满足情况：未验收
-- 真实commit/PR：未产生
-- 人工复核与Milestone接受：未进行
-- 遗留问题：待记录
+- 实际改动：根 `pom.xml`（注册 `devcheck-server`、`devcheck-it` 模块与 `-Pintegration`）、`deploy/db/V1__init_schema.sql`（11 张领域表与 `schema_migrations`）、`devcheck-server/`（Jakarta EE 10 REST 17 个端点、严格 OpenAPI Schema 校验、11 个领域实体与公开仓储、有界异步作业协调器与短事务原子提交、公开处理器注册 SPI 及测试开关隔离的 `ScriptedTestHandlers`）、`devcheck-it/`（WildFly `35.0.1.Final` + PostgreSQL `16` 运行时引导与配置补丁器、`scripts/dev-env.sh` 独立启停脚本、`README.md` 及 `DevCheckPlatformIT` 全栈集成套件）；未改动 `devcheck-contracts/`、`deploy/compose.dev.yaml` 与桌面模块。
+- 实际检查与结果：`JAVA_HOME=/Library/Java/JavaVirtualMachines/jdk-25.jdk/Contents/Home ./mvnw -B -ntp clean test` 退出码 `0`（Surefire `17` 通过：`devcheck-contracts` 3、`devcheck-server` 10、`devcheck-it` 4，失败 `0`、错误 `0`、跳过 `0`）；`DEV_CHECK_DB_PASSWORD=<REDACTED> JAVA_HOME=/Library/Java/JavaVirtualMachines/jdk-25.jdk/Contents/Home ./mvnw -B -ntp -pl devcheck-it -am verify -Pintegration` 退出码 `0`（Reactor Surefire `17` 通过，Failsafe `DevCheckPlatformIT` `7` 通过，失败 `0`、错误 `0`、跳过 `0`）；`./devcheck-it/scripts/dev-env.sh start|status|stop` 实测 `/api/health/live` 与 `/api/health/ready` 返回 `200 UP`（`mode: REAL`）。证据见 [DEV-002 验证记录](../evidence/M1/DEV-002/verification.md) 与 [脱敏测试摘要](../evidence/M1/DEV-002/test-and-it-summary.txt)。
+- entryGate与输入检查：已核验通过。发布前基座（`84ecf72`）可构建，`devcheck-contracts` 的 DTO/SPI、`openapi.json`（17 个操作）、HTTP 样例及 `deploy/compose.dev.yaml`（PostgreSQL `16.16`）均完备可用，本包独立于 `DEV-003` 完成全部后端与数据库验证。
+- AC满足情况：`AC-03`、`AC-04`、`AC-17`、`AC-18`、`AC-19` 在 `DEV-002` 后端平台独立检查范围内均已实测通过（其中通用异步作业状态机、并发超时隔离、幂等键与短事务结果+审计共同回滚通过显式测试开关 `-Ddevcheck.test.handlers=enabled` 在真实 WildFly 35 + PostgreSQL 16 上验证；默认生产模式严格返回 `503 NOT_IMPLEMENTED`）。涉及 JavaFX 桌面端及 M2 真实模型/证据引擎的跨包闭环留待对应阶段集成验收。
+- 真实commit/PR：分支 `origin/feature/dev-002-data-job-platform`，实现提交 `9f7bb33`（`9f7bb33aa71a72804a2ba94c43fceea49941b221`，补丁 [9f7bb33.patch](../evidence/M1/DEV-002/9f7bb33.patch)），证据提交 `c6f6c00`（`c6f6c006e534ddbd5cffdf0c0e09bffab7280e2e`），已创建 [PR #12](https://github.com/Leoyyc1121/DevCheck/pull/12)（`Closes #1`，待 `part3` 复核与 M1 阶段集成验收）。
+- 人工复核与Milestone接受：待 M1 阶段集成与 `part3` 复核（待同阶段 `DEV-003` 合并接线后统一记录至 `evidence/M1/acceptance.md`）。
+- 遗留问题：本包范围内无已知缺陷；真实草稿生成（`DEV-004`）、Surefire 确定性验收引擎（`DEV-005`）与变更建议处理器（`DEV-007`）按计划在 M2/M3 注册接入前保持 `503 NOT_IMPLEMENTED`。
 
 ## DEV-003
 

@@ -79,9 +79,13 @@ AC 的硬边界是人工批准本机写入/执行、实际报告与源码/测试
 
 ### Issue DEV-002
 
-状态：待开始。
+状态：已完成独立实施、验证与 PR 提交（[PR #12](https://github.com/Leoyyc1121/DevCheck/pull/12)），待 `part3` 复核与 M1 阶段集成验收。
 
-开始后在本节填写 1–3 段摘要。 [工作包](tasks.md#dev-002)
+`part2` 领取 [工作包 DEV-002](tasks.md#dev-002)，委托多智能体按“服务端实现（`server`）→ 真实运行时集成（`it-runner`）→ 独立只读审查（`verifier`）→ 留证归档（`docs-evidence`）”协作完成 Jakarta EE 10 数据平台、版本化存储与有界异步作业框架。实施严格遵守冻结契约与人工边界：不修改 `devcheck-contracts`、`deploy/compose.dev.yaml` 及桌面模块范围，不在代码、配置或日志中硬编码数据库密码。团队采纳 `deploy/db/V1__init_schema.sql` 一次建齐 `design.md` 规定的 11 张领域表并在 WAR 启动时幂等迁移，公开实体仓储、`AnalysisHandlerRegistry` 及 `DraftJobHandler`、`ChangeJobHandler`、`RunEvaluationHandler` 扩展端口供 M2/M3 直接复用；同时采纳严格的生产防伪边界——默认启动未注册业务处理器时对 `POST /draft-jobs`、`POST /change-jobs` 和 `POST /runs` 统一返回 `503 NOT_IMPLEMENTED`（健康接口强制 `REAL`/`FAKE` 模式并以真实 JDBC `SELECT 1` 判定就绪，禁止返回 `FIXTURE`），仅在测试环境显式传入 `-Ddevcheck.test.handlers=enabled` 时注册受控脚本处理器以验证通用作业平台。
+
+实施与联调过程中完成了两项关键技术细化与一次容器集成修正。第一，将外部 `AnalysisHandler` 执行严格隔离在数据库事务之外，待处理器返回后再开启 `REQUIRES_NEW` 短 JTA 事务，将结果实体（`TestDraft` 或 `ChangeReport`）、作业终态与 `AuditEvent` 原子提交；配合故障注入钩子实测任一环节异常时结果与审计在 PostgreSQL 中共同回滚为零残留，并通过 `idempotencyKey` 区分同请求幂等复用与异请求 `409 SNAPSHOT_CONFLICT`。第二，针对本机 JDK `25.0.4.1`（`--release 21`）拒绝 WildFly 35 默认 `standalone.conf` 中 `-Djava.security.manager=allow` 的问题，`DevCheckRuntimeHarness` 改为直接用受控模块参数启动 `jboss-modules.jar`，自动注入 `${env.DEV_CHECK_DB_PASSWORD}` 占位符并移除内置 H2 `ExampleDS`。首次部署 `ROOT.war` 时，`it-runner` 发现 `RESTEASY003190` 构造器解析失败（3 个 JAX-RS 资源类的无参构造器为 `protected`），`server` 随即改为 `public` 无参构造器配合 `@Inject` 字段注入（保留非 `@Inject` 多参构造器供单测调用），并新增 `ResourceBuilder` 回归单测防止回归。
+
+独立只读审查重新运行 `./mvnw -B -ntp clean test`（退出码 `0`，Surefire 17 个测试全部通过）与 `./mvnw -B -ntp -pl devcheck-it -am verify -Pintegration`（退出码 `0`，Failsafe 7 个全栈集成测试在 WildFly `35.0.1.Final` + PostgreSQL `16.16` 上全部通过，0 失败、0 错误、0 跳过），并实测 `./devcheck-it/scripts/dev-env.sh` 独立启停入口与 WildFly 完整重启后的历史版本读回，确认 AC-03、AC-04、AC-17、AC-18、AC-19 及 `openapi.json` 全部 17 个端点契约满足要求。详细环境、命令结果与未执行边界见 [DEV-002 验证记录](../evidence/M1/DEV-002/verification.md)，实现提交见 `9f7bb33aa71a72804a2ba94c43fceea49941b221` · [变更补丁](../evidence/M1/DEV-002/9f7bb33.patch)，已推送至远程分支 `origin/feature/dev-002-data-job-platform` 并提交 [PR #12](https://github.com/Leoyyc1121/DevCheck/pull/12)（`Closes #1`）；合并与跨包桌面联调待 `part3` 复核与 M1 阶段集成验收。
 
 ### Issue DEV-003
 
