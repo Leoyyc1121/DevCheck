@@ -1,0 +1,728 @@
+commit c1c16f7f6e8a97d60d9d8a5d9c9e19417a5cc28b
+Author:     Leoyyc1121 <182130886+Leoyyc1121@users.noreply.github.com>
+AuthorDate: Sat Dec 12 22:54:55 2026 +0800
+Commit:     Leoyyc1121 <182130886+Leoyyc1121@users.noreply.github.com>
+CommitDate: Sat Dec 12 22:59:07 2026 +0800
+
+    Fix DEV-002 runtime and job timeout regressions
+---
+ .gitattributes                                     |   1 +
+ devcheck-it/README.md                              |   6 +-
+ devcheck-it/pom.xml                                |  20 ++
+ devcheck-it/scripts/dev-env.sh                     |  10 +-
+ .../devcheck/it/env/DevCheckRuntimeHarness.java    | 216 +++++++--------------
+ .../it/env/DevCheckRuntimeHarnessTest.java         |  42 ++++
+ .../server/job/JobExecutionCoordinator.java        |  62 ++++--
+ .../server/BoundedJobAndAtomicRollbackTest.java    |  54 ++++++
+ docs/design.md                                     |   2 +
+ 9 files changed, 240 insertions(+), 173 deletions(-)
+
+diff --git a/.gitattributes b/.gitattributes
+index d9539dc..60a9572 100644
+--- a/.gitattributes
++++ b/.gitattributes
+@@ -1,3 +1,4 @@
+ * text=auto
+ mvnw text eol=lf
+ mvnw.cmd text eol=crlf
++devcheck-it/scripts/dev-env.sh text eol=lf
+diff --git a/devcheck-it/README.md b/devcheck-it/README.md
+index 4320c57..a8b3ed0 100644
+--- a/devcheck-it/README.md
++++ b/devcheck-it/README.md
+@@ -9,6 +9,8 @@
+ 2. **PostgreSQL 16**：默认连接 `jdbc:postgresql://127.0.0.1:55432/devcheck`（用户 `devcheck`），可通过仓库自带的 `deploy/compose.dev.yaml` 启动。
+ 3. **数据库密码环境**：通过进程环境变量 `DEV_CHECK_DB_PASSWORD` 传入本地临时开发密码；切勿在代码、配置文件或 Git 记录中硬编码密码。WildFly `standalone.xml` 仅写入 `${env.DEV_CHECK_DB_PASSWORD}` 占位符，且彻底移除内置 H2 `ExampleDS`。
+ 
++如需连接已启动的独立 PostgreSQL，可以同时配置 `DEV_CHECK_DB_URL`、`DEV_CHECK_DB_USER` 和对应的 `DEV_CHECK_DB_PASSWORD`。认证失败时启动会报错，请使用该实例已有的密码。仅当仓库的 Compose 数据库端点无法连接时，启动入口才会尝试启动本地 Compose 服务。
++
+ ## 一键执行集成与重启持久化测试
+ 
+ ~~~bash
+@@ -23,7 +25,7 @@ docker compose -f deploy/compose.dev.yaml up -d --wait
+ ~~~
+ 
+ 说明：
+-- 默认 `./mvnw -B -ntp clean test`（不带 `-Pintegration`）仅执行快速无外部依赖的 `WildFlyConfigPatcherTest` 配置单元测试，不解包 WildFly 或连接外部数据库。
++- 默认 `./mvnw -B -ntp clean test`（不带 `-Pintegration`）运行无需 WildFly 或 PostgreSQL 的单元测试。
+ - WildFly 发行包、PostgreSQL 驱动与运行时临时目录均位于被 `.gitignore` 忽略的 `devcheck-it/target/` 下，保持 Git 工作树干净。
+ 
+ ## 可独立运行的环境启动、健康检查与清理入口
+@@ -51,6 +53,8 @@ docker compose -f deploy/compose.dev.yaml up -d --wait
+ ./devcheck-it/scripts/dev-env.sh clean
+ ~~~
+ 
++脚本在同一次 Maven reactor 构建中准备工件并执行命令，可以从新检出运行。启动 WildFly 后最多等待两分钟，供首次部署和数据库迁移完成。如果旧版脚本启动的 WildFly 仍在运行，请用原来启动它的终端或管理工具停止该实例。新版脚本需要进程启动时间和可执行文件信息来识别自己启动的 WildFly。
++
+ 后续 M2/M4 Java 集成测试也可直接在 JUnit 5 生命周期中复用 `edu.devcheck.it.env.DevCheckRuntimeHarness`：
+ 
+ ~~~java
+diff --git a/devcheck-it/pom.xml b/devcheck-it/pom.xml
+index 692effa..820c0d8 100644
+--- a/devcheck-it/pom.xml
++++ b/devcheck-it/pom.xml
+@@ -62,6 +62,26 @@
+     </build>
+ 
+     <profiles>
++        <profile>
++            <id>dev-env</id>
++            <build>
++                <plugins>
++                    <plugin>
++                        <groupId>org.codehaus.mojo</groupId>
++                        <artifactId>exec-maven-plugin</artifactId>
++                        <executions>
++                            <execution>
++                                <id>dev-env</id>
++                                <phase>integration-test</phase>
++                                <goals>
++                                    <goal>java</goal>
++                                </goals>
++                            </execution>
++                        </executions>
++                    </plugin>
++                </plugins>
++            </build>
++        </profile>
+         <profile>
+             <id>integration</id>
+             <dependencies>
+diff --git a/devcheck-it/scripts/dev-env.sh b/devcheck-it/scripts/dev-env.sh
+index 94223f1..9cc3337 100755
+--- a/devcheck-it/scripts/dev-env.sh
++++ b/devcheck-it/scripts/dev-env.sh
+@@ -10,13 +10,11 @@ fi
+ 
+ cd "${REPO_ROOT}"
+ ACTION="${1:-status}"
++PROFILES="dev-env"
+ 
+ if [[ "${ACTION}" == "start" || "${ACTION}" == "restart" ]]; then
+-    ./mvnw -B -ntp -pl devcheck-it -am pre-integration-test -Pintegration -DskipTests
+-else
+-    ./mvnw -B -ntp -pl devcheck-it -am compile -DskipTests
++    PROFILES="${PROFILES},integration"
+ fi
+ 
+-./mvnw -B -ntp -pl devcheck-it exec:java \
+-    -Ddevcheck.it.repo.root="${REPO_ROOT}" \
+-    -Dexec.args="$*"
++exec ./mvnw -B -ntp -pl devcheck-it -am integration-test -P"${PROFILES}" \
++    -DskipTests -DskipITs -Dexec.args="$*"
+diff --git a/devcheck-it/src/main/java/edu/devcheck/it/env/DevCheckRuntimeHarness.java b/devcheck-it/src/main/java/edu/devcheck/it/env/DevCheckRuntimeHarness.java
+index e2d6fad..7c99565 100644
+--- a/devcheck-it/src/main/java/edu/devcheck/it/env/DevCheckRuntimeHarness.java
++++ b/devcheck-it/src/main/java/edu/devcheck/it/env/DevCheckRuntimeHarness.java
+@@ -2,7 +2,6 @@ package edu.devcheck.it.env;
+ 
+ import java.io.File;
+ import java.io.IOException;
+-import java.io.OutputStream;
+ import java.net.InetSocketAddress;
+ import java.net.Socket;
+ import java.net.URI;
+@@ -14,8 +13,6 @@ import java.nio.file.DirectoryStream;
+ import java.nio.file.Files;
+ import java.nio.file.Path;
+ import java.nio.file.StandardCopyOption;
+-import java.nio.file.attribute.PosixFilePermission;
+-import java.security.SecureRandom;
+ import java.sql.Connection;
+ import java.sql.DriverManager;
+ import java.sql.PreparedStatement;
+@@ -23,9 +20,9 @@ import java.sql.ResultSet;
+ import java.sql.SQLException;
+ import java.time.Duration;
+ import java.time.Instant;
++import java.time.format.DateTimeParseException;
+ import java.util.ArrayList;
+ import java.util.Comparator;
+-import java.util.EnumSet;
+ import java.util.LinkedHashMap;
+ import java.util.List;
+ import java.util.Locale;
+@@ -50,7 +47,6 @@ public final class DevCheckRuntimeHarness implements AutoCloseable {
+     public static final String DEFAULT_DB_USER = "devcheck";
+     public static final int DEFAULT_HTTP_PORT = 8080;
+     public static final int DEFAULT_MGMT_PORT = 19990;
+-    private static final Path EPHEMERAL_ENV_FILE = Path.of("/tmp/devcheck-it-db.env");
+ 
+     private final Path repoRoot;
+     private final Path wildflyDistDir;
+@@ -83,7 +79,7 @@ public final class DevCheckRuntimeHarness implements AutoCloseable {
+         this.warPath = resolveWarPath(this.repoRoot);
+         this.dbUrl = readSetting("devcheck.db.url", "DEV_CHECK_DB_URL", DEFAULT_DB_URL);
+         this.dbUser = readSetting("devcheck.db.user", "DEV_CHECK_DB_USER", DEFAULT_DB_USER);
+-        this.dbPassword = resolveDbPassword();
++        this.dbPassword = readSetting("devcheck.db.password", "DEV_CHECK_DB_PASSWORD", "");
+         this.shutdownHook = new Thread(this::stopInProcessWildFlyQuietly, "devcheck-wildfly-shutdown");
+         Runtime.getRuntime().addShutdownHook(this.shutdownHook);
+     }
+@@ -101,6 +97,9 @@ public final class DevCheckRuntimeHarness implements AutoCloseable {
+     }
+ 
+     public Connection openDbConnection() throws SQLException {
++        if (dbPassword.isBlank()) {
++            throw new SQLException("Set DEV_CHECK_DB_PASSWORD for the configured PostgreSQL database", "28000");
++        }
+         return DriverManager.getConnection(dbUrl, dbUser, dbPassword);
+     }
+ 
+@@ -117,36 +116,23 @@ public final class DevCheckRuntimeHarness implements AutoCloseable {
+     }
+ 
+     /**
+-     * Ensures PostgreSQL 16 is reachable and authenticates cleanly with the active ephemeral password.
+-     * Starts {@code deploy/compose.dev.yaml} if PostgreSQL is not yet listening, and synchronizes
+-     * the container's local dev role password safely via stdin if a pre-existing volume has an older secret.
++     * Checks the configured PostgreSQL database and starts the local development Compose
++     * service only if its endpoint is unavailable.
+      */
+     public void ensurePostgresReady() {
+         try {
+             if (canQueryPostgres()) {
+                 return;
+             }
+-        } catch (SQLException firstAttempt) {
+-            if ("28P01".equals(firstAttempt.getSQLState())) {
+-                syncContainerPasswordViaLocalSocket();
+-                verifyPostgresOrThrow();
+-                return;
++        } catch (SQLException e) {
++            String composePort = System.getenv().getOrDefault("DEV_CHECK_DB_PORT", "55432");
++            String composeUrl = "jdbc:postgresql://127.0.0.1:" + composePort + "/devcheck";
++            if (!"08001".equals(e.getSQLState()) || !composeUrl.equals(dbUrl) || !DEFAULT_DB_USER.equals(dbUser)) {
++                throw postgresReadinessFailure(e);
+             }
+         }
+ 
+         startPostgresCompose();
+-        try {
+-            if (canQueryPostgres()) {
+-                return;
+-            }
+-        } catch (SQLException afterCompose) {
+-            if ("28P01".equals(afterCompose.getSQLState())) {
+-                syncContainerPasswordViaLocalSocket();
+-            } else {
+-                throw new IllegalStateException("PostgreSQL failed readiness check: "
+-                        + sanitize(afterCompose.getMessage()), afterCompose);
+-            }
+-        }
+         verifyPostgresOrThrow();
+     }
+ 
+@@ -249,12 +235,19 @@ public final class DevCheckRuntimeHarness implements AutoCloseable {
+             env.putAll(extraEnv);
+ 
+             Process started = pb.start();
+-            Files.writeString(pidFilePath(), Long.toString(started.pid()), StandardCharsets.UTF_8);
+-            if (!detachDaemon) {
+-                this.wildflyProcess = started;
++            this.wildflyProcess = started;
++            ProcessHandle.Info info = started.info();
++            Instant startedAt = info.startInstant()
++                    .orElseThrow(() -> new IllegalStateException("Cannot identify the launched WildFly process"));
++            String executable = info.command()
++                    .orElseThrow(() -> new IllegalStateException("Cannot identify the launched WildFly executable"));
++            Files.writeString(pidFilePath(), started.pid() + "\n" + startedAt + "\n" + executable,
++                    StandardCharsets.UTF_8);
++
++            waitForHttpStartup(started, waitForReady, Duration.ofMinutes(2));
++            if (detachDaemon) {
++                this.wildflyProcess = null;
+             }
+-
+-            waitForHttpStartup(started, waitForReady, Duration.ofSeconds(45));
+         } catch (Exception e) {
+             stopWildFly();
+             throw new IllegalStateException("Failed to start WildFly 35 runtime: " + sanitize(e.getMessage()), e);
+@@ -273,48 +266,44 @@ public final class DevCheckRuntimeHarness implements AutoCloseable {
+     public void stopWildFly() {
+         Process proc = this.wildflyProcess;
+         this.wildflyProcess = null;
+-        if (proc != null) {
+-            terminateProcessHandle(proc.toHandle());
++        Optional<ProcessHandle> owned = proc == null ? recordedWildFlyProcess() : Optional.of(proc.toHandle());
++        if (owned.isPresent()) {
++            terminateProcessHandle(owned.get());
++            waitForPortsClosed(Duration.ofSeconds(10));
+         }
+-
+-        Path pidFile = pidFilePath();
+-        if (Files.isRegularFile(pidFile)) {
+-            try {
+-                String rawPid = Files.readString(pidFile, StandardCharsets.UTF_8).trim();
+-                if (!rawPid.isEmpty()) {
+-                    long pid = Long.parseLong(rawPid);
+-                    ProcessHandle.of(pid).ifPresent(this::terminateProcessHandle);
+-                }
+-            } catch (Exception ignored) {
+-                // ignore stale PID file parse error
+-            } finally {
+-                try {
+-                    Files.deleteIfExists(pidFile);
+-                } catch (IOException ignored) {
+-                    // ignore cleanup error
+-                }
+-            }
++        try {
++            Files.deleteIfExists(pidFilePath());
++        } catch (IOException e) {
++            throw new IllegalStateException("Cannot remove the WildFly process record", e);
+         }
+-        waitForPortsClosed(Duration.ofSeconds(10));
+     }
+ 
+     public boolean isWildFlyRunning() {
+         if (wildflyProcess != null && wildflyProcess.isAlive()) {
+             return true;
+         }
+-        Path pidFile = pidFilePath();
+-        if (Files.isRegularFile(pidFile)) {
+-            try {
+-                long pid = Long.parseLong(Files.readString(pidFile, StandardCharsets.UTF_8).trim());
+-                Optional<ProcessHandle> handle = ProcessHandle.of(pid);
+-                if (handle.isPresent() && handle.get().isAlive()) {
+-                    return true;
+-                }
+-            } catch (Exception ignored) {
+-                return false;
++        return recordedWildFlyProcess().isPresent();
++    }
++
++    private Optional<ProcessHandle> recordedWildFlyProcess() {
++        try {
++            List<String> identity = Files.readAllLines(pidFilePath(), StandardCharsets.UTF_8);
++            if (identity.size() != 3) {
++                return Optional.empty();
+             }
++            long pid = Long.parseLong(identity.get(0));
++            Instant startedAt = Instant.parse(identity.get(1));
++            return ProcessHandle.of(pid)
++                    .filter(ProcessHandle::isAlive)
++                    .filter(handle -> handle.info().startInstant().filter(startedAt::equals).isPresent())
++                    .filter(handle -> handle.info().command().filter(identity.get(2)::equals).isPresent())
++                    .filter(handle -> handle.info().arguments()
++                            .map(args -> List.of(args).contains("-Djboss.server.base.dir="
++                                    + runtimeDir.resolve("standalone")))
++                            .orElse(true));
++        } catch (IOException | NumberFormatException | DateTimeParseException e) {
++            return Optional.empty();
+         }
+-        return isTcpPortOpen("127.0.0.1", httpPort);
+     }
+ 
+     @Override
+@@ -338,11 +327,6 @@ public final class DevCheckRuntimeHarness implements AutoCloseable {
+         if (!handle.isAlive()) {
+             return;
+         }
+-        String cmdLine = handle.info().commandLine().orElse("");
+-        if (!cmdLine.isEmpty() && !cmdLine.contains("jboss-modules") && !cmdLine.contains("wildfly")) {
+-            return;
+-        }
+-        List<ProcessHandle> descendants = handle.descendants().toList();
+         handle.destroy();
+         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+         while (handle.isAlive() && System.nanoTime() < deadline) {
+@@ -356,11 +340,6 @@ public final class DevCheckRuntimeHarness implements AutoCloseable {
+         if (handle.isAlive()) {
+             handle.destroyForcibly();
+         }
+-        for (ProcessHandle child : descendants) {
+-            if (child.isAlive()) {
+-                child.destroyForcibly();
+-            }
+-        }
+     }
+ 
+     private void deployRootWar() throws IOException {
+@@ -461,6 +440,9 @@ public final class DevCheckRuntimeHarness implements AutoCloseable {
+                     return;
+                 }
+             } catch (SQLException e) {
++                if (e.getSQLState() != null && e.getSQLState().startsWith("28")) {
++                    throw postgresReadinessFailure(e);
++                }
+                 lastError = e;
+             }
+             try {
+@@ -470,8 +452,12 @@ public final class DevCheckRuntimeHarness implements AutoCloseable {
+                 break;
+             }
+         }
+-        String msg = lastError != null ? sanitize(lastError.getMessage()) : "unknown error";
+-        throw new IllegalStateException("PostgreSQL at " + dbUrl + " is not ready: " + msg, lastError);
++        throw postgresReadinessFailure(lastError);
++    }
++
++    private IllegalStateException postgresReadinessFailure(SQLException cause) {
++        String msg = cause == null ? "no successful health query" : sanitize(cause.getMessage());
++        return new IllegalStateException("PostgreSQL readiness check failed: " + msg);
+     }
+ 
+     private void startPostgresCompose() {
+@@ -484,7 +470,7 @@ public final class DevCheckRuntimeHarness implements AutoCloseable {
+         pb.directory(repoRoot.toFile());
+         pb.redirectErrorStream(true);
+         pb.environment().put("DEV_CHECK_DB_PASSWORD", dbPassword);
+-        runProcessOrThrow(pb, null, "docker compose up -d --wait");
++        runProcessOrThrow(pb, "docker compose up -d --wait");
+     }
+ 
+     private void stopPostgresCompose(boolean purgeVolumes) {
+@@ -492,6 +478,9 @@ public final class DevCheckRuntimeHarness implements AutoCloseable {
+         if (!Files.isRegularFile(composeFile)) {
+             return;
+         }
++        if (dbPassword.isBlank()) {
++            throw new IllegalStateException("Set DEV_CHECK_DB_PASSWORD before stopping the Compose database");
++        }
+         List<String> cmd = new ArrayList<>(List.of("docker", "compose", "-f", composeFile.toString()));
+         if (purgeVolumes) {
+             cmd.addAll(List.of("down", "-v"));
+@@ -502,37 +491,12 @@ public final class DevCheckRuntimeHarness implements AutoCloseable {
+         pb.directory(repoRoot.toFile());
+         pb.redirectErrorStream(true);
+         pb.environment().put("DEV_CHECK_DB_PASSWORD", dbPassword);
+-        runProcessOrThrow(pb, null, purgeVolumes ? "docker compose down -v" : "docker compose stop");
++        runProcessOrThrow(pb, purgeVolumes ? "docker compose down -v" : "docker compose stop");
+     }
+ 
+-    private void syncContainerPasswordViaLocalSocket() {
+-        Path composeFile = repoRoot.resolve("deploy").resolve("compose.dev.yaml");
+-        if (!Files.isRegularFile(composeFile)) {
+-            return;
+-        }
+-        String escapedRole = dbUser.replace("\"", "\"\"");
+-        String escapedPw = dbPassword.replace("'", "''");
+-        String alterSql = "ALTER USER \"" + escapedRole + "\" WITH PASSWORD '" + escapedPw + "';\n";
+-
+-        ProcessBuilder pb = new ProcessBuilder(
+-                "docker", "compose", "-f", composeFile.toString(),
+-                "exec", "-T", "postgres",
+-                "psql", "-v", "ON_ERROR_STOP=1", "-U", dbUser, "-d", "devcheck");
+-        pb.directory(repoRoot.toFile());
+-        pb.redirectErrorStream(true);
+-        pb.environment().put("DEV_CHECK_DB_PASSWORD", dbPassword);
+-        runProcessOrThrow(pb, alterSql, "psql password sync");
+-    }
+-
+-    private void runProcessOrThrow(ProcessBuilder pb, String stdinText, String description) {
++    private void runProcessOrThrow(ProcessBuilder pb, String description) {
+         try {
+             Process proc = pb.start();
+-            if (stdinText != null) {
+-                try (OutputStream out = proc.getOutputStream()) {
+-                    out.write(stdinText.getBytes(StandardCharsets.UTF_8));
+-                    out.flush();
+-                }
+-            }
+             String output = new String(proc.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+             boolean exited = proc.waitFor(90, TimeUnit.SECONDS);
+             if (!exited) {
+@@ -579,48 +543,6 @@ public final class DevCheckRuntimeHarness implements AutoCloseable {
+         return raw;
+     }
+ 
+-    private static String resolveDbPassword() {
+-        String envPw = System.getenv("DEV_CHECK_DB_PASSWORD");
+-        if (envPw != null && !envPw.isBlank()) {
+-            return envPw.trim();
+-        }
+-        String propPw = System.getProperty("devcheck.db.password");
+-        if (propPw != null && !propPw.isBlank()) {
+-            return propPw.trim();
+-        }
+-        try {
+-            if (Files.isRegularFile(EPHEMERAL_ENV_FILE)) {
+-                for (String line : Files.readAllLines(EPHEMERAL_ENV_FILE, StandardCharsets.UTF_8)) {
+-                    String trimmed = line.trim();
+-                    if (trimmed.startsWith("DEV_CHECK_DB_PASSWORD=")) {
+-                        String val = trimmed.substring("DEV_CHECK_DB_PASSWORD=".length()).trim();
+-                        if (!val.isEmpty()) {
+-                            return val;
+-                        }
+-                    }
+-                }
+-            }
+-            byte[] bytes = new byte[16];
+-            new SecureRandom().nextBytes(bytes);
+-            StringBuilder hex = new StringBuilder(32);
+-            for (byte b : bytes) {
+-                hex.append(String.format("%02x", b));
+-            }
+-            String generated = hex.toString();
+-            try {
+-                Files.writeString(EPHEMERAL_ENV_FILE, "DEV_CHECK_DB_PASSWORD=" + generated + "\n",
+-                        StandardCharsets.UTF_8);
+-                Files.setPosixFilePermissions(EPHEMERAL_ENV_FILE,
+-                        EnumSet.of(PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE));
+-            } catch (UnsupportedOperationException | IOException ignored) {
+-                // Non-POSIX filesystem or /tmp unavailable; keep ephemeral secret in-memory only
+-            }
+-            return generated;
+-        } catch (IOException e) {
+-            throw new IllegalStateException("Unable to initialize ephemeral DEV_CHECK_DB_PASSWORD", e);
+-        }
+-    }
+-
+     private static Path resolveJavaExecutable() {
+         String javaHome = System.getenv("JAVA_HOME");
+         if (javaHome == null || javaHome.isBlank()) {
+@@ -790,8 +712,8 @@ public final class DevCheckRuntimeHarness implements AutoCloseable {
+                     dbOk = false;
+                 }
+                 boolean wfUp = harness.isWildFlyRunning();
+-                String liveBody = queryEndpointQuietly(harness.baseUrl() + "/api/health/live");
+-                String readyBody = queryEndpointQuietly(harness.baseUrl() + "/api/health/ready");
++                String liveBody = wfUp ? queryEndpointQuietly(harness.baseUrl() + "/api/health/live") : "STOPPED";
++                String readyBody = wfUp ? queryEndpointQuietly(harness.baseUrl() + "/api/health/ready") : "STOPPED";
+                 System.out.println("PostgreSQL (" + harness.dbUrl() + "): " + (dbOk ? "READY" : "DOWN"));
+                 System.out.println("WildFly (" + harness.baseUrl() + "): " + (wfUp ? "RUNNING" : "STOPPED"));
+                 System.out.println("  /api/health/live  -> " + liveBody);
+diff --git a/devcheck-it/src/test/java/edu/devcheck/it/env/DevCheckRuntimeHarnessTest.java b/devcheck-it/src/test/java/edu/devcheck/it/env/DevCheckRuntimeHarnessTest.java
+new file mode 100644
+index 0000000..46782dc
+--- /dev/null
++++ b/devcheck-it/src/test/java/edu/devcheck/it/env/DevCheckRuntimeHarnessTest.java
+@@ -0,0 +1,42 @@
++package edu.devcheck.it.env;
++
++import org.junit.jupiter.api.Test;
++import org.junit.jupiter.api.io.TempDir;
++
++import java.nio.file.Files;
++import java.nio.file.Path;
++import java.time.Instant;
++import java.util.concurrent.TimeUnit;
++
++import static org.junit.jupiter.api.Assertions.assertFalse;
++import static org.junit.jupiter.api.Assertions.assertTrue;
++
++class DevCheckRuntimeHarnessTest {
++    @TempDir
++    Path runtimeDir;
++
++    @Test
++    void stopDiscardsLegacyAndReusedPidRecordsWithoutStoppingTheProcess() throws Exception {
++        Path source = Files.writeString(runtimeDir.resolve("WaitingProcess.java"),
++                "class WaitingProcess { public static void main(String[] args) throws Exception {"
++                        + " Thread.sleep(30_000); } }");
++        Path java = ProcessHandle.current().info().command().map(Path::of).orElseThrow();
++        Process unrelated = new ProcessBuilder(java.toString(), source.toString()).start();
++        try (DevCheckRuntimeHarness harness = new DevCheckRuntimeHarness(
++                Path.of("."), 8080, 19990, runtimeDir)) {
++            for (String record : new String[]{
++                    Long.toString(unrelated.pid()),
++                    unrelated.pid() + "\n" + Instant.EPOCH + "\n" + java
++            }) {
++                Files.writeString(harness.pidFilePath(), record);
++                assertFalse(harness.isWildFlyRunning());
++                harness.stopWildFly();
++                assertTrue(unrelated.isAlive());
++                assertFalse(Files.exists(harness.pidFilePath()));
++            }
++        } finally {
++            unrelated.destroyForcibly();
++            assertTrue(unrelated.waitFor(5, TimeUnit.SECONDS));
++        }
++    }
++}
+diff --git a/devcheck-server/src/main/java/edu/devcheck/server/job/JobExecutionCoordinator.java b/devcheck-server/src/main/java/edu/devcheck/server/job/JobExecutionCoordinator.java
+index 042db11..41ed001 100644
+--- a/devcheck-server/src/main/java/edu/devcheck/server/job/JobExecutionCoordinator.java
++++ b/devcheck-server/src/main/java/edu/devcheck/server/job/JobExecutionCoordinator.java
+@@ -25,10 +25,11 @@ import java.util.Map;
+ import java.util.Optional;
+ import java.util.concurrent.ArrayBlockingQueue;
+ import java.util.concurrent.Callable;
++import java.util.concurrent.CountDownLatch;
+ import java.util.concurrent.ExecutionException;
+ import java.util.concurrent.ExecutorService;
+ import java.util.concurrent.Executors;
+-import java.util.concurrent.Future;
++import java.util.concurrent.FutureTask;
+ import java.util.concurrent.RejectedExecutionException;
+ import java.util.concurrent.ThreadFactory;
+ import java.util.concurrent.ThreadPoolExecutor;
+@@ -54,7 +55,7 @@ public class JobExecutionCoordinator {
+     private long defaultTimeoutMs;
+     private int maxQueueSize;
+     private ExecutorService dispatcherPool;
+-    private ExecutorService handlerCallPool;
++    private volatile ExecutorService handlerCallPool;
+     private final AtomicInteger activeRunningCount = new AtomicInteger(0);
+     private final AtomicInteger peakRunningCount = new AtomicInteger(0);
+ 
+@@ -102,7 +103,7 @@ public class JobExecutionCoordinator {
+                 TimeUnit.MILLISECONDS,
+                 new ArrayBlockingQueue<>(maxQueueSize),
+                 workerFactory);
+-        this.handlerCallPool = Executors.newCachedThreadPool(callFactory);
++        this.handlerCallPool = Executors.newFixedThreadPool(maxConcurrency, callFactory);
+     }
+ 
+     @PreDestroy
+@@ -271,17 +272,38 @@ public class JobExecutionCoordinator {
+                                          Instant deadline,
+                                          long timeoutMs,
+                                          Callable<O> invocation) {
+-        int currentActive = activeRunningCount.incrementAndGet();
+-        peakRunningCount.accumulateAndGet(currentActive, Math::max);
+-        Future<O> future = null;
++        CountDownLatch callExited = new CountDownLatch(1);
++        FutureTask<O> future = new FutureTask<>(() -> {
++            int currentActive = activeRunningCount.incrementAndGet();
++            peakRunningCount.accumulateAndGet(currentActive, Math::max);
++            try {
++                return invocation.call();
++            } finally {
++                activeRunningCount.decrementAndGet();
++            }
++        });
++        ExecutorService callPool = handlerCallPool;
+         try {
+-            long remainingMs = Math.max(10L, Duration.between(Instant.now(), deadline).toMillis());
+-            future = handlerCallPool.submit(invocation);
++            if (callPool == null) {
++                throw new RejectedExecutionException("Analysis job handler pool is stopped");
++            }
++            callPool.execute(() -> {
++                try {
++                    future.run();
++                } finally {
++                    callExited.countDown();
++                }
++            });
++        } catch (RejectedExecutionException e) {
++            jobRepository.completeTimeoutInShortTx(jobId, "Analysis job interrupted by server shutdown");
++            return null;
++        }
++
++        try {
++            long remainingMs = Duration.between(Instant.now(), deadline).toMillis();
+             O output = future.get(remainingMs, TimeUnit.MILLISECONDS);
+-            if (Instant.now().isAfter(deadline)) {
+-                jobRepository.completeTimeoutInShortTx(
+-                        jobId, "Analysis job exceeded deadline of " + timeoutMs + " ms");
+-                return null;
++            if (!Instant.now().isBefore(deadline)) {
++                throw new TimeoutException();
+             }
+             if (output == null) {
+                 jobRepository.completeFailureInShortTx(jobId, "INVALID_DRAFT", "Handler returned null result");
+@@ -289,16 +311,12 @@ public class JobExecutionCoordinator {
+             }
+             return output;
+         } catch (TimeoutException e) {
+-            if (future != null) {
+-                future.cancel(true);
+-            }
++            future.cancel(true);
+             jobRepository.completeTimeoutInShortTx(
+                     jobId, "Analysis job timed out after " + timeoutMs + " ms");
+             return null;
+         } catch (InterruptedException e) {
+-            if (future != null) {
+-                future.cancel(true);
+-            }
++            future.cancel(true);
+             Thread.currentThread().interrupt();
+             jobRepository.completeTimeoutInShortTx(jobId, "Analysis job interrupted");
+             return null;
+@@ -311,7 +329,13 @@ public class JobExecutionCoordinator {
+                     HashingAndSanitizer.sanitizeText(cause.getMessage()));
+             return null;
+         } finally {
+-            activeRunningCount.decrementAndGet();
++            // Cancelling a Future completes it before a handler that ignores interruption exits.
++            // Keep the dispatcher slot occupied until that handler actually returns.
++            try {
++                callExited.await();
++            } catch (InterruptedException e) {
++                Thread.currentThread().interrupt();
++            }
+         }
+     }
+ 
+diff --git a/devcheck-server/src/test/java/edu/devcheck/server/BoundedJobAndAtomicRollbackTest.java b/devcheck-server/src/test/java/edu/devcheck/server/BoundedJobAndAtomicRollbackTest.java
+index 9fba628..31fa778 100644
+--- a/devcheck-server/src/test/java/edu/devcheck/server/BoundedJobAndAtomicRollbackTest.java
++++ b/devcheck-server/src/test/java/edu/devcheck/server/BoundedJobAndAtomicRollbackTest.java
+@@ -116,6 +116,60 @@ class BoundedJobAndAtomicRollbackTest {
+         }
+     }
+ 
++    @Test
++    void timedOutHandlerRetainsItsSlotUntilItActuallyExits() throws Exception {
++        try (TestServerStack stack = TestServerStack.create("uncancellable_" + UUID.randomUUID(), 1, 500L, 1)) {
++            Fixture fixture = seedProjectWithCriterionAndSnapshot(stack);
++            CountDownLatch slowlyCancelling = new CountDownLatch(1);
++            CountDownLatch releaseHandler = new CountDownLatch(1);
++            CountDownLatch followupEntered = new CountDownLatch(1);
++
++            stack.handlerRegistry.registerDraftHandler(req -> {
++                if ("slow".equals(req.input().jobRequest().idempotencyKey())) {
++                    try {
++                        releaseHandler.await();
++                    } catch (InterruptedException e) {
++                        slowlyCancelling.countDown();
++                        releaseHandler.await();
++                    }
++                } else {
++                    followupEntered.countDown();
++                }
++                return new DraftJobHandler.Candidate(
++                        "src/test/java/demo/PriceTest.java",
++                        "package demo; class PriceTest {}",
++                        List.of("src-1"),
++                        "unit-test-handler");
++            });
++
++            try {
++                JobDto slow = stack.jobCoordinator.submitDraftJob(fixture.projectId(),
++                        new DraftJobDto(fixture.snapshotId(), "AC-01", 1, "slow"), Map.of());
++                assertTrue(slowlyCancelling.await(5, TimeUnit.SECONDS));
++                JobDto timedOut = awaitTerminalJob(stack, slow.jobId(), Duration.ofSeconds(5));
++                assertEquals("TIMEOUT", timedOut.status());
++                assertNull(timedOut.draft());
++
++                JobDto queued = stack.jobCoordinator.submitDraftJob(fixture.projectId(),
++                        new DraftJobDto(fixture.snapshotId(), "AC-01", 1, "queued"), Map.of());
++                assertFalse(followupEntered.await(300, TimeUnit.MILLISECONDS));
++                DevCheckApiException full = assertThrows(DevCheckApiException.class,
++                        () -> stack.jobCoordinator.submitDraftJob(fixture.projectId(),
++                                new DraftJobDto(fixture.snapshotId(), "AC-01", 1, "rejected"), Map.of()));
++                assertEquals("QUEUE_FULL", full.code());
++                assertEquals("QUEUED", stack.jobCoordinator.getJob(queued.jobId()).status());
++
++                releaseHandler.countDown();
++                assertEquals("SUCCEEDED", awaitTerminalJob(stack, queued.jobId(), Duration.ofSeconds(5)).status());
++                assertEquals("TIMEOUT", stack.jobCoordinator.getJob(slow.jobId()).status());
++                assertEquals(1, stack.jobCoordinator.peakRunningCount());
++                assertEquals(1, stack.testDraftRepository.findByProject(fixture.projectId()).size());
++            } finally {
++                releaseHandler.countDown();
++            }
++        }
++    }
++
+     @Test
+     void enforcesIdempotencySamePayloadVsConflictOnDraftChangeAndTestRuns() throws Exception {
+         try (TestServerStack stack = TestServerStack.create("idempotency_" + UUID.randomUUID(), 2, 3_000L, 16)) {
+diff --git a/docs/design.md b/docs/design.md
+index 039dd67..b5c122f 100644
+--- a/docs/design.md
++++ b/docs/design.md
+@@ -115,6 +115,8 @@ JPA 乐观版本处理冲突，结果写入与审计同一事务；单 PostgreSQ
+ 
+ 模型调用在数据库事务外，由受管理的有界后台任务处理；提交结果时新开短事务。超时/服务重启的运行中任务标失败或需重试，不承诺首版自动恢复长任务。Fake 仅用于确定性工程测试，真实模型验证独立开展。
+ 
++处理器使用 `AnalysisHandler.Request.deadline()` 为外部调用设置剩余时限，并在中断时尽快结束。作业到期立即标记 `TIMEOUT` 并请求中断。处理器返回前仍占用一个并发名额，晚到的候选结果会被丢弃。所有名额占满时，后续作业留在有界等待队列，队列满后返回 `503 QUEUE_FULL`。
++
+ ## 本地开发环境
+ 
+ 发布前基座使用 JDK 21、Maven Wrapper 3.9.11，父 POM 固定 Jakarta EE 10 API、JavaFX 21.0.11 和 JUnit 5。后端使用支持 Java 21 的 Jakarta EE 10 运行时，DEV-002 以 WildFly 35 系列为基准固定版本、WAR 部署方式和驱动。PostgreSQL 16 的开发配置在 `deploy/compose.dev.yaml`，连接为 `jdbc:postgresql://127.0.0.1:55432/devcheck`，默认用户为 `devcheck`，密码从开发环境读取。M4 再容器化真实后端。

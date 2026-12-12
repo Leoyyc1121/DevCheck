@@ -44,3 +44,20 @@
   1. **M1 跨包桌面联调与复核**：同阶段 [DEV-003](../../../docs/tasks.md#dev-003)（JavaFX 桌面端与本地受控 Maven 执行）由 `part1` 独立实施；JavaFX 桌面端接入本包真实后端的基础 CRUD 联调及 `part3` 人工复核留待 M1 Milestone 阶段集成验收（`evidence/M1/acceptance.md`）。
   2. **M2/M3 真实业务处理器闭环**：真实模型 HTTP 调用、Surefire XML 安全解析与三态确定性判定、Git 工作区差异与变更建议闭环将在 M2/M3 接入本包公开 SPI 后实测。
   3. **Git 提交、变更补丁与 PR**：实现代码已提交为 `9f7bb33aa71a72804a2ba94c43fceea49941b221`（由 `git show --format=fuller --stat --patch 9f7bb33aa71a72804a2ba94c43fceea49941b221` 导出脱敏变更补丁 [9f7bb33.patch](9f7bb33.patch)），并已推送至远程分支 `origin/feature/dev-002-data-job-platform`、开启 [PR #12](https://github.com/Leoyyc1121/DevCheck/pull/12)（`Closes #1`）；PR 合并与跨包联调待 `part3` 复核与 M1 阶段集成验收。
+
+## 5. PR #12 修复与独立复测
+
+2026-12-12，项目负责人授权 AI 修复 [PR #12](https://github.com/Leoyyc1121/DevCheck/pull/12) 并以合并提交接入主分支。`part2` 的三个原始提交保留。复测对应维护者修复提交 `c1c16f7f6e8a97d60d9d8a5d9c9e19417a5cc28b`，见 [修复补丁](pr12-fixes.patch)。本节记录修复后的结果，第 1–4 节保留 `part2` 的原始验证。
+
+复测环境为 Windows 11 amd64、Temurin JDK 25.0.4.1（编译目标 21）、Maven 3.9.11、WildFly 35.0.1.Final 和 PostgreSQL 16.16。PostgreSQL 由 WSL Docker 在本机隔离端口运行，启动前通过环境传入凭据。命令摘要见 [脱敏测试输出](test-and-it-summary.txt)。
+
+| 命令或检查 | 退出码 | 实测结果 |
+| --- | --- | --- |
+| `.\mvnw.cmd -B -ntp clean` 后用 Git Bash 运行 `./devcheck-it/scripts/dev-env.sh status` | 0、0 | 本地 Maven 仓库没有预装 `devcheck-contracts`，同一 reactor 完成编译和命令执行。后端未启动时返回 `STOPPED`。 |
+| `.\mvnw.cmd -B -ntp -pl devcheck-it -am verify -Pintegration` | 0 | Surefire 19 项（3 + 11 + 5），Failsafe 7 项。失败、错误、跳过均为 0，覆盖 AC-03、AC-04、AC-17、AC-18、AC-19 的后端独立验收范围。 |
+| 使用错误密码运行 `./devcheck-it/scripts/dev-env.sh start`，再恢复正确密码启动 | 1、0 | 错误密码报告 PostgreSQL 认证失败，恢复原凭据后同一实例正常连接并部署 WAR。 |
+| `./devcheck-it/scripts/dev-env.sh start`、`status`、`restart`、`status`、`stop`、`status` | 均为 0 | 启动和重启后 live、ready 均为 `HTTP 200`、`UP`、`REAL`。停止后显示 `STOPPED`，HTTP 和管理端口关闭、PID 文件清除，数据库仍报告 `READY`。 |
+
+新增回归测试验证了两个边界。处理器收到中断后暂未退出时，作业已记录 `TIMEOUT` 且继续占用并发名额，后续作业保持排队，队列满时返回 `QUEUE_FULL`，迟交结果不会保存。旧式 PID 记录和启动时间不符的记录会被丢弃，记录指向的无关进程保持运行。首次 Windows 部署曾超过旧版 45 秒等待窗口，调整到两分钟后，集成测试和独立重启通过。
+
+本轮验证使用独立 PostgreSQL，覆盖 JDBC、迁移和运行时启停。Compose 自动启动、停止数据库容器和清除卷未在本轮执行。`part3` 人工复核、JavaFX 跨包接线与 M1 验收仍待记录。

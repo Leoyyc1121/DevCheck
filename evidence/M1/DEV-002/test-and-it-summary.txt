@@ -73,3 +73,65 @@ Observed Result:
   - start  -> PostgreSQL 16.16 healthy on 127.0.0.1:55432; WildFly 35.0.1.Final deployed ROOT.war on http://127.0.0.1:8080
   - status -> GET /api/health/live = HTTP 200 {"status":"UP","mode":"REAL"}; GET /api/health/ready = HTTP 200 {"status":"UP","mode":"REAL"}
   - stop   -> WildFly process terminated cleanly (STOPPED), exit code 0
+
+2026-12-12 PR #12 follow-up (Windows, independent PostgreSQL 16.16)
+All commands exited 0 except the intentional wrong-password start, which exited 1.
+
+[fresh-status.log]
+PostgreSQL (jdbc:postgresql://127.0.0.1:56442/devcheck): DOWN
+WildFly (http://127.0.0.1:8080): STOPPED
+  /api/health/live  -> STOPPED
+  /api/health/ready -> STOPPED
+[INFO] BUILD SUCCESS
+[INFO] Finished at: 2026-12-12T22:54:26+08:00
+
+[integration.log]
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 11, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+[INFO] Finished at: 2026-12-12T23:00:08+08:00
+
+[restart.log]
+DevCheck WildFly 35 restarted: http://127.0.0.1:8080 (testHandlers=false)
+[INFO] BUILD SUCCESS
+[INFO] Finished at: 2026-12-12T23:01:03+08:00
+
+[restarted-status.log]
+PostgreSQL (jdbc:postgresql://127.0.0.1:56442/devcheck): READY
+WildFly (http://127.0.0.1:8080): RUNNING
+  /api/health/live  -> HTTP 200 {"status":"UP","mode":"REAL"}
+  /api/health/ready -> HTTP 200 {"status":"UP","mode":"REAL"}
+[INFO] BUILD SUCCESS
+[INFO] Finished at: 2026-12-12T23:01:10+08:00
+
+[running-status.log]
+PostgreSQL (jdbc:postgresql://127.0.0.1:56442/devcheck): READY
+WildFly (http://127.0.0.1:8080): RUNNING
+  /api/health/live  -> HTTP 200 {"status":"UP","mode":"REAL"}
+  /api/health/ready -> HTTP 200 {"status":"UP","mode":"REAL"}
+[INFO] BUILD SUCCESS
+[INFO] Finished at: 2026-12-12T23:00:44+08:00
+
+[start.log]
+DevCheck WildFly 35 + PostgreSQL 16 started: http://127.0.0.1:8080 (testHandlers=false)
+[INFO] BUILD SUCCESS
+[INFO] Finished at: 2026-12-12T23:00:37+08:00
+
+[stop.log]
+DevCheck WildFly 35 stopped (withDb=false, purgeDb=false)
+[INFO] BUILD SUCCESS
+[INFO] Finished at: 2026-12-12T23:01:17+08:00
+
+[stopped-status.log]
+PostgreSQL (jdbc:postgresql://127.0.0.1:56442/devcheck): READY
+WildFly (http://127.0.0.1:8080): STOPPED
+  /api/health/live  -> STOPPED
+  /api/health/ready -> STOPPED
+[INFO] BUILD SUCCESS
+[INFO] Finished at: 2026-12-12T23:01:24+08:00
+
+[wrong-password.log]
+java.lang.IllegalStateException: PostgreSQL readiness check failed: FATAL: password authentication failed for user "devcheck"
+[INFO] Finished at: 2026-12-12T23:00:19+08:00
