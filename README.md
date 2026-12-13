@@ -11,6 +11,18 @@ DevCheck 面向交付 Java/Maven 项目的开发者。用户录入验收条件�
 | [tasks.md](docs/tasks.md) | 11 个实施 Issue、5 个 Milestone 与发布/领取规则 |
 | [decisions.md](docs/decisions.md) | 五阶段 AI4SE 以及发布前工作和各 Issue 的对话摘要 |
 
+## M2 分工
+
+[M1 已通过](evidence/M1/acceptance.md)。以下三个工作包可并行领取。`part1` 负责复核 #4，并在三项合并后组织同一版本的[集成验收](docs/tasks.md#m2)。
+
+| Issue | 实施 / 复核 | 交接结果 |
+| --- | --- | --- |
+| [#3 模型与草稿](https://github.com/Leoyyc1121/DevCheck/issues/3) | part3 / part4 | 客户端授权、真实后端草稿、合规解释与失败回退 |
+| [#4 验收引擎](https://github.com/Leoyyc1121/DevCheck/issues/4) | part4 / part1 | 真实 Surefire XML、逐条判定、版本与历史证据 |
+| [#5 Git 事实](https://github.com/Leoyyc1121/DevCheck/issues/5) | part2 / part3 | 净变化、一跳影响和 M3 前后端共用的契约与样本 |
+
+按 [领取说明](docs/tasks.md#发布与领取) 从最新 `main` 建分支，先核对[后续实施约定](docs/design.md#后续实施约定)。下文描述当前可用功能。各 Issue 中待新增的检查入口随对应实现交付。
+
 ## 一键启动真实工作台
 
 准备好 **JDK 21 或更高版本**、图形桌面及正在运行的 **Docker Desktop / Docker Engine**。已有 PostgreSQL 或已经启动的真实后端也可以直接使用，见下文。首次启动需要联网下载 Maven、JavaFX、WildFly 及数据库镜像，后续优先使用本机缓存。无需安装全局 Maven 或手工启动三个终端。
@@ -29,7 +41,7 @@ Windows 启动器由[源码](devcheck-desktop/windows/DevCheck.cs)在本机编�
 
 在左侧点「模型设置」，无需先选项目。默认接口地址为 `https://agi.tongji.edu.cn/v1`，模型为 `DeepSeek-V4.1-Flash`，可以按自己的服务调整。使用支持 Chat Completions 的 HTTPS 服务。
 
-**M1 实测通过的配置** 为 `https://api.deepseek.com` 和 `deepseek-flash`，见[验证记录](evidence/M1/acceptance.md#最终验证与放行决定)。先填写这两个值，再粘贴 DeepSeek 官方平台签发的密钥。校内密钥只用于校内网关。客户端连接测试与 M2 后端凭据独立。
+**M1 实测通过的配置** 为 `https://api.deepseek.com` 和 `deepseek-flash`，见[验证记录](evidence/M1/acceptance.md#最终验证与放行决定)。先填写这两个值，再粘贴 DeepSeek 官方平台签发的密钥。校内密钥只用于校内网关。客户端连接测试仅验证连通性。M2 的[业务授权](docs/design.md#模型授权)由 #3 实现。
 
 把有效的 API Key 粘贴到遮罩框，选择需要的检查，核对接收方后确认。两项操作独立，均不上传项目文件、不跟随重定向。
 
