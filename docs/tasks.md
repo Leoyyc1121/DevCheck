@@ -512,15 +512,15 @@ M1通过；本地文件/快照/Git入口及0.2 变更请求及响应契约已具
 
 ### 完成条件
 
-- [ ] 选定本地分支解析并固定commit SHA，与当前工作区比较，包含基准后已提交、暂存、未暂存、未跟踪的文本变化。
-- [ ] 报告用基准到实际工作树的净变化显示当前状态，同时保留已提交、已暂存、未暂存、未跟踪来源。不同层的改动相互抵消时保留来源事实并标明当前无净变化，避免重复计为当前变化。
-- [ ] 覆盖新增/修改/删除/重命名；重命名不能识别时以删+增保全；二进制/超限/排除项记录跳过原因。
-- [ ] 构造Java包/类/import的一跳可能影响图，输出真实边来源/行或片段；配置文件仅作变化事实与有限建议线索。
-- [ ] 空差异、非法ref、根外路径、符号链接及历史SHA移动有明确结果；不宣称完整调用图或反射/动态配置的完整覆盖。
-- [ ] 核对旧版请求和响应仍可读取，旧数据缺少来源时明确标注无法定位。
-- [ ] 将每层变化与基准至工作树的净结果分开。构造已提交后被还原、暂存后被覆盖、重命名、删除、忽略项和链接样本，核对 `NO_NET_CHANGE`、`SKIPPED` 与 `skipReason`，敏感项不上传。
-- [ ] 交付 `fixtures/git/` 中的重建入口、独立预期清单和可回放请求。重复比较同一仓库时 ID、顺序和摘要稳定。删除能定位基准，影响边有真实依据，不能完整展示时说明原因。
-- [ ] 在 M2 冻结 0.3 样本及 `http-fixtures.json` 的成功、空、降级、旧版历史场景。校验 OpenAPI 兼容性、端到端引用和未知 ID 反例，供 DEV-007/008 同时使用。
+- [x] 选定本地分支解析并固定commit SHA，与当前工作区比较，包含基准后已提交、暂存、未暂存、未跟踪的文本变化。
+- [x] 报告用基准到实际工作树的净变化显示当前状态，同时保留已提交、已暂存、未暂存、未跟踪来源。不同层的改动相互抵消时保留来源事实并标明当前无净变化，避免重复计为当前变化。
+- [x] 覆盖新增/修改/删除/重命名；重命名不能识别时以删+增保全；二进制/超限/排除项记录跳过原因。
+- [x] 构造Java包/类/import的一跳可能影响图，输出真实边来源/行或片段；配置文件仅作变化事实与有限建议线索。
+- [x] 空差异、非法ref、根外路径、符号链接及历史SHA移动有明确结果；不宣称完整调用图或反射/动态配置的完整覆盖。
+- [x] 核对旧版请求和响应仍可读取，旧数据缺少来源时明确标注无法定位。
+- [x] 将每层变化与基准至工作树的净结果分开。构造已提交后被还原、暂存后被覆盖、重命名、删除、忽略项和链接样本，核对 `NO_NET_CHANGE`、`SKIPPED` 与 `skipReason`，敏感项不上传。
+- [x] 交付 `fixtures/git/` 中的重建入口、独立预期清单和可回放请求。重复比较同一仓库时 ID、顺序和摘要稳定。删除能定位基准，影响边有真实依据，不能完整展示时说明原因。
+- [x] 在 M2 冻结 0.3 样本及 `http-fixtures.json` 的成功、空、降级、旧版历史场景。校验 OpenAPI 兼容性、端到端引用和未知 ID 反例，供 DEV-007/008 同时使用。
 
 ### 独立检查方式
 
@@ -548,13 +548,14 @@ M3的变更建议后端与桌面报告页可同时使用真实差异引擎、固
 
 ### 真实完成记录
 
-- 实际改动：未开始
-- 实际检查与结果：未运行
-- entryGate与输入检查：[M1 交接](../evidence/M1/acceptance.md#m2-交接)已通过，领取时复查本地环境。
-- AC满足情况：未验收
-- 真实commit/PR：未产生
-- 人工复核与Milestone接受：未进行
-- 遗留问题：待记录
+- 实际改动：`devcheck-contracts/`（`openapi.json` 升级至向后兼容 `0.3.0`、`DevCheckStates.java` 增补 `SourceSide`/`ChangeType`/`ChangeLayer`/`SkipReason`/`SuggestionStatus`、`http-fixtures.json` 与 `FixtureServer.java` 扩展 `0.3` 变更场景、`ChangeContract03Test.java` 新增 6 项契约与引用反例测试）、`devcheck-local/`（新增 `ChangeSet.java`、`DiffFacts.java`、`GitAnalyzer.java`、`ImpactGraph.java`、`GitFixtureBuilder.java` 及 `GitFactsTest.java` 6 项真实临时 Git 仓库与兼容性测试，保留原有 `Workspace`、`GitBoundary` 等全部断言）、`fixtures/git/`（交付无嵌套 `.git` 的 `README.md`、`expected-oracle.json`、`change-job-request.json`、`empty-change-job-request.json`）及 `evidence/M2/DEV-006/`、`docs/decisions.md`、`docs/tasks.md`；未修改 `devcheck-server`、`devcheck-desktop`、`devcheck-it`、`demo` 或根 `pom.xml`。
+- 实际检查与结果：`JAVA_HOME=/Library/Java/JavaVirtualMachines/jdk-25.jdk/Contents/Home ./mvnw -B -ntp -pl devcheck-local,devcheck-contracts -am test` 退出码 `0`（Surefire `24` 项通过：`devcheck-contracts` 10、`devcheck-local` 14，失败 `0`、错误 `0`、跳过 `0`）；全仓回归 `JAVA_HOME=/Library/Java/JavaVirtualMachines/jdk-25.jdk/Contents/Home ./mvnw -B -ntp test` 退出码 `0`（`55` 项通过：`devcheck-contracts` 10、`devcheck-server` 14、`devcheck-it` 8、`devcheck-local` 14、`devcheck-desktop` 9，失败 `0`、错误 `0`、跳过 `0`）；独立重建校验 `edu.devcheck.local.GitFixtureBuilder --verify fixtures/git` 退出码 `0`（100% 匹配提交样本）。证据见 [DEV-006 验证记录](../evidence/M2/DEV-006/verification.md)、[脱敏测试及事实摘要](../evidence/M2/DEV-006/git-facts-and-test-summary.txt) 与 [AI 摘要](decisions.md#issue-dev-006)。
+- entryGate与输入检查：[M1 交接](../evidence/M1/acceptance.md#m2-交接)已通过（基线 `main` `8cc851a`），`Workspace`、`GitBoundary`、`ContentHashes` 与 `0.2` 契约均完备可用，本包不依赖同阶段 `DEV-004`、`DEV-005` 独立完成验证。
+- M3交接样本与摘要：[fixtures/git/README.md](../fixtures/git/README.md)（`59437882a6ae8386e3a386ef120240b332eb9422e8bf8aa81bde3ea757a579e2`）、[fixtures/git/expected-oracle.json](../fixtures/git/expected-oracle.json)（`caf4217de3f3c4e3d7afe92f0e07fa4b8623d8b2dd622a6780a52d18db4a85db`）、[fixtures/git/change-job-request.json](../fixtures/git/change-job-request.json)（`1f73b2227604a0c7957cbb15a1ad8fa6bd82905ad3486c6f38c1f3659bccc152`，`baselineCommitSha = aa6401324ab023dd5d74d8faa2da1712fc9806b0`，`workingTreeSnapshotId = 8515e6fdc4e687118f3aadd1ce4a79bb27722289a07b6e8591e70581c5423c9b`）、[fixtures/git/empty-change-job-request.json](../fixtures/git/empty-change-job-request.json)（`5bf18058f6c3fc660975649faba2501ab1cf168e0a52a12448e193ac4aec1fd0`，`workingTreeSnapshotId = 3bfeedaaa5a30913b0ccb8ccdd77fb94a3525e8d0eca7464b123e07d292e6699`）及 `http-fixtures.json` 冻结的 `success`/`empty`/`degraded`/`legacy`（含 `GET /jobs/{jobId}` 对应 `change*` 场景）均已就绪，供 `DEV-007` 与 `DEV-008` 直接调用。
+- AC满足情况：`AC-02`、`AC-14`、`AC-15`、`AC-16` 在 `DEV-006` 本地 Git 四层差异引擎、1-hop Java 静态影响分析及 `0.3` 契约/替身范围内全部实测通过；服务端变更建议处理器与持久化（`DEV-007`）、JavaFX 变更报告界面与导航（`DEV-008`）按计划在 M3 接入验收。
+- 真实commit/PR：实现提交 [44b462fee8e4c4b0b6f90ec769d842fe19782c22](https://github.com/Leoyyc1121/DevCheck/commit/44b462fee8e4c4b0b6f90ec769d842fe19782c22)（导出补丁 [44b462f.patch](../evidence/M2/DEV-006/44b462f.patch)），已推送至 `origin/feature/dev-006-git-impact-engine` 并开启 [PR #14](https://github.com/Leoyyc1121/DevCheck/pull/14)（`Closes #5`）；待 `part3` 复核与 M2 阶段集成验收。
+- 人工复核与Milestone接受：独立技术检查已通过，待 `part3` 人工复核，并由 `part1` 在 M2 候选版本统一执行阶段集成验收。
+- 遗留问题：无本包阻塞项；`0.3` 服务端建议生成与桌面变更页按计划在 M3 实施。
 
 ## DEV-007
 

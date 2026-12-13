@@ -1,0 +1,187 @@
+# DEV-006 Sanitized Git Multi-Layer Facts & Test Execution Summary
+# Date: 2026-12-13
+# Branch: feature/dev-006-git-impact-engine (base main: 8cc851a)
+# OS: macOS 26.5.1 (Build 25F80, aarch64)
+# JDK: Oracle JDK 25.0.4.1+1-LTS-5 (JAVA_HOME=/Library/Java/JavaVirtualMachines/jdk-25.jdk/Contents/Home, --release 21)
+# Maven: Apache Maven 3.9.11 (./mvnw)
+# Git: git version 2.50.1 (Apple Git-155)
+# Sanitization: Zero secrets, tokens, or personal host paths/emails; temporary fixture repos use fixture@devcheck.invalid
+
+================================================================================
+1. DEV-006 Standalone Unit & Contract Verification (Surefire)
+Command:
+  JAVA_HOME=/Library/Java/JavaVirtualMachines/jdk-25.jdk/Contents/Home ./mvnw -B -ntp -pl devcheck-local,devcheck-contracts -am test
+Finished: 2026-12-13T18:48:28+08:00
+Total Time: 17.977 s
+Exit Code: 0 (BUILD SUCCESS)
+Summary: Tests run: 24, Failures: 0, Errors: 0, Skipped: 0
+
+[devcheck-contracts] edu.devcheck.contracts.ContentHashesTest — Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.033 s
+  - PASS edu.devcheck.contracts.ContentHashesTest#canonicalManifestUsesTheSamePathsOnWindowsAndUnixAndExactContent (0.022 s)
+
+[devcheck-contracts] edu.devcheck.contracts.ContractSmokeTest — Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.348 s
+  - PASS edu.devcheck.contracts.ContractSmokeTest#rejectsUnknownRoutesAndScenarios (0.140 s)
+  - PASS edu.devcheck.contracts.ContractSmokeTest#allOpenApiOperationsHaveExactlyOneReachableFixtureAndDeclaredStatuses (0.109 s)
+  - PASS edu.devcheck.contracts.ContractSmokeTest#fixturesExposeReviewAndThreeDeterministicAcceptanceStates (0.009 s)
+
+[devcheck-contracts] edu.devcheck.contracts.ChangeContract03Test — Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.063 s
+  - PASS edu.devcheck.contracts.ChangeContract03Test#openApiVersion03AndEnumsAlignWithDevCheckStates (0.002 s)
+  - PASS edu.devcheck.contracts.ChangeContract03Test#preservesBackwardCompatibilityForMinimal02Payloads (0.002 s)
+  - PASS edu.devcheck.contracts.ChangeContract03Test#fixtureServerReplaysSuccessEmptyDegradedAndLegacyChangeScenariosEndToEnd (0.034 s)
+  - PASS edu.devcheck.contracts.ChangeContract03Test#enforcesSkippedRequiresSkipReasonAndRejectsInvalidSchemaPayloads (0.003 s)
+  - PASS edu.devcheck.contracts.ChangeContract03Test#allOpenApiExamplesAndHttpFixturesValidateAgainstOpenApi03Schemas (0.006 s)
+  - PASS edu.devcheck.contracts.ChangeContract03Test#enforcesEndToEndReferenceIntegrityAndRejectsOutOfBoundsCitations (0.007 s)
+
+[devcheck-local] edu.devcheck.local.GitFactsTest — Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 6.912 s
+  - PASS edu.devcheck.local.GitFactsTest#ac02UnreadableNeverDisguisedAsDeletedCredentialExclusionsAndLargeSnippetTruncation (0.846 s)
+  - PASS edu.devcheck.local.GitFactsTest#ac15StagedThenDeletedCancellationCommittedRevertedInIndexDiskRenameAndDeleteAddFallback (0.823 s)
+  - PASS edu.devcheck.local.GitFactsTest#legacy02PayloadCompatibilityUnlocatableSourcesAndNegativeReferenceRejections (0.011 s)
+  - PASS edu.devcheck.local.GitFactsTest#ac16IgnoresCommentsStringsTextBlocksSupportsStaticAndWildcardImportsAndConfigStaysFactOnly (0.878 s)
+  - PASS edu.devcheck.local.GitFactsTest#reconstructsFixturesDeterministicallyMatchesOracleCommittedJsonAndOpenApi03 (2.570 s)
+  - PASS edu.devcheck.local.GitFactsTest#ac14BranchResolutionPinnedShaAfterBranchAdvancesAndBoundaryRejections (1.713 s)
+
+[devcheck-local] edu.devcheck.local.WorkspaceTest — Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 9.639 s
+  - PASS edu.devcheck.local.WorkspaceTest#approvalIsScopedAndOneShot (0.022 s)
+  - PASS edu.devcheck.local.WorkspaceTest#controlledExecutionAndCancellation (0.191 s)
+  - PASS edu.devcheck.local.WorkspaceTest#realMavenAndCompileFailure (3.994 s)
+  - PASS edu.devcheck.local.WorkspaceTest#scopeAndSensitiveContent (0.011 s)
+  - PASS edu.devcheck.local.WorkspaceTest#realGitBranch (0.193 s)
+  - PASS edu.devcheck.local.WorkspaceTest#capturesActualFailureErrorSkippedAndPass (2.119 s)
+  - PASS edu.devcheck.local.WorkspaceTest#invalidEmptyAndExternalXmlNeverPassTheGate (0.011 s)
+  - PASS edu.devcheck.local.WorkspaceTest#processTreeAndSourceChanges (3.090 s)
+
+================================================================================
+2. Full Reactor Regression Verification (Surefire across all 5 modules)
+Command:
+  JAVA_HOME=/Library/Java/JavaVirtualMachines/jdk-25.jdk/Contents/Home ./mvnw -B -ntp test
+Finished: 2026-12-13T18:45:12+08:00
+Exit Code: 0 (BUILD SUCCESS)
+Summary: Tests run: 55, Failures: 0, Errors: 0, Skipped: 0
+  - devcheck-contracts : 10 passed (ContentHashesTest: 1, ContractSmokeTest: 3, ChangeContract03Test: 6)
+  - devcheck-server    : 14 passed (BoundedJobAndAtomicRollbackTest: 6, OpenApiAndDtoValidationTest: 5, VersionedStorageAndRestContractTest: 3)
+  - devcheck-it        :  8 passed (DevCheckLauncherTest: 3, DevCheckRuntimeHarnessTest: 1, WildFlyConfigPatcherTest: 2, OpenApiContractValidatorTest: 2)
+  - devcheck-local     : 14 passed (GitFactsTest: 6, WorkspaceTest: 8)
+  - devcheck-desktop   :  9 passed (ModelProbeTest: 7, ApiTest: 2)
+
+[devcheck-server] edu.devcheck.server.BoundedJobAndAtomicRollbackTest — Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.379 s
+  - PASS edu.devcheck.server.BoundedJobAndAtomicRollbackTest#verdictIsDurableBeforeExplanationAndRetainsTheReviewedMapping (1.438 s)
+  - PASS edu.devcheck.server.BoundedJobAndAtomicRollbackTest#enforcesIdempotencySamePayloadVsConflictOnDraftChangeAndTestRuns (0.256 s)
+  - PASS edu.devcheck.server.BoundedJobAndAtomicRollbackTest#timedOutHandlerRetainsItsSlotUntilItActuallyExits (0.984 s)
+  - PASS edu.devcheck.server.BoundedJobAndAtomicRollbackTest#rollsBackResultAndAuditEventAtomicallyInShortTransactionOnFaultInjection (0.131 s)
+  - PASS edu.devcheck.server.BoundedJobAndAtomicRollbackTest#delayedStorageRecoveryRunsOnlyOnce (0.091 s)
+  - PASS edu.devcheck.server.BoundedJobAndAtomicRollbackTest#enforcesBoundedConcurrencyNonTransactionalHandlerWaitAndTimeoutIsolation (0.468 s)
+
+[devcheck-server] edu.devcheck.server.OpenApiAndDtoValidationTest — Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.039 s
+  - PASS edu.devcheck.server.OpenApiAndDtoValidationTest#enforcesChunkItemBoundsAndValidatesComplexPayloads (0.009 s)
+  - PASS edu.devcheck.server.OpenApiAndDtoValidationTest#rejectsBlankStringsMalformedJsonAndPatternViolations (0.002 s)
+  - PASS edu.devcheck.server.OpenApiAndDtoValidationTest#rejectsUnknownAdditionalPropertiesAndTypeCoercion (0.001 s)
+  - PASS edu.devcheck.server.OpenApiAndDtoValidationTest#serverModeNeverAllowsFixtureAndSanitizerRedactsSecrets (0.001 s)
+  - PASS edu.devcheck.server.OpenApiAndDtoValidationTest#resteasyResourceBuilderResolvesPublicConstructorsOnAllJaxRsResources (0.024 s)
+
+[devcheck-server] edu.devcheck.server.VersionedStorageAndRestContractTest — Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.504 s
+  - PASS edu.devcheck.server.VersionedStorageAndRestContractTest#healthLiveAndReadyReflectRealDatabaseConnectivityAndNeverReturnFixture (0.069 s)
+  - PASS edu.devcheck.server.VersionedStorageAndRestContractTest#upgradesExistingV1MappingsWithoutLosingReviewedKeys (0.273 s)
+  - PASS edu.devcheck.server.VersionedStorageAndRestContractTest#enforcesCriterionVersioningSnapshotImmutabilityMappingsAndDefault503Guard (0.160 s)
+
+[devcheck-it] edu.devcheck.it.env.DevCheckLauncherTest — Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.211 s
+  - PASS edu.devcheck.it.env.DevCheckLauncherTest#existingDatabaseDoesNotNeedDockerOrGenerateCredentials (0.003 s)
+  - PASS edu.devcheck.it.env.DevCheckLauncherTest#protectedKeySurvivesRelaunchAndNeverResetsExistingData (0.004 s)
+  - PASS edu.devcheck.it.env.DevCheckLauncherTest#portReuseRequiresHealthyRealBackendAndRejectsMockOrUnrelatedServices (0.201 s)
+
+[devcheck-it] edu.devcheck.it.env.DevCheckRuntimeHarnessTest — Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.054 s
+  - PASS edu.devcheck.it.env.DevCheckRuntimeHarnessTest#stopDiscardsLegacyAndReusedPidRecordsWithoutStoppingTheProcess (0.041 s)
+
+[devcheck-it] edu.devcheck.it.env.WildFlyConfigPatcherTest — Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.038 s
+  - PASS edu.devcheck.it.env.WildFlyConfigPatcherTest#patchesStandaloneXmlToPostgresWithoutEmbeddingPlaintextSecrets(Path) (0.031 s)
+  - PASS edu.devcheck.it.env.WildFlyConfigPatcherTest#installsPostgresModuleDescriptor(Path) (0.004 s)
+
+[devcheck-it] edu.devcheck.it.support.OpenApiContractValidatorTest — Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.021 s
+  - PASS edu.devcheck.it.support.OpenApiContractValidatorTest#rejectsExtraFieldsUndeclaredStatusAndMissingRequiredFields (0.012 s)
+  - PASS edu.devcheck.it.support.OpenApiContractValidatorTest#acceptsValidOpenApiResponses (0.000 s)
+
+[devcheck-desktop] edu.devcheck.desktop.ModelProbeTest — Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.301 s
+  - PASS edu.devcheck.desktop.ModelProbeTest#refusesBadInputWithoutSending (0.014 s)
+  - PASS edu.devcheck.desktop.ModelProbeTest#httpClientDeliversBearerButDoesNotFollowRedirects (0.264 s)
+  - PASS edu.devcheck.desktop.ModelProbeTest#forbiddenUsesFixedHintsAndNeverEchoesErrors (0.003 s)
+  - PASS edu.devcheck.desktop.ModelProbeTest#sendsOnlyToSelectedHttpsEndpoint (0.001 s)
+  - PASS edu.devcheck.desktop.ModelProbeTest#catalogIsReadOnlyAndComparesIdsLocally (0.002 s)
+  - PASS edu.devcheck.desktop.ModelProbeTest#onlyReturnsControlledStatusText (0.002 s)
+  - PASS edu.devcheck.desktop.ModelProbeTest#classifiesCampusErrorsWithoutShowingTheOriginal (0.002 s)
+
+[devcheck-desktop] edu.devcheck.desktop.ApiTest — Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.041 s
+  - PASS edu.devcheck.desktop.ApiTest#historyRequiresEveryBinding(Path) (0.030 s)
+  - PASS edu.devcheck.desktop.ApiTest#noFixtureOrPrivateErrorsInRealMode (0.008 s)
+
+================================================================================
+3. Deterministic Temporary Git Repository Rebuild & Fixture Digest Check
+Command:
+  JAVA_HOME=/Library/Java/JavaVirtualMachines/jdk-25.jdk/Contents/Home
+  "$JAVA_HOME/bin/java" -cp "devcheck-local/target/classes:devcheck-contracts/target/classes:$HOME/.m2/repository/com/fasterxml/jackson/core/jackson-databind/2.20.1/jackson-databind-2.20.1.jar:$HOME/.m2/repository/com/fasterxml/jackson/core/jackson-core/2.20.1/jackson-core-2.20.1.jar:$HOME/.m2/repository/com/fasterxml/jackson/core/jackson-annotations/2.20/jackson-annotations-2.20.jar" edu.devcheck.local.GitFixtureBuilder --verify fixtures/git
+Exit Code: 0
+Output:
+  VERIFIED: Reconstructed Git fixtures match committed JSON payloads 100%.
+
+Committed fixtures/git/ SHA-256 Digests:
+  59437882a6ae8386e3a386ef120240b332eb9422e8bf8aa81bde3ea757a579e2  fixtures/git/README.md
+  caf4217de3f3c4e3d7afe92f0e07fa4b8623d8b2dd622a6780a52d18db4a85db  fixtures/git/expected-oracle.json
+  1f73b2227604a0c7957cbb15a1ad8fa6bd82905ad3486c6f38c1f3659bccc152  fixtures/git/change-job-request.json
+  5bf18058f6c3fc660975649faba2501ab1cf168e0a52a12448e193ac4aec1fd0  fixtures/git/empty-change-job-request.json
+
+================================================================================
+4. Layer-by-Layer Git Facts vs Baseline-to-Worktree Net Diff Comparison
+Multi-Layer Reconstructed Repository:
+  baselineBranch        : main (pinned prior to post-baseline commit)
+  baselineCommitSha     : aa6401324ab023dd5d74d8faa2da1712fc9806b0
+  postBaselineHeadSha   : d42d8de21746226404ee269c177e781fa8b66810
+  workingTreeSnapshotId : 8515e6fdc4e687118f3aadd1ce4a79bb27722289a07b6e8591e70581c5423c9b
+  idempotencyKey        : fixture-dev006-multilayer-03
+
+[4-Layer Provenance Breakdown (ChangeSet.layerPaths)]
+  COMMITTED (baseline -> HEAD):
+    - src/main/java/demo/pricing/PriceService.java
+    - src/main/java/demo/pricing/TaxRounding.java
+  STAGED (HEAD -> index):
+    - src/main/java/demo/legacy/LegacyCoupon.java
+    - src/main/java/demo/pricing/CouponPolicy.java
+    - src/main/java/demo/pricing/DiscountRule.java
+  UNSTAGED (index -> worktree tracked):
+    - src/main/java/demo/legacy/ObsoleteAudit.java
+    - src/main/java/demo/pricing/DiscountRule.java
+    - src/main/java/demo/pricing/TaxRounding.java
+    - src/main/resources/application.properties
+  UNTRACKED (worktree untracked/ignored):
+    - docs/oversize-report.txt
+    - src/main/java/demo/pricing/PromotionBanner.java
+    - src/main/resources/external-link
+    - src/main/resources/logo.bin
+    - target
+
+[Net Baseline-to-Worktree ChangeFacts (11 entries, canonical path order)]
+  1. chg-51371bc4b8b9 | docs/oversize-report.txt                     | SKIPPED (skipReason=OVERSIZE) | layers=[UNTRACKED]           | sourceRefs=[]
+  2. chg-5624dad20a10 | src/main/java/demo/legacy/ObsoleteAudit.java | DELETED                       | layers=[UNSTAGED]            | sourceRefs=[src-122b7a6b22c24669(BASELINE)]
+  3. chg-c24e141ea54a | src/main/java/demo/pricing/CouponPolicy.java | RENAMED (oldPath=src/main/java/demo/legacy/LegacyCoupon.java) | layers=[STAGED] | sourceRefs=[src-14e91f5de56cd0ef(BASELINE), src-a61e5adc84bc7be8(WORKTREE)]
+  4. chg-4c067ea0e463 | src/main/java/demo/pricing/DiscountRule.java | MODIFIED (20 -> 25 -> 15)     | layers=[STAGED, UNSTAGED]    | sourceRefs=[src-24f954e74900defe(BASELINE), src-bbcb21f010b6f4b1(WORKTREE)]
+  5. chg-fc2438e3138c | src/main/java/demo/pricing/PriceService.java | MODIFIED                      | layers=[COMMITTED]           | sourceRefs=[src-881aaedf568d7cae(BASELINE), src-2ae8805a16e9bc6d(WORKTREE)]
+  6. chg-4cd5fb9570db | src/main/java/demo/pricing/PromotionBanner.java | ADDED                      | layers=[UNTRACKED]           | sourceRefs=[src-c943c09292881090(WORKTREE)]
+  7. chg-2677f737e0d0 | src/main/java/demo/pricing/TaxRounding.java  | NO_NET_CHANGE (reverted)      | layers=[COMMITTED, UNSTAGED] | sourceRefs=[] (triggers 0 impacts)
+  8. chg-f1a69182afc1 | src/main/resources/application.properties    | MODIFIED (config fact only)   | layers=[UNSTAGED]            | sourceRefs=[src-e6626ef745fbabd0(BASELINE), src-b5d341c4ac44b45f(WORKTREE)]
+  9. chg-fffa1b96bdb4 | src/main/resources/external-link             | SKIPPED (skipReason=SYMLINK)  | layers=[UNTRACKED]           | sourceRefs=[]
+ 10. chg-c865aedc1d4d | src/main/resources/logo.bin                  | SKIPPED (skipReason=BINARY)   | layers=[UNTRACKED]           | sourceRefs=[]
+ 11. chg-45c03cc3148c | target                                       | SKIPPED (skipReason=EXCLUDED) | layers=[UNTRACKED]           | sourceRefs=[]
+
+[1-Hop Static Java Possible Impacts (4 entries)]
+  1. imp-539785c7791f | src/main/java/demo/order/CouponCheckout.java      | changeIds=[chg-c24e141ea54a] | sourceRefs=[src-b88ce01e0bbda996(WORKTREE:3)] | explicit import of demo.legacy.LegacyCoupon
+  2. imp-08c7ca2db84b | src/main/java/demo/order/OrderService.java        | changeIds=[chg-fc2438e3138c] | sourceRefs=[src-5244ce97b1e62a57(WORKTREE:3)] | explicit import of demo.pricing.PriceService
+  3. imp-8c147e5c32db | src/main/java/demo/pricing/InvoiceCalculator.java | changeIds=[chg-fc2438e3138c] | sourceRefs=[src-344fe56c948b975b(WORKTREE:4)] | same-package reference to demo.pricing.PriceService
+  4. imp-f5dbcaeb5936 | src/test/java/demo/pricing/PriceServiceTest.java  | changeIds=[chg-fc2438e3138c] | sourceRefs=[src-37d4d72ac663fcfe(WORKTREE:5)] | same-package reference to demo.pricing.PriceService
+
+[Local-Only Sensitive Exclusion Counts (Never Emitted on Wire)]
+  ENV_FILE       : 1
+  SECRET_CONTENT : 1
+  Wire Leakage   : 0 (verified absent from changes, impacts, and sources)
+
+Clean Baseline Repository (empty-change-job-request.json):
+  baselineCommitSha     : aa6401324ab023dd5d74d8faa2da1712fc9806b0
+  workingTreeSnapshotId : 3bfeedaaa5a30913b0ccb8ccdd77fb94a3525e8d0eca7464b123e07d292e6699
+  idempotencyKey        : fixture-dev006-empty-03
+  changes / impacts / sources / localSensitiveExcludedTotal : 0 / 0 / 0 / 0
