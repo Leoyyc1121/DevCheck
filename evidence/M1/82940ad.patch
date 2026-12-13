@@ -1,0 +1,491 @@
+commit 82940ad07e65bb1d2f4dc060a220af1a6e71dc7e
+Author: DevCheck maintainer <author@example.invalid>
+AuthorDate: Sun Dec 13 16:53:49 2026 +0800
+Commit: DevCheck maintainer <author@example.invalid>
+CommitDate: Sun Dec 13 16:53:49 2026 +0800
+
+    Add a session-only model connectivity check, Windows launcher and M1 round-trip probe
+---
+ .gitattributes                                     |   1 +
+ .gitignore                                         |   1 +
+ Build-DevCheck.cmd                                 |  15 +++
+ .../main/java/edu/devcheck/desktop/ModelProbe.java |  73 ++++++++++++++
+ .../main/java/edu/devcheck/desktop/Workbench.java  |  59 ++++++++++-
+ .../java/edu/devcheck/desktop/ModelProbeTest.java  |  29 ++++++
+ .../java/edu/devcheck/desktop/WorkbenchIT.java     |  22 +++++
+ devcheck-desktop/windows/DevCheck.cs               |  63 ++++++++++++
+ evidence/M1/M1RoundTrip.java                       | 108 +++++++++++++++++++++
+ 9 files changed, 366 insertions(+), 5 deletions(-)
+
+diff --git a/.gitattributes b/.gitattributes
+index 416a682..1f6e178 100644
+--- a/.gitattributes
++++ b/.gitattributes
+@@ -6,3 +6,4 @@ demo/** text eol=lf
+ evidence/M1/DEV-003/**/TEST-*.xml -text
+ Start-DevCheck.cmd text eol=crlf
+ Start-DevCheck.command text eol=lf
++Build-DevCheck.cmd text eol=crlf
+diff --git a/.gitignore b/.gitignore
+index a41bcc2..d93e402 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -7,3 +7,4 @@ target/
+ .env.*
+ !.env.example
+ *.log
++/DevCheck.exe
+diff --git a/Build-DevCheck.cmd b/Build-DevCheck.cmd
+new file mode 100644
+index 0000000..64be59f
+--- /dev/null
++++ b/Build-DevCheck.cmd
+@@ -0,0 +1,15 @@
++@echo off
++setlocal
++pushd "%~dp0" || exit /b 1
++set "CSC=%SystemRoot%\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
++if not exist "%CSC%" set "CSC=%SystemRoot%\Microsoft.NET\Framework\v4.0.30319\csc.exe"
++if not exist "%CSC%" (
++  echo .NET Framework 4.x compiler not found. Use Start-DevCheck.cmd instead.
++  popd
++  exit /b 1
++)
++"%CSC%" /nologo /target:winexe /platform:anycpu /codepage:65001 /optimize+ /out:DevCheck.exe /reference:System.Windows.Forms.dll /reference:System.Drawing.dll "devcheck-desktop\windows\DevCheck.cs"
++set "RC=%ERRORLEVEL%"
++if "%RC%"=="0" echo DevCheck.exe is ready.
++popd
++exit /b %RC%
+diff --git a/devcheck-desktop/src/main/java/edu/devcheck/desktop/ModelProbe.java b/devcheck-desktop/src/main/java/edu/devcheck/desktop/ModelProbe.java
+new file mode 100644
+index 0000000..2b85f9f
+--- /dev/null
++++ b/devcheck-desktop/src/main/java/edu/devcheck/desktop/ModelProbe.java
+@@ -0,0 +1,73 @@
++package edu.devcheck.desktop;
++
++import java.net.URI;
++import java.net.http.*;
++import java.time.Duration;
++import java.util.List;
++import java.util.Map;
++import java.io.IOException;
++import static edu.devcheck.desktop.Api.JSON;
++
++/** One explicit connectivity check. No project, draft or report data can be supplied. */
++final class ModelProbe {
++    static final String BASE = "https://agi.tongji.edu.cn/v1";
++    static final String DEFAULT_MODEL = "DeepSeek-V4.1-Flash";
++    static final String OK = "连接成功 · HTTP 200 · 已收到模型响应";
++    private ModelProbe() {}
++
++    static HttpRequest request(String base, String model, String key) throws IOException {
++        if (model.isBlank() || !model.matches("[\\p{L}\\p{N}._:/@+-]{1,160}") || model.startsWith("sk-"))
++            throw new IllegalArgumentException("请填写模型 ID，不要在此处输入密钥");
++        if (!key.matches("[!-~]{8,2048}") || key.contains("*"))
++            throw new IllegalArgumentException("请粘贴完整的有效密钥，不要复制带星号的摘要");
++        URI endpoint;
++        try {
++            endpoint = URI.create(base.strip().replaceFirst("/+$", "") + "/chat/completions");
++            if (!"https".equalsIgnoreCase(endpoint.getScheme()) || endpoint.getHost()==null
++                    || endpoint.getRawUserInfo()!=null || endpoint.getRawQuery()!=null
++                    || endpoint.getRawFragment()!=null || endpoint.getPort()>65535)
++                throw new IllegalArgumentException();
++        } catch (IllegalArgumentException bad) {
++            throw new IllegalArgumentException("请填写受信任的 HTTPS 接口地址，不含账号、参数或片段");
++        }
++        var payload = Map.of("model", model, "max_tokens", 16, "stream", false,
++                "messages", List.of(Map.of("role","user","content","回复 OK")));
++        return HttpRequest.newBuilder(endpoint).timeout(Duration.ofSeconds(30))
++                .header("Content-Type","application/json")
++                .header("Authorization","Bearer "+key)
++                .POST(HttpRequest.BodyPublishers.ofByteArray(JSON.writeValueAsBytes(payload))).build();
++    }
++
++    static String result(int status, byte[] body) {
++        if (status==200) {
++            try {
++                var reply = JSON.readTree(body);
++                if (reply!=null && reply.at("/choices/0/message").isObject()
++                        && (reply.at("/choices/0/message/content").isTextual()
++                        || reply.at("/choices/0/message/reasoning_content").isTextual())) return OK;
++            } catch (IOException ignored) { /* never show a provider response body */ }
++            return "响应格式不匹配，请检查模型是否支持 Chat Completions";
++        }
++        return "HTTP "+status+" · "+switch(status) {
++            case 401,403 -> "密钥已过期或没有模型权限";
++            case 400,404,422 -> "请核对 API 地址、模型 ID 和接口兼容性";
++            case 402,429 -> "请检查模型额度和调用频率";
++            default -> "请求未成功，请核对服务状态";
++        };
++    }
++
++    static String run(HttpRequest request) {
++        try (var client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8))
++                .followRedirects(HttpClient.Redirect.NEVER).build()) {
++            var response = client.send(request, HttpResponse.BodyHandlers.ofInputStream());
++            try (var body = response.body()) {
++                return result(response.statusCode(), body.readNBytes(65536));
++            }
++        } catch (InterruptedException interrupted) {
++            Thread.currentThread().interrupt();
++            return "已取消连接测试";
++        } catch (IOException | RuntimeException ignored) {
++            return "连接未成功，请检查网络、证书和服务地址";
++        }
++    }
++}
+diff --git a/devcheck-desktop/src/main/java/edu/devcheck/desktop/Workbench.java b/devcheck-desktop/src/main/java/edu/devcheck/desktop/Workbench.java
+index 6119c60..1fbe55e 100644
+--- a/devcheck-desktop/src/main/java/edu/devcheck/desktop/Workbench.java
++++ b/devcheck-desktop/src/main/java/edu/devcheck/desktop/Workbench.java
+@@ -17,9 +17,9 @@ import java.util.function.Consumer;
+ import static edu.devcheck.desktop.Api.*;
+ 
+ public final class Workbench extends Application {
+-    private final String[] names = {"连接项目","需求与快照","审核草稿","测试映射","本地运行","验收报告"};
++    private final String[] names = {"连接项目","需求与快照","审核草稿","测试映射","本地运行","验收报告","模型设置"};
+     private final String[] cues = {"连接本机服务，选择一个受信任的 Maven 项目。","录入可验证的条件，只上传你确认过的内容。",
+-            "逐行检查测试代码、写入目标和来源。","指定每条条件必须通过的测试方法。","在本机执行固定的 Maven test 命令。","对照当次证据与当前文件，查看逐条结论。"};
++            "逐行检查测试代码、写入目标和来源。","指定每条条件必须通过的测试方法。","在本机执行固定的 Maven test 命令。","对照当次证据与当前文件，查看逐条结论。","使用自己的账号测试模型服务，无需先连接项目。"};
+     private final List<Button> nav = new ArrayList<>();
+     private final List<Node> pages = new ArrayList<>();
+     private final BorderPane root = new BorderPane();
+@@ -124,7 +124,7 @@ public final class Workbench extends Application {
+         side.getChildren().add(label("WORKFLOW","eyebrow"));
+         for (int i=0;i<names.length;i++) {
+             int index=i;
+-            Button link = button("nav"+i,"0"+(i+1)+"     "+names[i],false,()->show(index));
++            Button link = button("nav"+i,i==6?"⚙     模型设置":"0"+(i+1)+"     "+names[i],false,()->show(index));
+             link.setMaxWidth(Double.MAX_VALUE);
+             link.getStyleClass().setAll("button","nav");
+             nav.add(link);
+@@ -164,6 +164,7 @@ public final class Workbench extends Application {
+         show(0);
+         stage.show();
+         if (autoConnect()) {
++            System.out.println("DevCheck desktop ready");
+             Platform.runLater(this::connect);
+         }
+     }
+@@ -230,11 +231,58 @@ public final class Workbench extends Application {
+         results.setId("results");
+         pages.add(card("逐条验收结果",row(scenario,button("reports","查询最新与历史",true,this::reports)),
+                 label("通过仅表示对应的映射测试已通过。旧版本和缺失元数据的报告仅供追溯。","sub"),results));
++        pages.add(modelPage());
++    }
++
++    private Node modelPage() {
++        var base = input("modelBase","HTTPS Base URL");
++        base.setText(ModelProbe.BASE);
++        var model = input("modelId","从模型卡片复制模型 ID");
++        model.setText(ModelProbe.DEFAULT_MODEL);
++        var key = new PasswordField();
++        key.setId("modelKey");
++        key.setPromptText("粘贴有效的 API Key，仅本次会话可用");
++        var status = label("尚未测试","note");
++        status.setId("modelStatus");
++        var test = button("modelTest","测试连接",true,()->{});
++        Runnable reset = () -> {
++            status.setText("尚未测试");
++            test.setDisable(false);
++        };
++        base.textProperty().addListener((v,before,after)->{ key.clear(); reset.run(); });
++        model.textProperty().addListener(o->reset.run());
++        key.textProperty().addListener(o->reset.run());
++        test.setOnAction(event -> {
++            try {
++                var req = ModelProbe.request(base.getText(),model.getText().strip(),key.getText().strip());
++                if (!confirm("向 "+req.uri().getHost()+" 发送一次连接测试？",
++                        req.uri()+"\n模型  "+model.getText().strip()+"\n仅发送 API Key 和「回复 OK」，最多生成 16 个 token。"
++                        +"\n请确认这是你信任的服务地址。不会发送源码或测试报告。")) return;
++                status.setText("正在连接…");
++                task("正在测试模型连接…",false,()->ModelProbe.run(req),result->{
++                    status.setText(result);
++                    boolean success=ModelProbe.OK.equals(result);
++                    test.setDisable(success);
++                    message(result,!success);
++                    if(success && req.uri().getHost().equalsIgnoreCase("agi.tongji.edu.cn"))
++                        System.out.println("DevCheck model check: Tongji HTTP 200, chat response received");
++                });
++            } catch (IllegalArgumentException bad) {
++                status.setText(bad.getMessage());
++            } catch (IOException invalid) { status.setText("请检查模型设置"); }
++        });
++        return card("OpenAI 兼容服务",label("接口地址  ·  Base URL","sub"),base,
++                label("模型 ID  ·  Chat Completions","sub"),model,
++                label("API Key  ·  退出后清除","sub"),key,
++                label("修改地址会清空密钥。只在你确认后发出测试请求，密钥不写入文件或项目。"
++                        +"此处仅验证连接，草稿生成与验收解释由 M2 接入。","sub"),
++                row(test,button("clearModelKey","清除密钥",false,key::clear),status,spacer(),
++                        button("backToProject","返回项目",false,()->show(0))));
+     }
+ 
+     private void show(int index) { show(index,true); }
+     private void show(int index,boolean query) {
+-        if (index>0 && state==null) { message("请先创建或恢复项目",true); return; }
++        if (index>0 && index!=6 && state==null) { message("请先创建或恢复项目",true); return; }
+         page=index;
+         title.setText(names[index]);
+         hint.setText(cues[index]);
+@@ -244,7 +292,8 @@ public final class Workbench extends Application {
+         }
+         content.getChildren().setAll(pages.get(index));
+         if (index==5 && query && !busy) reports();
+-        if (index!=5 && !busy && state!=null) message("当前项目 · "+state.info().path("project").path("name").asText(),false);
++        if(index==6) message("密钥仅在本次客户端会话中使用",false);
++        else if (index!=5 && !busy && state!=null) message("当前项目 · "+state.info().path("project").path("name").asText(),false);
+     }
+     private void setBusy(boolean value,boolean cancellable) {
+         busy=value;
+diff --git a/devcheck-desktop/src/test/java/edu/devcheck/desktop/ModelProbeTest.java b/devcheck-desktop/src/test/java/edu/devcheck/desktop/ModelProbeTest.java
+new file mode 100644
+index 0000000..ee252b9
+--- /dev/null
++++ b/devcheck-desktop/src/test/java/edu/devcheck/desktop/ModelProbeTest.java
+@@ -0,0 +1,29 @@
++package edu.devcheck.desktop;
++
++import java.nio.charset.StandardCharsets;
++import org.junit.jupiter.api.Test;
++import static org.junit.jupiter.api.Assertions.*;
++
++class ModelProbeTest {
++    @Test void sendsOnlyToSelectedHttpsEndpoint() throws Exception {
++        var request = ModelProbe.request(ModelProbe.BASE+"/",ModelProbe.DEFAULT_MODEL,"test-fixture");
++        assertEquals("https://agi.tongji.edu.cn/v1/chat/completions",request.uri().toString());
++        assertEquals("POST",request.method());
++        assertEquals("Bearer test-fixture",request.headers().firstValue("Authorization").orElseThrow());
++        assertFalse(request.toString().contains("test-fixture"));
++        assertEquals(30,request.timeout().orElseThrow().toSeconds());
++    }
++    @Test void refusesBadInputWithoutSending() {
++        for (var base : new String[]{"http://example.org","https://u@example.org","https://example.org?x=1","https://example.org/#fragment"})
++            assertThrows(IllegalArgumentException.class,()->ModelProbe.request(base,"m","test-fixture"));
++        assertThrows(IllegalArgumentException.class,()->ModelProbe.request(ModelProbe.BASE,"","test-fixture"));
++        assertThrows(IllegalArgumentException.class,()->ModelProbe.request(ModelProbe.BASE,"m","masked*****"));
++    }
++    @Test void onlyReturnsControlledStatusText() {
++        var sample = "{\"choices\":[{\"message\":{\"content\":\"fake-private-data\"}}]}".getBytes(StandardCharsets.UTF_8);
++        assertEquals(ModelProbe.OK,ModelProbe.result(200,sample));
++        assertNotEquals(ModelProbe.OK,ModelProbe.result(200,"{}".getBytes(StandardCharsets.UTF_8)));
++        for (int code : new int[]{200,302,400,401,403,429,500})
++            assertFalse(ModelProbe.result(code,sample).contains("fake-private-data"));
++    }
++}
+diff --git a/devcheck-desktop/src/test/java/edu/devcheck/desktop/WorkbenchIT.java b/devcheck-desktop/src/test/java/edu/devcheck/desktop/WorkbenchIT.java
+index 521415a..e0080e2 100644
+--- a/devcheck-desktop/src/test/java/edu/devcheck/desktop/WorkbenchIT.java
++++ b/devcheck-desktop/src/test/java/edu/devcheck/desktop/WorkbenchIT.java
+@@ -135,6 +135,28 @@ class WorkbenchIT {
+     @AfterEach void close() throws Exception {
+         fx(()->{ if (stage!=null) stage.hide(); return null; });
+     }
++    @Test void modelOptionsRequireExplicitConfirmation() throws Exception {
++        fx(()->{
++            stage=new Stage();
++            app=new Workbench();
++            app.start(stage);
++            ((Button)find("nav6")).fire();
++            assertInstanceOf(PasswordField.class,find("modelKey"));
++            assertEquals(ModelProbe.BASE,((TextField)find("modelBase")).getText());
++            assertEquals(ModelProbe.DEFAULT_MODEL,((TextField)find("modelId")).getText());
++            return null;
++        });
++        shot("model-settings");
++        input("modelKey","test-fixture");
++        click("modelTest"); answer(false); waitIdle();
++        assertEquals("尚未测试",text("modelStatus"));
++        input("modelBase","https://example.org/v1");
++        assertTrue(fx(()->((PasswordField)find("modelKey")).getText().isEmpty()));
++        input("modelKey","test-fixture");
++        step("clearModelKey");
++        assertTrue(fx(()->((PasswordField)find("modelKey")).getText().isEmpty()));
++        step("backToProject");
++    }
+     @Test void workflow() throws Exception {
+         launch(new MavenRunner());
+         input("name","DevCheck integration");
+diff --git a/devcheck-desktop/windows/DevCheck.cs b/devcheck-desktop/windows/DevCheck.cs
+new file mode 100644
+index 0000000..6b9f15b
+--- /dev/null
++++ b/devcheck-desktop/windows/DevCheck.cs
+@@ -0,0 +1,63 @@
++using System;
++using System.Diagnostics;
++using System.Drawing;
++using System.IO;
++using System.Windows.Forms;
++
++// Thin Windows entry point. All database and server lifecycle decisions stay in the Java launcher.
++internal static class DevCheck {
++    [STAThread]
++    static int Main() {
++        Application.EnableVisualStyles();
++        string root = AppDomain.CurrentDomain.BaseDirectory;
++        if (!File.Exists(Path.Combine(root,"Start-DevCheck.cmd")) || !File.Exists(Path.Combine(root,"mvnw.cmd"))) {
++            MessageBox.Show("请将 DevCheck.exe 放在含 Start-DevCheck.cmd 的项目根目录，或使用快捷方式。","DevCheck");
++            return 2;
++        }
++        using (var splash = new Form { Text="DevCheck", StartPosition=FormStartPosition.CenterScreen,
++                FormBorderStyle=FormBorderStyle.FixedDialog, ControlBox=false, ClientSize=new Size(420,105),
++                BackColor=Color.White, AutoScaleMode=AutoScaleMode.Dpi }) {
++            var label = new Label { Text="正在启动 DevCheck，首次准备依赖可能需要几分钟…",
++                    Dock=DockStyle.Fill, TextAlign=ContentAlignment.MiddleCenter,
++                    Font=new Font("Microsoft YaHei UI",10), ForeColor=Color.FromArgb(18,65,72) };
++            splash.Controls.Add(label);
++            splash.Controls.Add(new ProgressBar { Dock=DockStyle.Bottom, Height=5, Style=ProgressBarStyle.Marquee });
++            splash.Show();
++            Application.DoEvents();
++            var info = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,"cmd.exe"),
++                    "/D /C Start-DevCheck.cmd") {
++                WorkingDirectory=root, UseShellExecute=false, CreateNoWindow=true,
++                RedirectStandardOutput=true, RedirectStandardError=true
++            };
++            info.EnvironmentVariables["DEV_CHECK_NONINTERACTIVE"]="1";
++            using (var process = new Process { StartInfo=info }) {
++                process.OutputDataReceived += delegate(object sender, DataReceivedEventArgs data) {
++                    string s = data.Data ?? "";
++                    if (s.StartsWith("DevCheck model check: Tongji HTTP 200, chat response received"))
++                        Console.WriteLine("DevCheck model check: Tongji HTTP 200, chat response received");
++                    if (s.StartsWith("DevCheck desktop connected: REAL"))
++                        Console.WriteLine("DevCheck desktop connected: REAL");
++                    if (s.StartsWith("DevCheck desktop ready") || s.StartsWith("DevCheck desktop connected:"))
++                        splash.BeginInvoke(new Action(splash.Hide));
++                    else if (s.StartsWith("[DevCheck 3/3]"))
++                        splash.BeginInvoke(new Action(delegate { label.Text="正在打开 JavaFX 工作台…"; }));
++                    else if (s.StartsWith("[DevCheck 1/3]") || s.StartsWith("[DevCheck 2/3]"))
++                        splash.BeginInvoke(new Action(delegate { label.Text=s.Contains("1/3")
++                            ? "正在检查本机服务和 PostgreSQL…" : "正在连接开发服务…"; }));
++                };
++                process.ErrorDataReceived += delegate { };
++                try {
++                    process.Start();
++                    process.BeginOutputReadLine();
++                    process.BeginErrorReadLine();
++                    while (!process.WaitForExit(100)) Application.DoEvents();
++                    process.WaitForExit();
++                    if (process.ExitCode==0) return 0;
++                } catch (System.ComponentModel.Win32Exception) { }
++                splash.Hide();
++                MessageBox.Show("启动失败。请检查 JDK 21、Docker 或已有后端，双击 Start-DevCheck.cmd 查看详细错误。","DevCheck");
++                return 1;
++            }
++        }
++    }
++}
+diff --git a/evidence/M1/M1RoundTrip.java b/evidence/M1/M1RoundTrip.java
+new file mode 100644
+index 0000000..2bba2db
+--- /dev/null
++++ b/evidence/M1/M1RoundTrip.java
+@@ -0,0 +1,108 @@
++package edu.devcheck.desktop;
++
++import com.fasterxml.jackson.databind.JsonNode;
++import com.fasterxml.jackson.databind.node.ObjectNode;
++import edu.devcheck.contracts.ContentHashes;
++import edu.devcheck.local.Workspace;
++import java.io.IOException;
++import java.nio.file.Files;
++import java.nio.file.Path;
++import java.time.Duration;
++import java.time.Instant;
++import java.util.Arrays;
++import java.util.UUID;
++
++/** Extra M1 contract check. Run on the disposable WorkbenchIT database only. */
++public class M1RoundTrip {
++    private static final Api api = new Api(8080, false);
++    private static final Path data = Path.of("devcheck-desktop/target/workflow");
++    private static final String ac = "AC-PRICE-01";
++
++    private static void check(boolean ok, String reason) {
++        if (!ok) throw new AssertionError(reason);
++    }
++
++    private static JsonNode readRun(String mode, int count) throws Exception {
++        var dir = data.resolve(mode);
++        var run = Api.JSON.readTree(dir.resolve("run.json").toFile());
++        check(run.path("complete").asBoolean() && run.path("exitCode").asInt(-1)==0
++                && run.path("runStatus").asText().equals("FINISHED"), "Maven run");
++        check(run.required("sourceHashBefore").equals(run.required("sourceHashAfter"))
++                && run.required("testHashBefore").equals(run.required("testHashAfter"))
++                && run.required("testHashBefore").equals(run.required("testSuiteHash")), "changed inputs");
++        check(run.required("reports").size()==count, "report count");
++        for (var report : run.required("reports")) {
++            var name = Path.of(report.required("path").asText()).getFileName();
++            byte[] bytes = Files.readAllBytes(dir.resolve(name));
++            String hash = ContentHashes.sha256(bytes);
++            check(hash.equals(report.required("sha256").asText()) && Arrays.equals(bytes,
++                    report.required("xml").asText().getBytes(java.nio.charset.StandardCharsets.UTF_8)), "XML bytes");
++            System.out.println(mode+" "+name+" sha256="+hash);
++        }
++        return run;
++    }
++
++    private static void checkTime(JsonNode run, JsonNode report, String field) {
++        var start = Instant.parse(run.required(field).asText());
++        var saved = Instant.parse(report.required(field).asText());
++        long delta = Duration.between(start,saved).abs().toNanos();
++        System.out.println(field+" runner="+start+" read="+saved+" deltaNs="+delta);
++        // PostgreSQL stores instants at microsecond precision.
++        check(delta < 1000, field);
++    }
++
++    public static void main(String[] args) throws Exception {
++        check(args.length==1 && (args[0].equals("scripted") || args[0].equals("afterRestart")), "mode");
++        boolean write = args[0].equals("scripted");
++        var run = readRun("real", 1);
++        if (!write) readRun("fixture", 2);
++        String sid = run.required("snapshotId").asText();
++        var ws = new Workspace(Path.of("demo"));
++        Api.State state = null;
++        for (var project : api.projects()) {
++            if (!"DevCheck integration".equals(project.path("name").asText())) continue;
++            var candidate = api.load(project.required("projectId").asText());
++            if (candidate.sid().equals(sid)) state = candidate;
++        }
++        check(state!=null && state.ref(ac).revision()==2 && state.ref(ac).mappingVersion()==2,"r2/v2");
++        check(state.hash().equals(run.required("sourceHashBefore").asText())
++                && ws.snapshot(Workspace.Scope.SOURCE).hash().equals(state.hash()),"source manifest");
++        String base = state.base();
++        System.out.println(args[0]+" snapshot="+sid+" source="+state.hash()+" suite="+run.required("testSuiteHash"));
++        if (write) {
++            var pending = api.draft(state,ac,()->false,"");
++            check(pending.path("status").asText().equals("REVIEW_REQUIRED"),"review required");
++            Files.writeString(data.resolve("draft-id.txt"),pending.required("draftId").asText());
++            ObjectNode stale = run.deepCopy();
++            stale.put("runId", UUID.randomUUID().toString());
++            ((ObjectNode)stale.at("/criteria/0")).put("mappingVersion",1);
++            try {
++                api.post(base+"/runs",stale);
++                throw new AssertionError("stale v1 accepted");
++            } catch (IOException conflict) {
++                check(conflict.getMessage().contains("409"),"expected 409: "+conflict.getMessage());
++                System.out.println("stale mapping v1 HTTP 409");
++            }
++            var first = api.post(base+"/runs",run);
++            var again = api.post(base+"/runs",run);
++            check(first.size()==1 && first.at("/0/evidenceIds").size()==1
++                    && first.at("/0/evidenceIds").equals(again.at("/0/evidenceIds")), "replay");
++            System.out.println("scripted test handler only: replay reused evidence");
++        }
++        String draftId = Files.readString(data.resolve("draft-id.txt"));
++        var current = api.load(state.project());
++        var draft = Api.items(current.drafts()).stream()
++                .filter(d->draftId.equals(d.path("draftId").asText())).findFirst().orElseThrow();
++        var approvedForPreview = current.checkedDraft(draft);
++        check(ContentHashes.utf8(approvedForPreview.code()).equals(approvedForPreview.hash()),"draft hash");
++        System.out.println("draft="+draftId+" REVIEW_REQUIRED refs and digest OK (no write or execution)");
++        var reports = api.get(base+"/acceptance-reports?runId="+Api.id(run.required("runId").asText()));
++        check(reports.size()==1,"one persisted report");
++        var report = reports.get(0);
++        check(report.required("runId").equals(run.required("runId")) && ac.equals(report.path("acId").asText())
++                && current.reportCurrent(report,ws),"report metadata");
++        checkTime(run,report,"startedAt");
++        checkTime(run,report,"endedAt");
++        System.out.println("PASS "+args[0]+" run="+report.get("runId")+" revision=2 mappingVersion=2");
++    }
++}

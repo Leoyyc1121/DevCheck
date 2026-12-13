@@ -103,6 +103,12 @@ JPA 乐观版本处理冲突，结果写入与审计同一事务；单 PostgreSQ
 - testcase key 的基础形式为 `全限定类名#XML testcase.name`，保留参数化名称原样。若某运行出现重复 key，先判作映射歧义并显示缺少证据。`complete` 与源码/测试 hash、报告 hash、运行状态一同决定 run 是否可信。相同 `runId` + 同请求幂等返回已有报告，内容冲突返回 409。模型解释失败时仅回退解释字段。
 - 准备 10 个评估场景和预期的原始样本计划，约定单条 AC、所需源码、编译判据、引用集合和不允许的通过陈述。M3 在真实产品上冻结评估集版本，M4 用同一组场景进行实际评估。
 
+## 客户端模型连接检查
+
+项目负责人在 M1 集成时要求通过客户端输入个人 API Key。[模型设置](../devcheck-desktop/src/main/java/edu/devcheck/desktop/ModelProbe.java) 仅在用户核准目标后向 HTTPS Chat Completions 接口提交固定短消息。更改地址会清空原密钥。禁止把授权头、响应正文、密钥或用户名写入诊断和提交材料。
+
+这一入口只用于验证账户和网络。DEV-004 接入实际业务时仍按后端 SPI 与环境密钥约定执行，禁止把客户端密钥写入项目 DTO、数据库或 Maven 子进程。若未来需要后端使用个人密钥，须先明确授权范围和会话生命周期，在双方接口中另行设计。
+
 ## 跨模块契约 0.2
 
 [OpenAPI](../devcheck-contracts/src/main/resources/openapi.json) 定义 19 个 HTTP 操作。桌面端使用 [HTTP 样例](../devcheck-contracts/src/test/resources/http-fixtures.json) 与 [共享摘要工具](../devcheck-contracts/src/main/java/edu/devcheck/contracts/ContentHashes.java)。JPA 实体与仓储留在 WAR 内。替身返回固定样例，编辑、重试与重启用真实服务验证。

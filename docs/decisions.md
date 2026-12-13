@@ -46,18 +46,22 @@ AC 的硬边界是人工批准本机写入/执行、实际报告与源码/测试
 
 **实现**
 
-负责人委托 AI 搭建发布前基座。新增 Maven Wrapper、根 POM、共享契约模块、17 个 HTTP 操作的开发样例、只监听本机的替身及 PostgreSQL 16 开发配置。后端、桌面与其他产品实现留给 DEV-002 至 DEV-012。
+负责人委托 AI 搭建发布前基座。新增 Maven Wrapper、根 POM、共享契约模块、17 个 HTTP 操作的开发样例、只监听本机的替身及 PostgreSQL 16 开发配置。M1 由 [DEV-002](#issue-dev-002) 提供后端与数据库，[DEV-003](#issue-dev-003) 提供 JavaFX 与本机执行。
 
 - 产出：[根构建](../pom.xml)、[公共契约](../devcheck-contracts/pom.xml)、[数据库开发配置](../deploy/compose.dev.yaml)。
 - 核验：见 [发布前验证](../evidence/pre-release/verification.md)。基座实现见本地提交 `3c7acbb`。
+
+- M1 实现与补丁见 [后端](../evidence/M1/DEV-002/verification.md)、[桌面](../evidence/M1/DEV-003/verification.md) 和 [启动与连通性补充 82940ad](../evidence/M1/82940ad.patch)。
 
 ## Testing and review
 
 **测试与审查**
 
-用 Temurin JDK 21 和 Maven 3.9.11 执行 `mvnw clean verify`。3 个测试通过、失败 0、错误 0、跳过 0。覆盖 17 个 HTTP 操作、所声明的替身错误场景、三态验收和未知路由。替身结果只计为基座验证。真实 Jakarta EE / PostgreSQL 整体联调由 DEV-002 实施。
+用 Temurin JDK 21 和 Maven 3.9.11 执行 `mvnw clean verify`。3 个测试通过、失败 0、错误 0、跳过 0。覆盖 17 个 HTTP 操作、所声明的替身错误场景、三态验收和未知路由。替身结果只计为基座验证。真实 Jakarta EE / PostgreSQL 整体联调见 M1 记录。
 
 - 证据：[发布前验证](../evidence/pre-release/verification.md)，已纳入本地提交 `3c7acbb`。
+
+- [M1 的测试与审阅](#m1-集成验收)覆盖两次候选构建、真实数据库与重启回读。最终版的 [检查输出](../evidence/M1/checks.txt) 和 [候选提交补丁](../evidence/M1/82940ad.patch)随仓库保留。
 
 ## Delivery
 
@@ -66,6 +70,12 @@ AC 的硬边界是人工批准本机写入/执行、实际报告与源码/测试
 负责人在基座验收后要求推送并创建仓库、Issue 和 Milestone。AI 创建 GitHub 仓库，把本地提交 `87fa1ab6637a2c2fee15a6990941d93b523c4d8c` 推到 `main`，按 DEV 编号发布 11 项任务并挂入 M1–M5。负责人随后确认公开仓库，AI 更新可见性后用未登录的 Git 查询读到了 `main`。已检查各 Issue 的阶段和标签，组员邀请及最终 Canvas 提交由负责人后续办理。
 
 - 发布证据：[仓库](https://github.com/Leoyyc1121/DevCheck)、[Issues](https://github.com/Leoyyc1121/DevCheck/issues)、[Milestones](https://github.com/Leoyyc1121/DevCheck/milestones)、[首个推送的分支提交](https://github.com/Leoyyc1121/DevCheck/commit/87fa1ab6637a2c2fee15a6990941d93b523c4d8c) 与 [Git 变更补丁](../evidence/pre-release/87fa1ab.patch)。领取方式见 [发布与领取](tasks.md#发布与领取)。
+
+## M1 集成验收
+
+负责人要求“完成M1的集成验收，写好验收文档和ai文档”，验收通过后开放 M2。AI 核对 [DEV-002](#issue-dev-002) 和 [DEV-003](#issue-dev-003)，在临时 PostgreSQL 数据库运行 WildFly、JavaFX、真实 Maven 和 Git 测试。首次合并版技术测试通过后，负责人又要求在客户端输入个人密钥，并提供可双击的 EXE。为避免把密钥交给聊天或打包进程序，AI 增加会话内遮罩输入和显式确认的短请求，Windows 启动器继续复用原脚本。代码见 [82940ad](https://github.com/Leoyyc1121/DevCheck/commit/82940ad07e65bb1d2f4dc060a220af1a6e71dc7e) 和 [补丁](../evidence/M1/82940ad.patch)。
+
+AI 在更新后的版本重跑 39 项常规测试、8 项真实后端测试和 6 次界面与接口测试。另用真实运行包核对映射冲突、幂等、草稿摘要和跨重启时间。负责人明确“用我的审阅作为本次放行决定”。本轮只记负责人阅读技术复核材料，不把自动化操作归给组员。负责人选择校内模型并确认可用额度。实测先返回 HTTP 403。AI 根据反馈修正了笼统的过期提示，改用固定的分类说明并保留未知原因，[诊断补丁 59e6f0d](../evidence/M1/59e6f0d.patch)通过 7 项定向回归和 40 项常规测试。校内模型认证待确认，M1 保持开放，M2 暂不放行。详见 [交接与证据](../evidence/M1/acceptance.md)。
 
 ## 发布前工作
 
@@ -83,7 +93,7 @@ AC 的硬边界是人工批准本机写入/执行、实际报告与源码/测试
 
 负责人请 AI 复核 [PR #12](https://github.com/Leoyyc1121/DevCheck/pull/12)，确认问题是否依赖桌面端，并要求修正、保留组员贡献后合并。AI 在新检出中复现了 Maven 依赖问题，随后修正启动方式、超时处理器的并发名额、PID 身份检查及认证失败时重置密码的行为。[修复 c1c16f7](../evidence/M1/DEV-002/pr12-fixes.patch) 通过 19 项常规测试、7 项集成测试及独立启停复测。合并提交 `3baa8ef` 保留了 `part2` 的原始提交。
 
-负责人进一步要求核查项目设计并补齐跨模块契约。AI 发现空映射无法更正，且历史结果缺少映射版本和测试套件摘要。负责人同意引入[契约 0.2](design.md#跨模块契约-02)。[修复 0b7a092](../evidence/M1/DEV-002/0b7a092.patch) 支持带版本更正，保留历史，校验片段与字段边界，并在数据库延迟恢复后清理中断任务。桌面可恢复草稿和变更来源，验收判定先提交再调用解释服务。旧库升级测试暴露 H2 复用唯一索引的问题，调整外键迁移顺序后复测通过。详见[验证记录](../evidence/M1/DEV-002/verification.md#6-跨模块契约-02)。负责人随后要求留存复核内容。AI 在 `9f806e9` 复跑 23 项常规测试，核对 8 项已有集成结果及三份补丁，写入[合并后技术复核](../evidence/M1/DEV-002/verification.md#7-dev-002-合并后技术复核)。`part3` 人工复核和 M1 桌面联调仍待记录。
+负责人进一步要求核查项目设计并补齐跨模块契约。AI 发现空映射无法更正，且历史结果缺少映射版本和测试套件摘要。负责人同意引入[契约 0.2](design.md#跨模块契约-02)。[修复 0b7a092](../evidence/M1/DEV-002/0b7a092.patch) 支持带版本更正，保留历史，校验片段与字段边界，并在数据库延迟恢复后清理中断任务。桌面可恢复草稿和变更来源，验收判定先提交再调用解释服务。旧库升级测试暴露 H2 复用唯一索引的问题，调整外键迁移顺序后复测通过。详见[验证记录](../evidence/M1/DEV-002/verification.md#6-跨模块契约-02)。负责人随后要求留存复核内容。AI 在 `9f806e9` 复跑 23 项常规测试，核对 8 项已有集成结果及三份补丁，写入[合并后技术复核](../evidence/M1/DEV-002/verification.md#7-dev-002-合并后技术复核)。当时待完成的桌面联调与负责人决定见 [M1 集成验收](#m1-集成验收)。
 
 ### Issue DEV-003
 
@@ -91,7 +101,7 @@ AC 的硬边界是人工批准本机写入/执行、实际报告与源码/测试
 
 **实施与修正。** 按“审核后再在本地运行”的要求，AI 将写入、覆盖、执行、上传分别确认，固定 Maven 入口，绑定需求、映射、快照及测试摘要。实现见 [d8a42d3](https://github.com/Leoyyc1121/DevCheck/commit/d8a42d37771be17058a1936bacca6226a421b1b1) 与 [git show 补丁](../evidence/M1/DEV-003/d8a42d3.patch)。首次真实界面联调在读取映射版本时失败，查明标签缺少控件标识，补上标识后保留原有 v2 断言并增加 409 冲突检查。审查中发现串行等待会阻碍另一份草稿返回，改为允许两项独立等待，验证了排队、正常返回、取消和超时。以上为 AI 在任务范围内作出的实现选择，待组员复核。
 
-**测试、复核与交付。** 首轮完成 14 项独立测试和两组共 4 项界面与接口检查。真实后端读回需求和映射的第二版，未接入的处理器返回 503。负责人要求“一键启动”并强调“需要项目是通用的”，AI 在 [a83efa8](../evidence/M1/DEV-003/a83efa8.patch) 中统一管理服务启动，按平台查找 JDK 和 Docker，支持外部数据库。Windows 已验证自动连接、重复启动、退出与数据卷复用，Linux 仅验证脚本与低版本提示，macOS 未实测。负责人随后要求“检验并通过我自己的pr，完成ai文档的复核撰写”。2026-12-13，Codex 对照 [Issue #2](https://github.com/Leoyyc1121/DevCheck/issues/2) 复核 [PR #13](https://github.com/Leoyyc1121/DevCheck/pull/13) 的 `b453b50`，重跑 36 项常规测试与 2 项固定样例图形测试，全部通过。复算归档和本轮共 5 份 XML 的摘要，核对契约及两份实现补丁，未发现阻塞合并的问题。详见[技术复核](../evidence/M1/DEV-003/verification.md#pr-13-技术复核)和[输出](../evidence/M1/DEV-003/checks.txt)。本轮对真实服务仅做只读检查，自动化确认不计作 `part2` 人工签核，M1 阶段验收仍待完成。
+**测试、复核与交付。** 首轮完成 14 项独立测试和两组共 4 项界面与接口检查。真实后端读回需求和映射的第二版，未接入的处理器返回 503。负责人要求“一键启动”并强调“需要项目是通用的”，AI 在 [a83efa8](../evidence/M1/DEV-003/a83efa8.patch) 中统一管理服务启动，按平台查找 JDK 和 Docker，支持外部数据库。Windows 已验证自动连接、重复启动、退出与数据卷复用，Linux 仅验证脚本与低版本提示，macOS 未实测。负责人随后要求“检验并通过我自己的pr，完成ai文档的复核撰写”。2026-12-13，Codex 对照 [Issue #2](https://github.com/Leoyyc1121/DevCheck/issues/2) 复核 [PR #13](https://github.com/Leoyyc1121/DevCheck/pull/13) 的 `b453b50`，重跑 36 项常规测试与 2 项固定样例图形测试，全部通过。复算归档和本轮共 5 份 XML 的摘要，核对契约及两份实现补丁，未发现阻塞合并的问题。详见[技术复核](../evidence/M1/DEV-003/verification.md#pr-13-技术复核)和[输出](../evidence/M1/DEV-003/checks.txt)。本轮对真实服务仅做只读检查，自动化确认不计作 `part2` 人工签核。后续合并版本在 [M1 集成验收](#m1-集成验收) 单独验证。
 
 ### Issue DEV-004
 

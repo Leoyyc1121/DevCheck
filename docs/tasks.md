@@ -24,7 +24,7 @@
 
 ## 发布与领取
 
-基座已推送到公开的 [GitHub 仓库](https://github.com/Leoyyc1121/DevCheck)。11 个实施任务已挂入 [M1–M5](https://github.com/Leoyyc1121/DevCheck/milestones)。M1 的 DEV-002 已合并，DEV-003 已通过 [PR #13 技术复核](../evidence/M1/DEV-003/verification.md#pr-13-技术复核)，等待 part2 人工复核及 M1 阶段验收。后续任务标记为 `waiting-for-milestone`。
+基座已推送到公开的 [GitHub 仓库](https://github.com/Leoyyc1121/DevCheck)。11 个实施任务已挂入 [M1–M5](https://github.com/Leoyyc1121/DevCheck/milestones)。M1 的 DEV-002 和 DEV-003 均已合并。[M1 集成验收](../evidence/M1/acceptance.md)待校内模型连通性确认。M2 在完整验收通过后开放。
 
 1. 仓库负责人进入 [Settings → Collaborators](https://github.com/Leoyyc1121/DevCheck/settings/access)，用 **Add people** 邀请组员。组员接受邀请后，可领取 Issue 和推送工作分支。
 2. 组员打开 [可领取的 Issue](https://github.com/Leoyyc1121/DevCheck/issues?q=is%3Aissue%20is%3Aopen%20label%3Aready)，按自己的 `part1`–`part4` 标签筛选，在 **Assignees** 选自己，再从 `main` 创建 `feature/dev-xxx-short-name` 分支。
@@ -77,17 +77,19 @@ AI 负责设计细化、实现、测试、修复和文档。四名成员负责�
 
 **后端平台与桌面本地能力**
 
-工作包为 [DEV-002](#dev-002)、[DEV-003](#dev-003)。从可构建的发布前基座开始。后端用 OpenAPI 和 PostgreSQL 开发配置，桌面端直接用 HTTP 替身。
+工作包为 [DEV-002](#dev-002)、[DEV-003](#dev-003)。[候选版 82940ad 的验收记录](../evidence/M1/acceptance.md)包含集成命令、负责人决定和交接输入。负责人审阅两份技术复核文件后，确认由本人审阅作为 M1 放行决定。该安排仅适用于 M1。
 
-- [ ] 用同一版接口完成映射更正、过期冲突、历史草稿恢复和摘要对照。核对本地运行起止时间及映射版本在报告中的回读。
-- [ ] 真实Jakarta EE REST→JPA→PostgreSQL项目/AC/快照CRUD、历史、作业SPI、短事务回滚/幂等检查通过。
-- [ ] JavaFX真实接入基础CRUD；路径/版本/审批/映射界面具备，固定草稿可经人工确认运行真实Maven并采集当次XML。
-- [ ] 真实AI/确定性验收/变更处理器尚缺时明确不可用；替身仅用于测试，不能在生产冒充完成。
+真实端使用 WildFly 和独立 PostgreSQL。固定样例只检查桌面交互，显式启用的脚本处理器只检查作业和存储。
+
+- [x] 用同一版接口完成映射更正、过期冲突、历史草稿恢复和摘要对照。核对本地运行起止时间及映射版本在报告中的回读。
+- [x] 真实Jakarta EE REST→JPA→PostgreSQL项目/AC/快照CRUD、历史、作业SPI、短事务回滚/幂等检查通过。
+- [x] JavaFX真实接入基础CRUD；路径/版本/审批/映射界面具备，固定草稿经界面模拟确认后运行真实 Maven 并采集当次 XML。
+- [x] 真实AI/确定性验收/变更处理器尚缺时明确不可用；替身仅用于测试，不能在生产冒充完成。
 
 下一阶段就绪条件
 
-- [ ] DEV-002 已提交可运行的后端独立集成入口、公开仓储/SPI 和真实 DB 证据。DEV-003 已提交完整验收桌面调用、本地 Runner、报告包及 demo。M2 模型包、证据包与 Git 包均能用这些输入启动各自的检查。
-- [ ] M2 Git工作包已有本地边界/快照/Git入口；模型账户、环境Key、网络与本轮预算可用并脱敏验证。
+- [x] DEV-002 已提交可运行的后端独立集成入口、公开仓储/SPI 和真实 DB 证据。DEV-003 已提交完整验收桌面调用、本地 Runner、报告包及 demo。M2 模型包、证据包与 Git 包均能用这些输入启动各自的检查。
+- [ ] M2 Git工作包已有本地边界/快照/Git入口；模型账户、会话密钥、网络与本轮额度可用并脱敏验证。
 
 ### M2
 
@@ -159,7 +161,7 @@ AI 负责设计细化、实现、测试、修复和文档。四名成员负责�
 
 **完成 Jakarta EE 数据平台、版本存储与作业框架**
 
-- 状态：已合入 main，已完成后端独立验证和 [AI 技术复核](../evidence/M1/DEV-002/verification.md#7-dev-002-合并后技术复核)。等待 part3 人工复核和 M1 联调。
+- 状态：VERIFIED（后端独立检查和跨模块技术测试通过，M1 待校内模型连通性确认）
 - 执行者：领取成员，可使用 AI 实施与验证
 - 实施人：`part2`。复核人：`part3`。
 - Milestone：M1
@@ -226,14 +228,14 @@ M2的AI、证据工作包可各自注册处理器和复用仓储；不需要补�
 - PR #12 复核修复：项目负责人追加提交 `c1c16f7f6e8a97d60d9d8a5d9c9e19417a5cc28b`，处理 Maven reactor 启动、超时后处理器的实际并发上限、WildFly 进程身份和数据库认证。Windows 上的 19 项常规测试和 7 项真实集成测试全部通过。详情见 [复测记录](../evidence/M1/DEV-002/verification.md#5-pr-12-修复与独立复测) 和 [修复补丁](../evidence/M1/DEV-002/pr12-fixes.patch)。
 - AC满足情况：`AC-03`、`AC-04`、`AC-17`、`AC-18`、`AC-19` 在 `DEV-002` 后端平台独立检查范围内均已实测通过（其中通用异步作业状态机、并发超时隔离、幂等键与短事务结果+审计共同回滚通过显式测试开关 `-Ddevcheck.test.handlers=enabled` 在真实 WildFly 35 + PostgreSQL 16 上验证；默认生产模式严格返回 `503 NOT_IMPLEMENTED`）。涉及 JavaFX 桌面端及 M2 真实模型/证据引擎的跨包闭环留待对应阶段集成验收。
 - 真实 commit 和 PR：`part2` 的实现提交 `9f7bb33`、证据提交 `c6f6c00` 和发布记录提交 `012325d` 保留在 [PR #12](https://github.com/Leoyyc1121/DevCheck/pull/12) 的历史中。原实现见 [9f7bb33.patch](../evidence/M1/DEV-002/9f7bb33.patch)。
-- 人工复核与 Milestone 接受：项目负责人已授权修复并合并 PR #12。`part3` 人工复核与 M1 跨包验收结果仍待记录。与 `DEV-003` 接线后的阶段结果写入 `evidence/M1/acceptance.md`。
+- 项目负责人已授权修复和合并 PR #12，读过[后端复核记录](../evidence/M1/DEV-002/verification.md#7-dev-002-合并后技术复核)，确认以负责人审阅作为本次人工决定。见 [M1 验收](../evidence/M1/acceptance.md)。
 - 后续接入：真实草稿生成（`DEV-004`）、Surefire 确定性验收引擎（`DEV-005`）与变更建议处理器（`DEV-007`）按计划在 M2/M3 注册接入，接入前相关请求返回 `503 NOT_IMPLEMENTED`。
 
 ## DEV-003
 
 **完成桌面验收工作流与本地受控执行能力**
 
-- 状态：VERIFIED（独立技术检查及 PR #13 技术复核通过，part2 人工复核和 M1 阶段验收待记录）
+- 状态：VERIFIED（桌面独立检查和跨模块技术测试通过，M1 待校内模型连通性确认）
 - 执行者：领取成员，可使用 AI 实施与验证
 - 实施人：`part1`。复核人：`part2`。
 - Milestone：M1
@@ -298,7 +300,7 @@ M2已有完整调用界面、人工审核/映射、真实本地执行与报告�
 - 14 项独立测试、2 项固定样例图形测试及 2 项真实后端检查均通过。demo 真实执行 Maven，XML 逐份核验 SHA-256。真实服务验证了项目、条件、快照、映射与冲突。未注册的两个处理器返回 HTTP 503。
 - 已追加[通用启动入口](../README.md#一键启动真实工作台)。[后续验证](../evidence/M1/DEV-003/verification.md#追加验证-通用启动入口)记录 36 项常规测试和 Windows 自动连接结果，其他平台验收范围单列。
 - 2026-12-13，负责人授权通过 [PR #13](https://github.com/Leoyyc1121/DevCheck/pull/13)。Codex 在 `b453b50` 复跑 36 项常规测试和 2 项图形测试，全部通过。见[复核范围与证据](../evidence/M1/DEV-003/verification.md#pr-13-技术复核)。
-- `part2` 复核时请实际阅读固定草稿，手动验证拒绝、覆盖确认及运行，核对当次 XML 与摘要后在 PR 记录结论。阶段负责人合并后按 M1 清单核验同一候选版本。模型和三态判定在 DEV-004、DEV-005 接入后验证。
+- 负责人已审阅技术复核记录。模型设置、Windows EXE 启动器与跨重启验证属于本轮追加工作，见 [M1 验收](../evidence/M1/acceptance.md)。真实模型和三态判定在 DEV-004、DEV-005 接入后验证。
 
 ## DEV-004
 

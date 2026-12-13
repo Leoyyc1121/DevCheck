@@ -2,7 +2,7 @@
 
 DevCheck 面向交付 Java/Maven 项目的开发者。用户录入验收条件并选取源码，AI 起草 JUnit 5 测试，用户审核后在本机运行。软件根据真实测试报告判定通过、失败或缺少证据。用户也能比较 Git 基准分支和当前工作区，查看改动、可能影响及验证建议。
 
-需求分析和设计由项目负责人完成。[DEV-002 后端](https://github.com/Leoyyc1121/DevCheck/issues/1) 已合入主分支。[DEV-003 桌面](https://github.com/Leoyyc1121/DevCheck/issues/2) 和后续工作包请使用 [跨模块契约 0.2](docs/design.md#跨模块契约-02)。其余 Issue 按 [Milestone](https://github.com/Leoyyc1121/DevCheck/milestones) 验收结果开工。
+需求分析和设计由项目负责人完成。[DEV-002 后端](https://github.com/Leoyyc1121/DevCheck/issues/1) 和 [DEV-003 桌面](https://github.com/Leoyyc1121/DevCheck/issues/2) 已合入主分支。见 [M1 集成验收](evidence/M1/acceptance.md) 和 [跨模块契约 0.2](docs/design.md#跨模块契约-02)。其余 Issue 按 [Milestone](https://github.com/Leoyyc1121/DevCheck/milestones) 验收结果开工。
 
 | 文档 | 内容 |
 | --- | --- |
@@ -17,11 +17,19 @@ DevCheck 面向交付 Java/Maven 项目的开发者。用户录入验收条件�
 
 | 平台 | 在仓库根目录启动 |
 | --- | --- |
-| Windows | 双击 [Start-DevCheck.cmd](Start-DevCheck.cmd) |
+| Windows | 首次双击 [Build-DevCheck.cmd](Build-DevCheck.cmd) 生成根目录的 `DevCheck.exe`，以后双击它即可。也可直接运行 [Start-DevCheck.cmd](Start-DevCheck.cmd) |
 | macOS | 双击 [Start-DevCheck.command](Start-DevCheck.command)，或在终端执行 `sh ./Start-DevCheck.command` |
 | Linux | 执行 `./Start-DevCheck.command`。从 ZIP 解压后如丢失执行权限，用 `sh ./Start-DevCheck.command` |
 
 启动器会查找 JDK。如果未找到，设置 `JAVA_HOME` 指向 JDK 根目录。启动期间保留终端，等窗口右上角出现 **REAL · 本机服务** 和项目数量。点击「浏览目录」选择自己的单模块 Maven 项目，填写名称并点「创建并进入」。已有项目用「恢复项目」。不需要 demo 或样例服务。M2 尚未实现的处理器仍会明确提示不可用。
+
+Windows 启动器由[源码](devcheck-desktop/windows/DevCheck.cs)在本机编译，需要 .NET Framework 4.x 的 C# 编译器。EXE 与脚本共用同一套 JDK、数据库和项目配置，留在仓库根目录即可。可以发送快捷方式到桌面。下载源码后或启动器源码更新后重新生成，无需提交二进制文件。
+
+### 模型设置
+
+在左侧点「模型设置」，无需先选项目。默认接口地址为 `https://agi.tongji.edu.cn/v1`，模型为 `DeepSeek-V4.1-Flash`，可以按自己的服务调整。使用支持 Chat Completions 的 HTTPS 服务。把有效的 API Key 粘贴到遮罩框，点击「测试连接」，核对接收方并确认。每次确认发送一条「回复 OK」，最多生成 16 个 token，可能消耗服务额度。不会上传项目文件，也不会跟随重定向。
+
+密钥只在当前客户端会话使用。换地址会清空密钥，也可点「清除密钥」或退出客户端。不要将密钥贴进 Issue、截图、聊天或仓库。此处仅检查模型连接，真实草稿生成、证据判定及解释由 M2 接入，后端目前不会从该输入框获取密钥。
 
 ### 服务、端口与数据
 

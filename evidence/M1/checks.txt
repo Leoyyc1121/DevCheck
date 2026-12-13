@@ -1,0 +1,169 @@
+DevCheck M1 | 2026-12-13 UTC+8 | Windows 11 | Temurin 25.0.4.1 | Maven 3.9.11 | Git 2.50.1
+Candidate 82940ad07e65bb1d2f4dc060a220af1a6e71dc7e
+First pass d517405 (not added to candidate totals)
+initial/verify total=36 passed (JVM executions including shared tests)
+[INFO] BUILD SUCCESS
+[INFO] Finished at: 2026-12-13T16:44:12+08:00
+initial/integration total=34 passed (JVM executions including shared tests)
+[INFO] BUILD SUCCESS
+[INFO] Finished at: 2026-12-13T16:48:24+08:00
+initial/real total=2 passed (JVM executions including shared tests)
+REAL stale mapping HTTP 409
+REAL revision=2, mapping=2, history=2, sourceHash matched, handlers unavailable
+[INFO] BUILD SUCCESS
+[INFO] Finished at: 2026-12-13T16:49:36+08:00
+initial/fixture total=2 passed (JVM executions including shared tests)
+[INFO] BUILD SUCCESS
+[INFO] Finished at: 2026-12-13T16:50:45+08:00
+
+[82940ad integration]
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.159 s -- in edu.devcheck.contracts.ContentHashesTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.317 s -- in edu.devcheck.contracts.ContractSmokeTest
+[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 8.236 s -- in edu.devcheck.server.BoundedJobAndAtomicRollbackTest
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.158 s -- in edu.devcheck.server.OpenApiAndDtoValidationTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.908 s -- in edu.devcheck.server.VersionedStorageAndRestContractTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.756 s -- in edu.devcheck.it.env.DevCheckLauncherTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.094 s -- in edu.devcheck.it.env.DevCheckRuntimeHarnessTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.122 s -- in edu.devcheck.it.env.WildFlyConfigPatcherTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.060 s -- in edu.devcheck.it.support.OpenApiContractValidatorTest
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 48.15 s -- in edu.devcheck.it.DevCheckPlatformIT
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 26.56 s -- in edu.devcheck.local.WorkspaceTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.796 s -- in edu.devcheck.desktop.ApiTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.073 s -- in edu.devcheck.desktop.ModelProbeTest
+[INFO] BUILD SUCCESS
+[INFO] Finished at: 2026-12-13T16:56:14+08:00
+
+[82940ad real]
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 16.28 s -- in edu.devcheck.desktop.WorkbenchIT
+REAL stale mapping HTTP 409
+REAL revision=2, mapping=2, history=2, sourceHash matched, handlers unavailable
+[INFO] BUILD SUCCESS
+[INFO] Finished at: 2026-12-13T16:57:13+08:00
+
+[82940ad fixture]
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 19.17 s -- in edu.devcheck.desktop.WorkbenchIT
+[INFO] BUILD SUCCESS
+[INFO] Finished at: 2026-12-13T16:58:11+08:00
+
+[82940ad commands / exits]
+postgres (PostgreSQL) 16.16 (Debian 16.16-1.pgdg13+1)
+2026-12-13T16:56:14.3443033+08:00 integration exit=0
+2026-12-13T16:56:39.3350878+08:00 start exit=0
+2026-12-13T16:56:48.3083226+08:00 status exit=0
+2026-12-13T16:57:13.1315300+08:00 real exit=0
+2026-12-13T16:57:40.0158525+08:00 scripted exit=0
+2026-12-13T16:58:11.3622955+08:00 fixture exit=0
+2026-12-13T16:58:12.5667548+08:00 compileProbe exit=0
+2026-12-13T16:58:15.7167009+08:00 scripted-probe exit=0
+2026-12-13T16:58:39.3435948+08:00 defaultRestart exit=0
+2026-12-13T16:58:48.2543653+08:00 defaultStatus exit=0
+2026-12-13T16:58:50.2600371+08:00 afterRestart-probe exit=0
+2026-12-13T16:58:59.1292353+08:00 stop exit=0
+[status]
+PostgreSQL (jdbc:postgresql://127.0.0.1:56449/devcheck): READY
+/api/health/live  -> HTTP 200 {"status":"UP","mode":"REAL"}
+/api/health/ready -> HTTP 200 {"status":"UP","mode":"REAL"}
+[defaultStatus]
+PostgreSQL (jdbc:postgresql://127.0.0.1:56449/devcheck): READY
+/api/health/live  -> HTTP 200 {"status":"UP","mode":"REAL"}
+/api/health/ready -> HTTP 200 {"status":"UP","mode":"REAL"}
+
+[PostgreSQL / WildFly tests]
+schemaMigrationAndHealthEndpointsWorkInRealMode
+projectCrudNotFoundAndStrictJsonValidation
+ac03AndAc04CriteriaRevisioningSnapshotsAndMappings
+m1DefaultProductionModeRejectsUnimplementedHandlersAndQueriesRealDb
+ac18AsyncJobLifecycleBoundedConcurrencyAndTimeoutIsolation
+ac19IdempotencyAndShortTransactionAtomicRollback
+ac17ServerRestartPreservesAllVersionedHistorySnapshotsMappingsAndJobs
+editMappingWithOptimisticVersionAndRecoverHistory
+
+[JavaFX real]
+UI connect => 已连接 · 2 个项目
+UI create => INVALID_INPUT · 目录缺少 pom.xml
+UI create => 当前项目 · DevCheck integration
+UI save => 已保存新修订 · 旧修订和旧映射仅供追溯
+UI save => 已保存新修订 · 旧修订和旧映射仅供追溯
+UI newAc => 已保存新修订 · 旧修订和旧映射仅供追溯
+UI save => 编号已存在，请选择已有条件后编辑
+UI nextDraft => 当前项目 · DevCheck integration
+UI generate => NOT_IMPLEMENTED · HTTP 503 · 当前后端未接入此处理器
+UI nextMapping => 当前项目 · DevCheck integration
+UI nextRun => 当前项目 · DevCheck integration
+UI clearModelKey => 密钥仅在本次客户端会话中使用
+UI backToProject => 密钥仅在本次客户端会话中使用
+
+[JavaFX fixture]
+UI connect => 已连接 · 1 个项目
+UI restore => 当前项目 · DevCheck Demo
+UI nextDraft => 当前项目 · DevCheck Demo
+UI stopJobs => 已取消本机等待
+UI generate => MODEL_TIMEOUT
+UI generate => REVIEW_REQUIRED · AC-DEMO-01 已生成，可从项目恢复。尚未写入或运行
+UI nav4 => 当前项目 · DevCheck Demo
+UI nav2 => 当前项目 · DevCheck Demo
+UI write => PATH_OUTSIDE_PROJECT · 仅可写入 src/test/java
+UI connect => 已连接 · 1 个项目
+UI create => INVALID_INPUT · 目录缺少 pom.xml
+UI restore => 当前项目 · DevCheck Demo
+UI nextDraft => 当前项目 · DevCheck Demo
+UI generate => REVIEW_REQUIRED · AC-DEMO-01 已生成，可从项目恢复。尚未写入或运行
+UI reject => 已拒绝本次草稿 · 未写入、未运行
+UI nextMapping => 当前项目 · DevCheck Demo
+UI nextRun => 当前项目 · DevCheck Demo
+UI reports => 已完成
+UI reports => 已完成
+UI reports => 已完成
+UI clearModelKey => 密钥仅在本次客户端会话中使用
+UI backToProject => 密钥仅在本次客户端会话中使用
+
+[M1RoundTrip scripted]
+real TEST-demo.ZeroTest.xml sha256=e7b7bf79b1561762c319beb054e89cb09ead63d60940c7126fae644865203b2f
+scripted snapshot=snap-88a7b170-09e6-4528-8b02-817b463dea9f source=946d3d10a89390070190256c55dc7ffbc6c3119dccbfc5ca772ccd7c2fd0abb1 suite="9dfd25aa760846307e72e3c9246348ecc815d8b05a565467b72db933bb967fa6"
+stale mapping v1 HTTP 409
+scripted test handler only: replay reused evidence
+draft=draft-bfe9cb68-0fc5-4be9-8529-101d791ce40b REVIEW_REQUIRED refs and digest OK (no write or execution)
+startedAt runner=2026-12-13T08:57:04.633487500Z read=2026-12-13T08:57:04.633488Z deltaNs=500
+endedAt runner=2026-12-13T08:57:10.725893300Z read=2026-12-13T08:57:10.725893Z deltaNs=300
+PASS scripted run="4ca0a1c7-d19d-4490-99f0-db5c1f6e04c9" revision=2 mappingVersion=2
+
+[M1RoundTrip afterRestart]
+real TEST-demo.ZeroTest.xml sha256=e7b7bf79b1561762c319beb054e89cb09ead63d60940c7126fae644865203b2f
+fixture TEST-demo.PriceTest.xml sha256=9e2f973836dfe688eaa09b2fcbddfe02838745b2a367c34296e2867d949ccc59
+fixture TEST-demo.ZeroTest.xml sha256=81a1b9144f021632e222d0dc04ed4cda24f85635761a84a078140deb15dd38a4
+afterRestart snapshot=snap-88a7b170-09e6-4528-8b02-817b463dea9f source=946d3d10a89390070190256c55dc7ffbc6c3119dccbfc5ca772ccd7c2fd0abb1 suite="9dfd25aa760846307e72e3c9246348ecc815d8b05a565467b72db933bb967fa6"
+draft=draft-bfe9cb68-0fc5-4be9-8529-101d791ce40b REVIEW_REQUIRED refs and digest OK (no write or execution)
+startedAt runner=2026-12-13T08:57:04.633487500Z read=2026-12-13T08:57:04.633488Z deltaNs=500
+endedAt runner=2026-12-13T08:57:10.725893300Z read=2026-12-13T08:57:10.725893Z deltaNs=300
+PASS afterRestart run="4ca0a1c7-d19d-4490-99f0-db5c1f6e04c9" revision=2 mappingVersion=2
+
+[Local Windows launcher and model preflight]
+Build-DevCheck.cmd exit=0
+DevCheck.exe -> DevCheck desktop connected: REAL
+GET /api/health/ready 200 UP REAL
+Desktop shortcut verified: True
+Tongji gateway: https://agi.tongji.edu.cn/v1 | planned model: DeepSeek-V4.1-Flash | output limit 16 tokens
+Tongji connectivity test: HTTP 403 (owner screenshot). Cause unconfirmed. No secret or raw response archived.
+
+[59e6f0d additional checks]
+diagnostics exit=0
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.814 s -- in edu.devcheck.desktop.ApiTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.070 s -- in edu.devcheck.desktop.ModelProbeTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.999 s -- in edu.devcheck.desktop.WorkbenchIT
+[INFO] BUILD SUCCESS
+[INFO] Finished at: 2026-12-13T17:02:53+08:00
+postverify exit=0
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.084 s -- in edu.devcheck.contracts.ContentHashesTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.119 s -- in edu.devcheck.contracts.ContractSmokeTest
+[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 8.376 s -- in edu.devcheck.server.BoundedJobAndAtomicRollbackTest
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.162 s -- in edu.devcheck.server.OpenApiAndDtoValidationTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.597 s -- in edu.devcheck.server.VersionedStorageAndRestContractTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.890 s -- in edu.devcheck.it.env.DevCheckLauncherTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.096 s -- in edu.devcheck.it.env.DevCheckRuntimeHarnessTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.152 s -- in edu.devcheck.it.env.WildFlyConfigPatcherTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.059 s -- in edu.devcheck.it.support.OpenApiContractValidatorTest
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 27.43 s -- in edu.devcheck.local.WorkspaceTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.009 s -- in edu.devcheck.desktop.ApiTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.083 s -- in edu.devcheck.desktop.ModelProbeTest
+[INFO] BUILD SUCCESS
+[INFO] Finished at: 2026-12-13T17:04:15+08:00
