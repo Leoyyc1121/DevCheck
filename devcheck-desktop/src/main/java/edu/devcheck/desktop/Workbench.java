@@ -163,6 +163,13 @@ public final class Workbench extends Application {
         setBusy(false,false);
         show(0);
         stage.show();
+        if (autoConnect()) {
+            Platform.runLater(this::connect);
+        }
+    }
+
+    private static boolean autoConnect() {
+        return "true".equals(System.getenv("DEV_CHECK_AUTO_CONNECT"));
     }
 
     private void buildPages() {
@@ -184,7 +191,7 @@ public final class Workbench extends Application {
                 card("02    连接服务",row(service,button("connect","连接并列出项目",false,this::connect)),
                         row(existing,button("restore","恢复项目",false,()->open(true))),
                         new Separator(),row(projectName,button("create","创建并进入  →",true,()->open(false)))),
-                card("首次体验",label("选择仓库中的 demo 目录。在独立终端启动固定样例服务，切换到「固定样例」后点击连接并恢复 DevCheck Demo。样例不持久化，返回的验收结论仅供界面演示。","sub"),folder)));
+                card("首次体验",label("选择自己的单模块 Maven 项目，填写名称后点击「创建并进入」。已有项目可从列表恢复。固定样例仅用于演示，需要另行启动样例服务。","sub"),folder)));
         conditions.setPromptText("选择已有条件");
         conditions.setOnAction(e->selectCondition());
         sources.setId("sources");
@@ -322,6 +329,9 @@ public final class Workbench extends Application {
             mode.setText(fixed?"FIXTURE  ·  固定样例，非真实判定":"REAL  ·  本机服务");
             mode.setStyle(fixed?"-fx-background-color: #fff0cc; -fx-text-fill: #87520b;":"");
             message("已连接 · "+projects.size()+" 个项目",false);
+            if (!fixed && autoConnect()) {
+                System.out.println("DevCheck desktop connected: REAL /api/projects");
+            }
         });
     }
     record Loaded(Workspace disk,State remote,Workspace.Snapshot local,boolean git) {}

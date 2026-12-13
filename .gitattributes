@@ -4,3 +4,5 @@ mvnw.cmd text eol=crlf
 devcheck-it/scripts/dev-env.sh text eol=lf
 demo/** text eol=lf
 evidence/M1/DEV-003/**/TEST-*.xml -text
+Start-DevCheck.cmd text eol=crlf
+Start-DevCheck.command text eol=lf
