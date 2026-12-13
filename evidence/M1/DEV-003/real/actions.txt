@@ -1,0 +1,11 @@
+UI connect => 已连接 · 1 个项目
+UI create => INVALID_INPUT · 目录缺少 pom.xml
+UI create => 当前项目 · DevCheck integration
+UI save => 已保存新修订 · 旧修订和旧映射仅供追溯
+UI save => 已保存新修订 · 旧修订和旧映射仅供追溯
+UI newAc => 已保存新修订 · 旧修订和旧映射仅供追溯
+UI save => 编号已存在，请选择已有条件后编辑
+UI nextDraft => 当前项目 · DevCheck integration
+UI generate => NOT_IMPLEMENTED · HTTP 503 · 当前后端未接入此处理器
+UI nextMapping => 当前项目 · DevCheck integration
+UI nextRun => 当前项目 · DevCheck integration

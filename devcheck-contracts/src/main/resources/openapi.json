@@ -374,8 +374,12 @@
               "example": {
                 "manifest": [
                   {
+                    "path": "pom.xml",
+                    "sha256": "e2292354021a446ef41f62eaeafe0333d16b59d5e56a6af01c5f555b23ee301b"
+                  },
+                  {
                     "path": "src/main/java/demo/Price.java",
-                    "sha256": "579a300c3f77ea01c6102253838192e31dc1d231b2c853b211f9f1c232b07c4a"
+                    "sha256": "151a456108fa94e3fd8c918d91a0556ee8177d351691a63ce3265c19f2791a30"
                   }
                 ],
                 "chunks": [
@@ -383,7 +387,7 @@
                     "sourceId": "src-price-1",
                     "path": "src/main/java/demo/Price.java",
                     "startLine": 1,
-                    "text": "package demo;"
+                    "text": "package demo;\n\npublic record Price(int cents) {\n    public Price {\n        if (cents < 0) throw new IllegalArgumentException(\"Negative price\");\n    }\n}\n"
                   }
                 ]
               }
@@ -402,8 +406,12 @@
                   "snapshotId": "snapshot-demo",
                   "manifest": [
                     {
+                      "path": "pom.xml",
+                      "sha256": "e2292354021a446ef41f62eaeafe0333d16b59d5e56a6af01c5f555b23ee301b"
+                    },
+                    {
                       "path": "src/main/java/demo/Price.java",
-                      "sha256": "579a300c3f77ea01c6102253838192e31dc1d231b2c853b211f9f1c232b07c4a"
+                      "sha256": "151a456108fa94e3fd8c918d91a0556ee8177d351691a63ce3265c19f2791a30"
                     }
                   ],
                   "chunks": [
@@ -411,7 +419,7 @@
                       "sourceId": "src-price-1",
                       "path": "src/main/java/demo/Price.java",
                       "startLine": 1,
-                      "text": "package demo;"
+                      "text": "package demo;\n\npublic record Price(int cents) {\n    public Price {\n        if (cents < 0) throw new IllegalArgumentException(\"Negative price\");\n    }\n}\n"
                     }
                   ]
                 }
@@ -481,8 +489,12 @@
                   "snapshotId": "snapshot-demo",
                   "manifest": [
                     {
+                      "path": "pom.xml",
+                      "sha256": "e2292354021a446ef41f62eaeafe0333d16b59d5e56a6af01c5f555b23ee301b"
+                    },
+                    {
                       "path": "src/main/java/demo/Price.java",
-                      "sha256": "579a300c3f77ea01c6102253838192e31dc1d231b2c853b211f9f1c232b07c4a"
+                      "sha256": "151a456108fa94e3fd8c918d91a0556ee8177d351691a63ce3265c19f2791a30"
                     }
                   ],
                   "chunks": [
@@ -490,7 +502,7 @@
                       "sourceId": "src-price-1",
                       "path": "src/main/java/demo/Price.java",
                       "startLine": 1,
-                      "text": "package demo;"
+                      "text": "package demo;\n\npublic record Price(int cents) {\n    public Price {\n        if (cents < 0) throw new IllegalArgumentException(\"Negative price\");\n    }\n}\n"
                     }
                   ]
                 }
@@ -793,8 +805,8 @@
                     "revision": 1,
                     "status": "REVIEW_REQUIRED",
                     "relativeTestPath": "src/test/java/demo/PriceTest.java",
-                    "code": "package demo;",
-                    "draftHash": "579a300c3f77ea01c6102253838192e31dc1d231b2c853b211f9f1c232b07c4a",
+                    "code": "package demo;\n\nimport org.junit.jupiter.api.Test;\nimport static org.junit.jupiter.api.Assertions.assertThrows;\n\n// DevCheck FIXTURE: reviewed locally before writing.\nclass PriceTest {\n    @Test void rejectsNegative() {\n        assertThrows(IllegalArgumentException.class, () -> new Price(-1));\n    }\n}\n",
+                    "draftHash": "1c32972861fb20f877997ca0408634963eababea56c152241d767bbbdeeacb40",
                     "sourceRefs": [
                       "src-price-1"
                     ]
@@ -845,11 +857,11 @@
               "example": {
                 "runId": "run-demo",
                 "snapshotId": "snapshot-demo",
-                "testSuiteHash": "8870408fa2792b454995369546984dd364e9dabb19fd1efea2e13945ef80f9cd",
-                "sourceHashBefore": "864de68ea389e19b5af0da2c041b3295000047e3b6c047180a8b8b2558e95469",
-                "sourceHashAfter": "864de68ea389e19b5af0da2c041b3295000047e3b6c047180a8b8b2558e95469",
-                "testHashBefore": "8870408fa2792b454995369546984dd364e9dabb19fd1efea2e13945ef80f9cd",
-                "testHashAfter": "8870408fa2792b454995369546984dd364e9dabb19fd1efea2e13945ef80f9cd",
+                "testSuiteHash": "36689d76f272886692c29c88a0fe58c6c4961b4afff000b16c6844b0c5b8452d",
+                "sourceHashBefore": "946d3d10a89390070190256c55dc7ffbc6c3119dccbfc5ca772ccd7c2fd0abb1",
+                "sourceHashAfter": "946d3d10a89390070190256c55dc7ffbc6c3119dccbfc5ca772ccd7c2fd0abb1",
+                "testHashBefore": "36689d76f272886692c29c88a0fe58c6c4961b4afff000b16c6844b0c5b8452d",
+                "testHashAfter": "36689d76f272886692c29c88a0fe58c6c4961b4afff000b16c6844b0c5b8452d",
                 "complete": true,
                 "exitCode": 0,
                 "runStatus": "FINISHED",
@@ -863,8 +875,8 @@
                 "reports": [
                   {
                     "path": "target/surefire-reports/TEST-demo.PriceTest.xml",
-                    "sha256": "55a2c4dabbdd641e56e0ce28262e1d43b8fff7534ced8580f39ba573eca56f2c",
-                    "xml": "<testsuite/>"
+                    "sha256": "458ee8823e2f7dceb493ab71ef3292f8a5ddad0cc93b77a58a8c4499810560ef",
+                    "xml": "<testsuite name=\"demo.PriceTest\" tests=\"1\" failures=\"0\" errors=\"0\" skipped=\"0\"><testcase classname=\"demo.PriceTest\" name=\"rejectsNegative\"/></testsuite>"
                   }
                 ],
                 "startedAt": "2026-12-11T00:00:00Z",
@@ -897,7 +909,7 @@
                     ],
                     "explanation": "Fixture response",
                     "mappingVersion": 1,
-                    "testSuiteHash": "8870408fa2792b454995369546984dd364e9dabb19fd1efea2e13945ef80f9cd",
+                    "testSuiteHash": "36689d76f272886692c29c88a0fe58c6c4961b4afff000b16c6844b0c5b8452d",
                     "startedAt": "2026-12-11T00:00:00Z",
                     "endedAt": "2026-12-11T00:00:05Z"
                   }
@@ -1018,7 +1030,7 @@
                     ],
                     "explanation": "Fixture response",
                     "mappingVersion": 1,
-                    "testSuiteHash": "8870408fa2792b454995369546984dd364e9dabb19fd1efea2e13945ef80f9cd",
+                    "testSuiteHash": "36689d76f272886692c29c88a0fe58c6c4961b4afff000b16c6844b0c5b8452d",
                     "startedAt": "2026-12-11T00:00:00Z",
                     "endedAt": "2026-12-11T00:00:05Z"
                   }
@@ -1286,8 +1298,8 @@
                     "revision": 1,
                     "status": "REVIEW_REQUIRED",
                     "relativeTestPath": "src/test/java/demo/PriceTest.java",
-                    "code": "package demo;",
-                    "draftHash": "579a300c3f77ea01c6102253838192e31dc1d231b2c853b211f9f1c232b07c4a",
+                    "code": "package demo;\n\nimport org.junit.jupiter.api.Test;\nimport static org.junit.jupiter.api.Assertions.assertThrows;\n\n// DevCheck FIXTURE: reviewed locally before writing.\nclass PriceTest {\n    @Test void rejectsNegative() {\n        assertThrows(IllegalArgumentException.class, () -> new Price(-1));\n    }\n}\n",
+                    "draftHash": "1c32972861fb20f877997ca0408634963eababea56c152241d767bbbdeeacb40",
                     "sourceRefs": [
                       "src-price-1"
                     ]

@@ -11,17 +11,39 @@ DevCheck 面向交付 Java/Maven 项目的开发者。用户录入验收条件�
 | [tasks.md](docs/tasks.md) | 11 个实施 Issue、5 个 Milestone 与发布/领取规则 |
 | [decisions.md](docs/decisions.md) | 五阶段 AI4SE 以及发布前工作和各 Issue 的对话摘要 |
 
-## 本地启动
+## 一键启动真实工作台
 
-安装 JDK 21，并让 `JAVA_HOME` 指向它。Maven Wrapper 会准备项目使用的 Maven 版本。
+准备好 **JDK 21 或更高版本**、图形桌面及正在运行的 **Docker Desktop / Docker Engine**。已有 PostgreSQL 或已经启动的真实后端也可以直接使用，见下文。首次启动需要联网下载 Maven、JavaFX、WildFly 及数据库镜像，后续优先使用本机缓存。无需安装全局 Maven 或手工启动三个终端。
+
+| 平台 | 在仓库根目录启动 |
+| --- | --- |
+| Windows | 双击 [Start-DevCheck.cmd](Start-DevCheck.cmd) |
+| macOS | 双击 [Start-DevCheck.command](Start-DevCheck.command)，或在终端执行 `sh ./Start-DevCheck.command` |
+| Linux | 执行 `./Start-DevCheck.command`。从 ZIP 解压后如丢失执行权限，用 `sh ./Start-DevCheck.command` |
+
+启动器会查找 JDK。如果未找到，设置 `JAVA_HOME` 指向 JDK 根目录。启动期间保留终端，等窗口右上角出现 **REAL · 本机服务** 和项目数量。点击「浏览目录」选择自己的单模块 Maven 项目，填写名称并点「创建并进入」。已有项目用「恢复项目」。不需要 demo 或样例服务。M2 尚未实现的处理器仍会明确提示不可用。
+
+### 服务、端口与数据
+
+1. 首先检查 `127.0.0.1:8080/api/health/ready`。只复用状态为 UP 且模式为 REAL 的后端。端口被其他应用占用时会停止启动并提示，不会终止该应用或回退到固定样例。
+2. 没有后端时，默认由 Docker 运行 PostgreSQL 16，容器名为 `devcheck-desktop-postgres`，仅绑定 `127.0.0.1:55433`。数据持久化在 `devcheck-desktop-data` 卷。请保留当前用户目录下的 `.devcheck/desktop-db.key` 随机口令文件，勿共享或提交到 Git。该库与下面开发 Compose 的 55432 数据库独立。
+3. 如果已设置 `DEV_CHECK_DB_*` 环境变量，启动器改用已有 PostgreSQL。设置 `DEV_CHECK_DB_URL`（如 `jdbc:postgresql://127.0.0.1:55432/devcheck`）、`DEV_CHECK_DB_USER` 和 `DEV_CHECK_DB_PASSWORD`，在同一环境运行脚本。若仅设置密码，默认使用本机 55432、库和用户 devcheck。连接失败不会重置密码或清除数据。要改回自动管理的数据库，使用未设置这些变量的终端。
+4. Windows 优先用原生 Docker CLI。若不可用，再尝试默认 WSL 发行版的 Docker，先使用普通账户，必要时使用 WSL 的 root 账户调用 Docker。macOS 和 Linux 使用本机 Docker CLI。已有真实服务或外部数据库时跳过 Docker 检查。
+5. JDBC 就绪后再启动 WildFly（HTTP 8080、管理端口 19990），最后打开 JavaFX 并自动查询项目。请从客户端正常退出，等终端清理完成。启动器只停止自己启动的服务，保留数据卷；同一用户重复启动不会打开第二个工作台。手动运行的开发服务仍由原启动者管理。
+
+### 手动构建与开发检查
+
+开发时可单独使用下列入口。安装 JDK 21 或更高版本，并让 `JAVA_HOME` 指向它。Maven Wrapper 会准备项目使用的 Maven 版本。
 
 ~~~powershell
 .\mvnw.cmd -B -ntp clean verify
 ~~~
 
-macOS 和 Linux 使用 `./mvnw -B -ntp clean verify`。默认构建覆盖公共契约、HTTP 测试替身、服务端与运行环境单元测试，并打包 WAR。
+macOS 和 Linux 使用 `./mvnw -B -ntp clean verify`。默认构建覆盖契约、HTTP 替身、桌面客户端、本地运行器、服务端与运行环境单元测试，并打包 WAR。本地模块会在临时目录真实运行独立 demo，不需要启动数据库或图形界面。
 
-桌面端可先启动只监听本机的 HTTP 替身，另开终端访问健康接口。返回带有 `X-DevCheck-Mode: FIXTURE` 的固定样例，方便在后端实现前开发界面和错误反馈。
+### 启动 JavaFX 工作台
+
+以下是固定样例回归流程，日常启动请使用上方的一键入口。在仓库根目录使用两个终端，终端 A 启动固定样例并保持运行。
 
 ~~~powershell
 .\mvnw.cmd -pl devcheck-contracts test-compile exec:java
@@ -29,7 +51,30 @@ curl.exe -i http://127.0.0.1:18080/api/health/live
 curl.exe -H "X-DevCheck-Fixture: failed" http://127.0.0.1:18080/api/projects/project-demo/acceptance-reports
 ~~~
 
-替身仅供开发，不持久化状态。请求格式、正常数据和错误场景见 [OpenAPI](devcheck-contracts/src/main/resources/openapi.json) 与 [HTTP 样例](devcheck-contracts/src/test/resources/http-fixtures.json)。维护后端时按契约用真实 REST/PostgreSQL 复验。
+终端 B 在同一 Maven reactor 编译并运行桌面端。Linux 和 macOS 将 `.\mvnw.cmd` 换成 `./mvnw`。
+
+~~~powershell
+.\mvnw.cmd -pl devcheck-desktop -am package -Pdesktop -DskipTests
+~~~
+
+1. 在「连接项目」选择 [demo](demo) 的副本，切换为「固定样例」，连接并恢复 DevCheck Demo。复制时保留 LF 换行，避免快照失配。
+2. 「需求与快照」选择 `src/main/java/demo/Price.java`，预览并确认上传。固定样例的 AC 为 `AC-DEMO-01`。本机后端可自行创建项目和条件。
+3. 「审核草稿」选择正常样例，生成并检查 `PriceTest.java`。拒绝不会写文件。批准写入只作用于测试目录，覆盖已有文件还要单独确认。
+4. 「测试映射」核对 `demo.PriceTest#rejectsNegative`，填写确认人并确认。「本地运行」审批后执行 Maven test，成功时 demo 有两份 XML。上传前可预览当次运行数据。
+5. 「验收报告」可切换通过、失败、缺少证据三种固定响应。**FIXTURE 不代表模型输出或真实判定**，也不会保存编辑。真实服务的草稿和判定处理器由 M2 接入，当前明确返回 `503 NOT_IMPLEMENTED`。
+
+只运行受信任的单模块项目。项目的构建插件和测试拥有本机进程权限。执行器使用启动工作台的 Maven，默认上限 120 秒。旧报告移到所选项目的 `target/devcheck-previous-<runId>`，新 XML 限 10 MiB。源码上传前、XML 上传前均应检查敏感内容。桌面端只连接本机。
+
+图形回归需可用的桌面会话。下面两条命令分别需要运行中的固定样例和默认模式真实后端。真实检查会创建项目，请使用独立测试库。命令、截图、XML 和验证结果见 [DEV-003 验证记录](evidence/M1/DEV-003/verification.md)。
+
+~~~powershell
+.\mvnw.cmd -pl devcheck-desktop -am test "-Dtest=WorkbenchIT" "-Dsurefire.failIfNoSpecifiedTests=false"
+.\mvnw.cmd -pl devcheck-desktop -am test "-Dtest=WorkbenchIT" "-Dsurefire.failIfNoSpecifiedTests=false" "-Ddc.real=true"
+~~~
+
+### 真实后端
+
+按 [运行环境说明](devcheck-it/README.md) 配置开发数据库，在 Git Bash 运行 `./devcheck-it/scripts/dev-env.sh start`。桌面端选择「本机后端」，连接后可创建项目、保存需求和快照、更新映射并重新加载。联调完成后用 `./devcheck-it/scripts/dev-env.sh stop` 停止。请求格式、正常数据和错误场景见 [OpenAPI](devcheck-contracts/src/main/resources/openapi.json) 与 [HTTP 样例](devcheck-contracts/src/test/resources/http-fixtures.json)。维护后端时按契约用真实 REST/PostgreSQL 复验。
 
 后端开发可使用既有的 PostgreSQL 16，或使用 Docker Compose 启动独立数据库。从 PowerShell 将本地开发密码读入进程环境，再运行 Compose：
 

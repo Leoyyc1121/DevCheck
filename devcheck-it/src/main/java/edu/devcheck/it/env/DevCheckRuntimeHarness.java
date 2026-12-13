@@ -70,6 +70,14 @@ public final class DevCheckRuntimeHarness implements AutoCloseable {
     }
 
     public DevCheckRuntimeHarness(Path repoRoot, int httpPort, int mgmtPort, Path runtimeDir) {
+        this(repoRoot, httpPort, mgmtPort, runtimeDir,
+                readSetting("devcheck.db.url", "DEV_CHECK_DB_URL", DEFAULT_DB_URL),
+                readSetting("devcheck.db.user", "DEV_CHECK_DB_USER", DEFAULT_DB_USER),
+                readSetting("devcheck.db.password", "DEV_CHECK_DB_PASSWORD", ""));
+    }
+
+    DevCheckRuntimeHarness(Path repoRoot, int httpPort, int mgmtPort, Path runtimeDir,
+                           String dbUrl, String dbUser, String dbPassword) {
         this.repoRoot = repoRoot.toAbsolutePath().normalize();
         this.httpPort = httpPort;
         this.mgmtPort = mgmtPort;
@@ -77,9 +85,9 @@ public final class DevCheckRuntimeHarness implements AutoCloseable {
         this.wildflyDistDir = resolveWildFlyDist(this.repoRoot);
         this.driverJar = resolveDriverJar(this.repoRoot);
         this.warPath = resolveWarPath(this.repoRoot);
-        this.dbUrl = readSetting("devcheck.db.url", "DEV_CHECK_DB_URL", DEFAULT_DB_URL);
-        this.dbUser = readSetting("devcheck.db.user", "DEV_CHECK_DB_USER", DEFAULT_DB_USER);
-        this.dbPassword = readSetting("devcheck.db.password", "DEV_CHECK_DB_PASSWORD", "");
+        this.dbUrl = dbUrl;
+        this.dbUser = dbUser;
+        this.dbPassword = dbPassword;
         this.shutdownHook = new Thread(this::stopInProcessWildFlyQuietly, "devcheck-wildfly-shutdown");
         Runtime.getRuntime().addShutdownHook(this.shutdownHook);
     }
@@ -431,7 +439,7 @@ public final class DevCheckRuntimeHarness implements AutoCloseable {
         }
     }
 
-    private void verifyPostgresOrThrow() {
+    void verifyPostgresOrThrow() {
         Instant deadline = Instant.now().plusSeconds(20);
         SQLException lastError = null;
         while (Instant.now().isBefore(deadline)) {
@@ -660,6 +668,10 @@ public final class DevCheckRuntimeHarness implements AutoCloseable {
      */
     public static void main(String[] args) throws Exception {
         String action = args.length == 0 ? "status" : args[0].toLowerCase(Locale.ROOT);
+        if ("launch".equals(action)) {
+            DevCheckLauncher.launch(resolveDefaultRepoRoot());
+            return;
+        }
         boolean testHandlers = hasFlag(args, "--test-handlers");
         boolean withDb = hasFlag(args, "--with-db");
         boolean purgeDb = hasFlag(args, "--purge-db");

@@ -1,0 +1,146 @@
+=== Launch profile (window opened and closed) | exit 0 ===
+[INFO] BUILD SUCCESS
+[INFO] Finished at: 2026-12-13T13:48:00+08:00
+
+=== DEV-003 independent | exit 0 ===
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.164 s -- in edu.devcheck.contracts.ContentHashesTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.777 s -- in edu.devcheck.contracts.ContractSmokeTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 53.69 s -- in edu.devcheck.local.WorkspaceTest
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.350 s -- in edu.devcheck.desktop.ApiTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+[INFO] Finished at: 2026-12-13T13:50:28+08:00
+
+=== JavaFX - FIXTURE | exit 0 ===
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 28.74 s -- in edu.devcheck.desktop.WorkbenchIT
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+[INFO] Finished at: 2026-12-13T13:49:26+08:00
+
+=== WildFly start | exit 0 ===
+DevCheck WildFly 35 + PostgreSQL 16 started: http://127.0.0.1:8080 (testHandlers=false)
+[INFO] BUILD SUCCESS
+[INFO] Finished at: 2026-12-13T13:49:53+08:00
+
+=== JavaFX / REST - REAL | exit 0 ===
+REAL stale mapping HTTP 409
+REAL revision=2, mapping=2, history=2, sourceHash matched, handlers unavailable
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 22.82 s -- in edu.devcheck.desktop.WorkbenchIT
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+[INFO] Finished at: 2026-12-13T13:50:30+08:00
+
+=== WildFly stop | exit 0 ===
+DevCheck WildFly 35 stopped (withDb=false, purgeDb=false)
+[INFO] BUILD SUCCESS
+[INFO] Finished at: 2026-12-13T13:50:43+08:00
+
+=== Full reactor verify | exit 0 ===
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.181 s -- in edu.devcheck.contracts.ContentHashesTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.162 s -- in edu.devcheck.contracts.ContractSmokeTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 11.00 s -- in edu.devcheck.server.BoundedJobAndAtomicRollbackTest
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.206 s -- in edu.devcheck.server.OpenApiAndDtoValidationTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.625 s -- in edu.devcheck.server.VersionedStorageAndRestContractTest
+[INFO] Tests run: 14, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.372 s -- in edu.devcheck.it.env.DevCheckRuntimeHarnessTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.374 s -- in edu.devcheck.it.env.WildFlyConfigPatcherTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.455 s -- in edu.devcheck.it.support.OpenApiContractValidatorTest
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 53.07 s -- in edu.devcheck.local.WorkspaceTest
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.619 s -- in edu.devcheck.desktop.ApiTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+[INFO] Finished at: 2026-12-13T13:52:27+08:00
+
+=== 2026-12-13 | a83efa8 | desktop launcher follow-up ===
+[Windows launch and normal close (exit 0)]
+[DevCheck] Preparing the real workspace. Keep this window open.
+[DevCheck 1/3] Checking the local backend...
+Docker ready (WSL).
+[DevCheck 2/3] PostgreSQL ready. Starting WildFly...
+[DevCheck 3/3] Opening JavaFX. Close the desktop to end this session.
+DevCheck desktop connected: REAL /api/projects
+[INFO] BUILD SUCCESS
+[INFO] Finished at: 2026-12-13T14:14:21+08:00
+DevCheck session closed. Database data retained.
+[INFO] BUILD SUCCESS
+[INFO] Finished at: 2026-12-13T14:14:23+08:00
+[Windows duplicate (exit 0)]
+[DevCheck] Preparing the real workspace. Keep this window open.
+DevCheck is already running or starting. Check the existing window.
+[INFO] BUILD SUCCESS
+[INFO] Finished at: 2026-12-13T14:14:04+08:00
+[Windows relaunch (GUI active)]
+[DevCheck] Preparing the real workspace. Keep this window open.
+[DevCheck 1/3] Checking the local backend...
+Docker ready (WSL).
+[DevCheck 2/3] PostgreSQL ready. Starting WildFly...
+[DevCheck 3/3] Opening JavaFX. Close the desktop to end this session.
+DevCheck desktop connected: REAL /api/projects
+[Git Bash duplicate (exit 0)]
+[DevCheck] Preparing the real workspace. Keep this window open.
+DevCheck is already running or starting. Check the existing window.
+[mvnw.cmd -B -ntp verify (exit 0)]
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.155 s -- in edu.devcheck.contracts.ContentHashesTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.978 s -- in edu.devcheck.contracts.ContractSmokeTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 11.53 s -- in edu.devcheck.server.BoundedJobAndAtomicRollbackTest
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.233 s -- in edu.devcheck.server.OpenApiAndDtoValidationTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.908 s -- in edu.devcheck.server.VersionedStorageAndRestContractTest
+[INFO] Tests run: 14, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.421 s -- in edu.devcheck.it.env.DevCheckLauncherTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.106 s -- in edu.devcheck.it.env.DevCheckRuntimeHarnessTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.273 s -- in edu.devcheck.it.env.WildFlyConfigPatcherTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.133 s -- in edu.devcheck.it.support.OpenApiContractValidatorTest
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 51.35 s -- in edu.devcheck.local.WorkspaceTest
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.460 s -- in edu.devcheck.desktop.ApiTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+[INFO] Finished at: 2026-12-13T14:18:01+08:00
+
+[PR #13 | 2026-12-13 UTC+8 | b453b50582d90d75bea9851df45d801633625717 | Windows 11 | Temurin 25.0.4.1]
+[.\mvnw.cmd -B -ntp verify | exit 0]
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.187 s -- in edu.devcheck.contracts.ContentHashesTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.883 s -- in edu.devcheck.contracts.ContractSmokeTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 11.56 s -- in edu.devcheck.server.BoundedJobAndAtomicRollbackTest
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.215 s -- in edu.devcheck.server.OpenApiAndDtoValidationTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.011 s -- in edu.devcheck.server.VersionedStorageAndRestContractTest
+[INFO] Tests run: 14, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.487 s -- in edu.devcheck.it.env.DevCheckLauncherTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.121 s -- in edu.devcheck.it.env.DevCheckRuntimeHarnessTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.271 s -- in edu.devcheck.it.env.WildFlyConfigPatcherTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.100 s -- in edu.devcheck.it.support.OpenApiContractValidatorTest
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 51.34 s -- in edu.devcheck.local.WorkspaceTest
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.426 s -- in edu.devcheck.desktop.ApiTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+[INFO] Finished at: 2026-12-13T14:26:48+08:00
+[.\mvnw.cmd -B -ntp -pl devcheck-desktop -am test "-Dtest=WorkbenchIT" "-Dsurefire.failIfNoSpecifiedTests=false" | exit 0]
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 26.43 s -- in edu.devcheck.desktop.WorkbenchIT
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+[INFO] Finished at: 2026-12-13T14:27:30+08:00
+[Read-only HTTP]
+8080 REAL UP, GET /api/projects 200, array=True
+18080 FIXTURE UP, GET /api/projects 200, array=True
+[Archived fixture + real, new fixture, patch and contract checks]
+fixture e781ae07-9021-4df0-ae7c-e77ac9cf889c source/test hashes OK [{'acId': 'AC-DEMO-01', 'revision': 1, 'mappingVersion': 1}]
+fixture TEST-demo.PriceTest.xml c4be8a4756ed8a00b8e73a3c3f1c625ad779cdb7466fda74ec3fa1b676a42a69 OK [('demo.PriceTest', 'rejectsNegative')]
+fixture TEST-demo.ZeroTest.xml 1820d15356a2ff08865b508d6e51d02c851a2c57fa5f64d0ee1bd81e845a993e OK [('demo.ZeroTest', 'acceptsZero')]
+real f7fd7ab3-3e9e-44ca-b7e2-d78c806de1c7 source/test hashes OK [{'acId': 'AC-PRICE-01', 'revision': 2, 'mappingVersion': 2}]
+real TEST-demo.ZeroTest.xml 41c1ea353b6fb3b9712fd88a0b39e2a442a068f6992d5f62e81c0c0acfff0b5e OK [('demo.ZeroTest', 'acceptsZero')]
+fixture eaacf238-31e5-4622-bab2-89085ea3e603 source/test hashes OK [{'acId': 'AC-DEMO-01', 'revision': 1, 'mappingVersion': 1}]
+fixture TEST-demo.PriceTest.xml 5816727977b50220abee9e1afad750c8e69301e0ad2c097846c860fa01dff25a OK [('demo.PriceTest', 'rejectsNegative')]
+fixture TEST-demo.ZeroTest.xml b2c51e7855219ea0aa961654891f005d09b08a5fb327863ea93837f3cca08c82 OK [('demo.ZeroTest', 'acceptsZero')]
+git patch-id --stable d8a42d3 b13849e69a039a891844dbff0e44e3f402ffcbed OK
+git patch-id --stable a83efa8 8c0166d09c64efc02fa595a2e7b485b77f1d9423 OK
+OpenAPI equal outside examples: True

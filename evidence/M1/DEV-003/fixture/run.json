@@ -1,0 +1,28 @@
+{
+  "runId" : "e781ae07-9021-4df0-ae7c-e77ac9cf889c",
+  "snapshotId" : "snapshot-demo",
+  "testSuiteHash" : "36689d76f272886692c29c88a0fe58c6c4961b4afff000b16c6844b0c5b8452d",
+  "sourceHashBefore" : "946d3d10a89390070190256c55dc7ffbc6c3119dccbfc5ca772ccd7c2fd0abb1",
+  "sourceHashAfter" : "946d3d10a89390070190256c55dc7ffbc6c3119dccbfc5ca772ccd7c2fd0abb1",
+  "testHashBefore" : "36689d76f272886692c29c88a0fe58c6c4961b4afff000b16c6844b0c5b8452d",
+  "testHashAfter" : "36689d76f272886692c29c88a0fe58c6c4961b4afff000b16c6844b0c5b8452d",
+  "complete" : true,
+  "exitCode" : 0,
+  "runStatus" : "FINISHED",
+  "criteria" : [ {
+    "acId" : "AC-DEMO-01",
+    "revision" : 1,
+    "mappingVersion" : 1
+  } ],
+  "reports" : [ {
+    "path" : "target/surefire-reports/TEST-demo.PriceTest.xml",
+    "sha256" : "c4be8a4756ed8a00b8e73a3c3f1c625ad779cdb7466fda74ec3fa1b676a42a69",
+    "xml" : "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<testsuite xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xsi:noNamespaceSchemaLocation=\"https://maven.apache.org/surefire/maven-surefire-plugin/xsd/surefire-test-report.xsd\" version=\"3.0.2\" name=\"demo.PriceTest\" time=\"0.162\" tests=\"1\" errors=\"0\" skipped=\"0\" failures=\"0\">\n  <testcase name=\"rejectsNegative\" classname=\"demo.PriceTest\" time=\"0.084\"/>\n</testsuite>"
+  }, {
+    "path" : "target/surefire-reports/TEST-demo.ZeroTest.xml",
+    "sha256" : "1820d15356a2ff08865b508d6e51d02c851a2c57fa5f64d0ee1bd81e845a993e",
+    "xml" : "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<testsuite xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xsi:noNamespaceSchemaLocation=\"https://maven.apache.org/surefire/maven-surefire-plugin/xsd/surefire-test-report.xsd\" version=\"3.0.2\" name=\"demo.ZeroTest\" time=\"0.016\" tests=\"1\" errors=\"0\" skipped=\"0\" failures=\"0\">\n  <testcase name=\"acceptsZero\" classname=\"demo.ZeroTest\" time=\"0.007\"/>\n</testsuite>"
+  } ],
+  "startedAt" : "2026-12-13T05:49:10.532891400Z",
+  "endedAt" : "2026-12-13T05:49:23.324901700Z"
+}

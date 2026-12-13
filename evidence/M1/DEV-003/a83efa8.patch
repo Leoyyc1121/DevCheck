@@ -1,0 +1,591 @@
+commit a83efa8cceb3bf409b0aa284300729471f6b4b00
+Author:     Leoyyc1121 <182130886+Leoyyc1121@users.noreply.github.com>
+AuthorDate: Sun Dec 13 14:18:00 2026 +0800
+Commit:     Leoyyc1121 <182130886+Leoyyc1121@users.noreply.github.com>
+CommitDate: Sun Dec 13 14:18:00 2026 +0800
+
+    Launch the real DevCheck desktop, backend and persistent PostgreSQL across platforms
+---
+ .gitattributes                                     |   2 +
+ README.md                                          |  26 +++-
+ Start-DevCheck.cmd                                 |  32 ++++
+ Start-DevCheck.command                             |  30 ++++
+ .../main/java/edu/devcheck/desktop/Workbench.java  |  12 +-
+ .../java/edu/devcheck/it/env/DevCheckLauncher.java |  95 ++++++++++++
+ .../devcheck/it/env/DevCheckRuntimeHarness.java    |  20 ++-
+ .../java/edu/devcheck/it/env/LocalDatabase.java    | 169 +++++++++++++++++++++
+ .../edu/devcheck/it/env/DevCheckLauncherTest.java  |  72 +++++++++
+ 9 files changed, 450 insertions(+), 8 deletions(-)
+
+diff --git a/.gitattributes b/.gitattributes
+index 848ca79..416a682 100644
+--- a/.gitattributes
++++ b/.gitattributes
+@@ -4,3 +4,5 @@ mvnw.cmd text eol=crlf
+ devcheck-it/scripts/dev-env.sh text eol=lf
+ demo/** text eol=lf
+ evidence/M1/DEV-003/**/TEST-*.xml -text
++Start-DevCheck.cmd text eol=crlf
++Start-DevCheck.command text eol=lf
+diff --git a/README.md b/README.md
+index 8a5c9cb..17cf143 100644
+--- a/README.md
++++ b/README.md
+@@ -11,9 +11,29 @@ DevCheck 面向交付 Java/Maven 项目的开发者。用户录入验收条件
+ | [tasks.md](docs/tasks.md) | 11 个实施 Issue、5 个 Milestone 与发布/领取规则 |
+ | [decisions.md](docs/decisions.md) | 五阶段 AI4SE 以及发布前工作和各 Issue 的对话摘要 |
+ 
+-## 本地启动
++## 一键启动真实工作台
+ 
+-安装 JDK 21，并让 `JAVA_HOME` 指向它。Maven Wrapper 会准备项目使用的 Maven 版本。
++准备好 **JDK 21 或更高版本**、图形桌面及正在运行的 **Docker Desktop / Docker Engine**。已有 PostgreSQL 或已经启动的真实后端也可以直接使用，见下文。首次启动需要联网下载 Maven、JavaFX、WildFly 及数据库镜像，后续优先使用本机缓存。无需安装全局 Maven 或手工启动三个终端。
++
++| 平台 | 在仓库根目录启动 |
++| --- | --- |
++| Windows | 双击 [Start-DevCheck.cmd](Start-DevCheck.cmd) |
++| macOS | 双击 [Start-DevCheck.command](Start-DevCheck.command)，或在终端执行 `sh ./Start-DevCheck.command` |
++| Linux | 执行 `./Start-DevCheck.command`。从 ZIP 解压后如丢失执行权限，用 `sh ./Start-DevCheck.command` |
++
++启动器会查找 JDK。如果未找到，设置 `JAVA_HOME` 指向 JDK 根目录。启动期间保留终端，等窗口右上角出现 **REAL · 本机服务** 和项目数量。点击「浏览目录」选择自己的单模块 Maven 项目，填写名称并点「创建并进入」。已有项目用「恢复项目」。不需要 demo 或样例服务。M2 尚未实现的处理器仍会明确提示不可用。
++
++### 服务、端口与数据
++
++1. 首先检查 `127.0.0.1:8080/api/health/ready`。只复用状态为 UP 且模式为 REAL 的后端。端口被其他应用占用时会停止启动并提示，不会终止该应用或回退到固定样例。
++2. 没有后端时，默认由 Docker 运行 PostgreSQL 16，容器名为 `devcheck-desktop-postgres`，仅绑定 `127.0.0.1:55433`。数据持久化在 `devcheck-desktop-data` 卷。请保留当前用户目录下的 `.devcheck/desktop-db.key` 随机口令文件，勿共享或提交到 Git。该库与下面开发 Compose 的 55432 数据库独立。
++3. 如果已设置 `DEV_CHECK_DB_*` 环境变量，启动器改用已有 PostgreSQL。设置 `DEV_CHECK_DB_URL`（如 `jdbc:postgresql://127.0.0.1:55432/devcheck`）、`DEV_CHECK_DB_USER` 和 `DEV_CHECK_DB_PASSWORD`，在同一环境运行脚本。若仅设置密码，默认使用本机 55432、库和用户 devcheck。连接失败不会重置密码或清除数据。要改回自动管理的数据库，使用未设置这些变量的终端。
++4. Windows 优先用原生 Docker CLI。若不可用，再尝试默认 WSL 发行版的 Docker，先使用普通账户，必要时使用 WSL 的 root 账户调用 Docker。macOS 和 Linux 使用本机 Docker CLI。已有真实服务或外部数据库时跳过 Docker 检查。
++5. JDBC 就绪后再启动 WildFly（HTTP 8080、管理端口 19990），最后打开 JavaFX 并自动查询项目。请从客户端正常退出，等终端清理完成。启动器只停止自己启动的服务，保留数据卷；同一用户重复启动不会打开第二个工作台。手动运行的开发服务仍由原启动者管理。
++
++### 手动构建与开发检查
++
++开发时可单独使用下列入口。安装 JDK 21 或更高版本，并让 `JAVA_HOME` 指向它。Maven Wrapper 会准备项目使用的 Maven 版本。
+ 
+ ~~~powershell
+ .\mvnw.cmd -B -ntp clean verify
+@@ -23,7 +43,7 @@ macOS 和 Linux 使用 `./mvnw -B -ntp clean verify`。默认构建覆盖契约
+ 
+ ### 启动 JavaFX 工作台
+ 
+-在仓库根目录操作。首次体验用两个终端。终端 A 启动固定样例，保持运行。
++以下是固定样例回归流程，日常启动请使用上方的一键入口。在仓库根目录使用两个终端，终端 A 启动固定样例并保持运行。
+ 
+ ~~~powershell
+ .\mvnw.cmd -pl devcheck-contracts test-compile exec:java
+diff --git a/Start-DevCheck.cmd b/Start-DevCheck.cmd
+new file mode 100644
+index 0000000..1705fd6
+--- /dev/null
++++ b/Start-DevCheck.cmd
+@@ -0,0 +1,32 @@
++@echo off
++setlocal
++title DevCheck
++pushd "%~dp0" || exit /b 1
++echo [DevCheck] Preparing the real workspace. Keep this window open.
++set "DC_JDK="
++if defined JAVA_HOME call :candidate "%JAVA_HOME%"
++if not defined DC_JDK for /f "delims=" %%J in ('where javac.exe 2^>nul') do call :candidate "%%~dpJ.."
++if not defined DC_JDK for /d %%J in ("%USERPROFILE%\.jdks\*" "%ProgramFiles%\Java\*" "%ProgramFiles%\Eclipse Adoptium\*" "%ProgramFiles%\Microsoft\jdk-*") do call :candidate "%%~fJ"
++if not defined DC_JDK (
++    echo DevCheck needs JDK 21 or newer. Set JAVA_HOME to a JDK and retry.
++    goto :failed
++)
++set "JAVA_HOME=%DC_JDK%"
++set "PATH=%JAVA_HOME%\bin;%PATH%"
++call mvnw.cmd -q -B -ntp -pl devcheck-it -am integration-test -Pdev-env,integration -DskipTests -DskipITs -Dexec.args=launch
++if errorlevel 1 goto :failed
++popd
++exit /b 0
++
++:candidate
++if defined DC_JDK exit /b
++if not exist "%~1\bin\javac.exe" exit /b
++if not exist "%~1\release" exit /b
++for /f "tokens=2 delims==" %%V in ('findstr /b "JAVA_VERSION=" "%~1\release"') do for /f "tokens=1 delims=.-" %%A in ("%%~V") do if %%A GEQ 21 set "DC_JDK=%~f1"
++exit /b
++
++:failed
++echo DevCheck could not start. See the error above and README.md.
++popd
++if not defined DEV_CHECK_NONINTERACTIVE pause
++exit /b 1
+diff --git a/Start-DevCheck.command b/Start-DevCheck.command
+new file mode 100755
+index 0000000..851bffa
+--- /dev/null
++++ b/Start-DevCheck.command
+@@ -0,0 +1,30 @@
++#!/bin/sh
++# Finder (.command) and POSIX terminals. Resolve paths from this script, not the caller.
++set -eu
++cd "$(dirname "$0")"
++echo '[DevCheck] Preparing the real workspace. Keep this window open.'
++candidate() {
++    [ -x "$1/bin/javac" ] && [ -x "$1/bin/java" ] || return 1
++    major=$("$1/bin/java" -version 2>&1 | awk -F '"' '/version "/ {split($2,a,"[.-]"); print a[1]; exit}')
++    [ "${major:-0}" -ge 21 ] 2>/dev/null || return 1
++    JAVA_HOME=$1
++    export JAVA_HOME
++}
++find_jdk() {
++    if [ -n "${JAVA_HOME:-}" ] && candidate "$JAVA_HOME"; then return; fi
++    if [ -x /usr/libexec/java_home ]; then
++        home=$(/usr/libexec/java_home -v '21+' 2>/dev/null || true)
++        if [ -n "$home" ] && candidate "$home"; then return; fi
++    fi
++    home=$(java -XshowSettings:properties -version 2>&1 | sed -n 's/^[[:space:]]*java.home = //p' | head -n 1)
++    if [ -n "$home" ] && candidate "$home"; then return; fi
++    for home in "$HOME"/.jdks/* "$HOME"/.sdkman/candidates/java/current /usr/lib/jvm/* /Library/Java/JavaVirtualMachines/*/Contents/Home; do
++        if candidate "$home"; then return; fi
++    done
++    echo 'DevCheck needs JDK 21 or newer. Set JAVA_HOME to a JDK and retry.' >&2
++    exit 1
++}
++find_jdk
++# Finder starts with a minimal PATH. Include common Docker Desktop/Homebrew locations.
++export PATH="$JAVA_HOME/bin:$PATH:/usr/local/bin:/opt/homebrew/bin:$HOME/.docker/bin:/Applications/Docker.app/Contents/Resources/bin"
++exec sh ./mvnw -q -B -ntp -pl devcheck-it -am integration-test -Pdev-env,integration -DskipTests -DskipITs -Dexec.args=launch
+diff --git a/devcheck-desktop/src/main/java/edu/devcheck/desktop/Workbench.java b/devcheck-desktop/src/main/java/edu/devcheck/desktop/Workbench.java
+index eb32826..6119c60 100644
+--- a/devcheck-desktop/src/main/java/edu/devcheck/desktop/Workbench.java
++++ b/devcheck-desktop/src/main/java/edu/devcheck/desktop/Workbench.java
+@@ -163,6 +163,13 @@ public final class Workbench extends Application {
+         setBusy(false,false);
+         show(0);
+         stage.show();
++        if (autoConnect()) {
++            Platform.runLater(this::connect);
++        }
++    }
++
++    private static boolean autoConnect() {
++        return "true".equals(System.getenv("DEV_CHECK_AUTO_CONNECT"));
+     }
+ 
+     private void buildPages() {
+@@ -184,7 +191,7 @@ public final class Workbench extends Application {
+                 card("02    连接服务",row(service,button("connect","连接并列出项目",false,this::connect)),
+                         row(existing,button("restore","恢复项目",false,()->open(true))),
+                         new Separator(),row(projectName,button("create","创建并进入  →",true,()->open(false)))),
+-                card("首次体验",label("选择仓库中的 demo 目录。在独立终端启动固定样例服务，切换到「固定样例」后点击连接并恢复 DevCheck Demo。样例不持久化，返回的验收结论仅供界面演示。","sub"),folder)));
++                card("首次体验",label("选择自己的单模块 Maven 项目，填写名称后点击「创建并进入」。已有项目可从列表恢复。固定样例仅用于演示，需要另行启动样例服务。","sub"),folder)));
+         conditions.setPromptText("选择已有条件");
+         conditions.setOnAction(e->selectCondition());
+         sources.setId("sources");
+@@ -322,6 +329,9 @@ public final class Workbench extends Application {
+             mode.setText(fixed?"FIXTURE  ·  固定样例，非真实判定":"REAL  ·  本机服务");
+             mode.setStyle(fixed?"-fx-background-color: #fff0cc; -fx-text-fill: #87520b;":"");
+             message("已连接 · "+projects.size()+" 个项目",false);
++            if (!fixed && autoConnect()) {
++                System.out.println("DevCheck desktop connected: REAL /api/projects");
++            }
+         });
+     }
+     record Loaded(Workspace disk,State remote,Workspace.Snapshot local,boolean git) {}
+diff --git a/devcheck-it/src/main/java/edu/devcheck/it/env/DevCheckLauncher.java b/devcheck-it/src/main/java/edu/devcheck/it/env/DevCheckLauncher.java
+new file mode 100644
+index 0000000..f5ac6f7
+--- /dev/null
++++ b/devcheck-it/src/main/java/edu/devcheck/it/env/DevCheckLauncher.java
+@@ -0,0 +1,95 @@
++package edu.devcheck.it.env;
++
++import com.fasterxml.jackson.databind.ObjectMapper;
++
++import java.io.IOException;
++import java.net.*;
++import java.net.http.*;
++import java.nio.channels.FileChannel;
++import java.nio.file.*;
++import java.time.Duration;
++import java.util.*;
++
++/** Desktop session owner. Runs via the existing dev-env Maven reactor on all supported hosts. */
++public final class DevCheckLauncher {
++    static final boolean WINDOWS = System.getProperty("os.name").startsWith("Windows");
++    private static final String BASE = "http://127.0.0.1:8080";
++    private static final ObjectMapper JSON = new ObjectMapper();
++    private DevCheckLauncher() {}
++
++    static void launch(Path root) throws Exception {
++        Path home = Files.createDirectories(Path.of(System.getProperty("user.home"), ".devcheck"));
++        try (var file = FileChannel.open(home.resolve("desktop.lock"), StandardOpenOption.CREATE,
++                     StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS);
++             var lock = file.tryLock()) {
++            if (lock == null) {
++                System.out.println("DevCheck is already running or starting. Check the existing window.");
++                return;
++            }
++            System.out.println("[DevCheck 1/3] Checking the local backend...");
++            if (listening(8080)) {
++                requireReal(URI.create(BASE));
++                System.out.println("[DevCheck 2/3] Reusing existing REAL server. It will stay running.");
++                desktop(root);
++                return;
++            }
++            if (listening(19990)) {
++                throw new IOException("Management port 19990 is busy. Stop the conflicting service first.");
++            }
++            try (var db = LocalDatabase.open(home, System.getenv())) {
++                var harness = new DevCheckRuntimeHarness(root, 8080, 19990,
++                        root.resolve("devcheck-it/target/wildfly-runtime"), db.url, db.user, db.password);
++                if (harness.isWildFlyRunning() || listening(8080)) {
++                    throw new IOException("Another server is starting. Wait for its health check and retry.");
++                }
++                try (harness) {
++                    harness.verifyPostgresOrThrow();
++                    System.out.println("[DevCheck 2/3] PostgreSQL ready. Starting WildFly...");
++                    harness.startWildFly(Map.of(), Map.of("DEV_CHECK_MODE","REAL",
++                            "DEV_CHECK_TEST_HANDLERS","disabled"), true, false);
++                    requireReal(URI.create(BASE));
++                    desktop(root);
++                }
++            }
++            System.out.println("DevCheck session closed. Database data retained.");
++        }
++    }
++
++    static boolean listening(int port) {
++        try (Socket socket = new Socket()) {
++            socket.connect(new InetSocketAddress("127.0.0.1", port), 500);
++            return true;
++        } catch (IOException unavailable) {
++            return false;
++        }
++    }
++
++    static void requireReal(URI backend) throws IOException, InterruptedException {
++        try (var client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build()) {
++            var req = HttpRequest.newBuilder(backend.resolve("/api/health/ready"))
++                    .timeout(Duration.ofSeconds(8)).build();
++            var response = client.send(req, HttpResponse.BodyHandlers.ofString());
++            var data = JSON.readTree(response.body());
++            if (response.statusCode() == 200 && data != null && data.path("status").asText().equals("UP")
++                    && data.path("mode").asText().equals("REAL")) return;
++        } catch (IOException invalidResponse) {
++            // Avoid echoing arbitrary response bodies in diagnostics.
++        }
++        throw new IOException("Port 8080 is occupied but DevCheck is not ready in REAL mode. "
++                + "Check the existing service and its database. No process was stopped.");
++    }
++
++    private static void desktop(Path root) throws IOException, InterruptedException {
++        System.out.println("[DevCheck 3/3] Opening JavaFX. Close the desktop to end this session.");
++        List<String> args = new ArrayList<>(WINDOWS
++                ? List.of("cmd.exe","/d","/c","mvnw.cmd") : List.of("sh","./mvnw"));
++        args.addAll(List.of("-q","-B","-ntp","-pl","devcheck-desktop","-am","package","-Pdesktop","-DskipTests"));
++        var command = new ProcessBuilder(args).directory(root.toFile()).inheritIO();
++        var env = command.environment();
++        env.keySet().removeIf(k -> k.startsWith("DEV_CHECK_DB_") || k.equals("POSTGRES_PASSWORD"));
++        env.put("DEV_CHECK_AUTO_CONNECT","true");
++        env.put("JAVA_HOME",System.getProperty("java.home"));
++        int rc = command.start().waitFor();
++        if (rc != 0) throw new IOException("JavaFX exited with code " + rc + ". Check JDK and graphical display.");
++    }
++}
+diff --git a/devcheck-it/src/main/java/edu/devcheck/it/env/DevCheckRuntimeHarness.java b/devcheck-it/src/main/java/edu/devcheck/it/env/DevCheckRuntimeHarness.java
+index 7c99565..4af0993 100644
+--- a/devcheck-it/src/main/java/edu/devcheck/it/env/DevCheckRuntimeHarness.java
++++ b/devcheck-it/src/main/java/edu/devcheck/it/env/DevCheckRuntimeHarness.java
+@@ -70,6 +70,14 @@ public final class DevCheckRuntimeHarness implements AutoCloseable {
+     }
+ 
+     public DevCheckRuntimeHarness(Path repoRoot, int httpPort, int mgmtPort, Path runtimeDir) {
++        this(repoRoot, httpPort, mgmtPort, runtimeDir,
++                readSetting("devcheck.db.url", "DEV_CHECK_DB_URL", DEFAULT_DB_URL),
++                readSetting("devcheck.db.user", "DEV_CHECK_DB_USER", DEFAULT_DB_USER),
++                readSetting("devcheck.db.password", "DEV_CHECK_DB_PASSWORD", ""));
++    }
++
++    DevCheckRuntimeHarness(Path repoRoot, int httpPort, int mgmtPort, Path runtimeDir,
++                           String dbUrl, String dbUser, String dbPassword) {
+         this.repoRoot = repoRoot.toAbsolutePath().normalize();
+         this.httpPort = httpPort;
+         this.mgmtPort = mgmtPort;
+@@ -77,9 +85,9 @@ public final class DevCheckRuntimeHarness implements AutoCloseable {
+         this.wildflyDistDir = resolveWildFlyDist(this.repoRoot);
+         this.driverJar = resolveDriverJar(this.repoRoot);
+         this.warPath = resolveWarPath(this.repoRoot);
+-        this.dbUrl = readSetting("devcheck.db.url", "DEV_CHECK_DB_URL", DEFAULT_DB_URL);
+-        this.dbUser = readSetting("devcheck.db.user", "DEV_CHECK_DB_USER", DEFAULT_DB_USER);
+-        this.dbPassword = readSetting("devcheck.db.password", "DEV_CHECK_DB_PASSWORD", "");
++        this.dbUrl = dbUrl;
++        this.dbUser = dbUser;
++        this.dbPassword = dbPassword;
+         this.shutdownHook = new Thread(this::stopInProcessWildFlyQuietly, "devcheck-wildfly-shutdown");
+         Runtime.getRuntime().addShutdownHook(this.shutdownHook);
+     }
+@@ -431,7 +439,7 @@ public final class DevCheckRuntimeHarness implements AutoCloseable {
+         }
+     }
+ 
+-    private void verifyPostgresOrThrow() {
++    void verifyPostgresOrThrow() {
+         Instant deadline = Instant.now().plusSeconds(20);
+         SQLException lastError = null;
+         while (Instant.now().isBefore(deadline)) {
+@@ -660,6 +668,10 @@ public final class DevCheckRuntimeHarness implements AutoCloseable {
+      */
+     public static void main(String[] args) throws Exception {
+         String action = args.length == 0 ? "status" : args[0].toLowerCase(Locale.ROOT);
++        if ("launch".equals(action)) {
++            DevCheckLauncher.launch(resolveDefaultRepoRoot());
++            return;
++        }
+         boolean testHandlers = hasFlag(args, "--test-handlers");
+         boolean withDb = hasFlag(args, "--with-db");
+         boolean purgeDb = hasFlag(args, "--purge-db");
+diff --git a/devcheck-it/src/main/java/edu/devcheck/it/env/LocalDatabase.java b/devcheck-it/src/main/java/edu/devcheck/it/env/LocalDatabase.java
+new file mode 100644
+index 0000000..74324a3
+--- /dev/null
++++ b/devcheck-it/src/main/java/edu/devcheck/it/env/LocalDatabase.java
+@@ -0,0 +1,169 @@
++package edu.devcheck.it.env;
++
++import java.io.IOException;
++import java.nio.file.*;
++import java.nio.file.attribute.*;
++import java.security.SecureRandom;
++import java.util.*;
++import java.util.concurrent.TimeUnit;
++
++/** External PostgreSQL or a loopback-only Docker instance with an independent, persistent volume. */
++final class LocalDatabase implements AutoCloseable {
++    private static final String VOLUME = "devcheck-desktop-data";
++    private static final String CONTAINER = "devcheck-desktop-postgres";
++    private static final int PORT = 55433;
++    final String url;
++    final String user;
++    final String password;
++    private final List<String> docker;
++    private String ownedId;
++    private Process keepAlive;
++    private Thread shutdown;
++
++    private LocalDatabase(String url, String user, String password, List<String> docker) {
++        this.url = url;
++        this.user = user;
++        this.password = password;
++        this.docker = docker;
++    }
++
++    static LocalDatabase open(Path home, Map<String,String> env) throws Exception {
++        if (env.keySet().stream().anyMatch(key -> key.startsWith("DEV_CHECK_DB_"))) {
++            String password = env.getOrDefault("DEV_CHECK_DB_PASSWORD", "");
++            if (password.isBlank()) throw new IOException("External PostgreSQL needs DEV_CHECK_DB_PASSWORD.");
++            String url = env.getOrDefault("DEV_CHECK_DB_URL",
++                    "jdbc:postgresql://127.0.0.1:" + env.getOrDefault("DEV_CHECK_DB_PORT","55432") + "/devcheck");
++            if (!url.startsWith("jdbc:postgresql://") || url.toLowerCase(Locale.ROOT).contains("password="))
++                throw new IOException("Use a PostgreSQL JDBC URL without credentials and set DEV_CHECK_DB_PASSWORD.");
++            System.out.println("Using configured PostgreSQL. Docker will not be started.");
++            return new LocalDatabase(url, env.getOrDefault("DEV_CHECK_DB_USER","devcheck"), password, List.of());
++        }
++        var docker = detectDocker();
++        String url = "jdbc:postgresql://127.0.0.1:" + PORT + "/devcheck";
++        boolean exists = run(docker, null, 15, "volume","ls","--quiet","--filter","name=^"+VOLUME+"$")
++                .lines().anyMatch(VOLUME::equals);
++        LocalDatabase db = new LocalDatabase(url, "devcheck", localPassword(home, exists), docker);
++        try {
++            db.start();
++            return db;
++        } catch (Exception e) {
++            db.close();
++            throw e;
++        }
++    }
++
++    static String localPassword(Path home, boolean volumeExists) throws IOException {
++        Path key = home.resolve("desktop-db.key");
++        if (!Files.exists(key, LinkOption.NOFOLLOW_LINKS)) {
++            if (volumeExists) throw new IOException("Existing DevCheck data found. Restore ~/.devcheck/desktop-db.key "
++                    + "for this Docker volume. No data or password has been reset.");
++            if (Files.getFileStore(home).supportsFileAttributeView("posix")) {
++                Files.createFile(key, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
++            } else {
++                Files.createFile(key);
++                var acl = Files.getFileAttributeView(key, AclFileAttributeView.class);
++                if (acl == null) throw new IOException("Cannot protect the local database key. Configure external PostgreSQL.");
++                acl.setAcl(List.of(AclEntry.newBuilder().setType(AclEntryType.ALLOW).setPrincipal(acl.getOwner())
++                        .setPermissions(EnumSet.allOf(AclEntryPermission.class)).build()));
++            }
++            byte[] bytes = new byte[32];
++            new SecureRandom().nextBytes(bytes);
++            Files.writeString(key, HexFormat.of().formatHex(bytes), StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS);
++        }
++        if (!Files.isRegularFile(key, LinkOption.NOFOLLOW_LINKS) || Files.size(key) != 64)
++            throw new IOException("Invalid ~/.devcheck/desktop-db.key. Restore the original database key.");
++        String value = Files.readString(key);
++        if (!value.matches("[a-f0-9]{64}")) throw new IOException("Invalid local database key.");
++        return value;
++    }
++
++    private static List<String> detectDocker() throws IOException, InterruptedException {
++        var candidates = new ArrayList<List<String>>();
++        candidates.add(List.of("docker"));
++        if (DevCheckLauncher.WINDOWS) {
++            candidates.add(List.of("wsl.exe","--exec","docker"));
++            candidates.add(List.of("wsl.exe","--user","root","--exec","/usr/bin/docker"));
++        }
++        for (var candidate : candidates) {
++            try {
++                String version = run(candidate, null, 15, "info", "--format", "{{.ServerVersion}}");
++                if (!version.isBlank()) {
++                    System.out.println("Docker ready (" + (candidate.size()==1 ? "native" : "WSL") + ").");
++                    return candidate;
++                }
++            } catch (IOException unavailable) {
++                // Try the next supported Docker engine connection.
++            }
++        }
++        throw new IOException("Docker is unavailable. Start Docker Desktop/Engine or configure DEV_CHECK_DB_URL, "
++                + "DEV_CHECK_DB_USER and DEV_CHECK_DB_PASSWORD for an existing PostgreSQL.");
++    }
++
++    private void start() throws Exception {
++        String existing = run(docker,null,15,"ps","-q","--no-trunc","--filter","name=^/"+CONTAINER+"$",
++                "--filter","label=devcheck.launcher=1");
++        if (existing.isEmpty()) {
++            if (DevCheckLauncher.listening(PORT)) throw new IOException("Port 55433 is busy. "
++                    + "Free it or configure an external PostgreSQL.");
++            System.out.println("Starting PostgreSQL 16. The first run may download the image.");
++            String id = run(docker,password,300,"run","--rm","-d","--name",CONTAINER,
++                    "--label","devcheck.launcher=1","-p","127.0.0.1:"+PORT+":5432",
++                    "-v",VOLUME+":/var/lib/postgresql/data","-e","POSTGRES_DB=devcheck",
++                    "-e","POSTGRES_USER=devcheck","-e","POSTGRES_PASSWORD","postgres:16");
++            if (!id.matches("[0-9a-f]{64}")) throw new IOException("Docker did not return a valid container ID.");
++            ownedId = id;
++            shutdown = new Thread(this::stop, "devcheck-postgres-stop");
++            Runtime.getRuntime().addShutdownHook(shutdown);
++            existing = id;
++        }
++        if (docker.size()>1) {
++            // Keep the WSL VM active while the Windows desktop is open.
++            keepAlive = command(docker,"wait",existing).redirectOutput(ProcessBuilder.Redirect.DISCARD)
++                    .redirectError(ProcessBuilder.Redirect.DISCARD).start();
++        }
++    }
++
++    private static ProcessBuilder command(List<String> docker, String... args) {
++        var list = new ArrayList<>(docker);
++        list.addAll(List.of(args));
++        return new ProcessBuilder(list);
++    }
++
++    private static String run(List<String> docker, String password, int timeout, String... args)
++            throws IOException, InterruptedException {
++        var pb = command(docker,args);
++        if (password != null) {
++            pb.environment().put("POSTGRES_PASSWORD",password);
++            if (docker.size()>1) pb.environment().merge("WSLENV","POSTGRES_PASSWORD/u",(a,b)->a+":"+b);
++        }
++        pb.redirectError("info".equals(args[0]) ? ProcessBuilder.Redirect.DISCARD : ProcessBuilder.Redirect.INHERIT);
++        var proc = pb.start();
++        try {
++            if (!proc.waitFor(timeout, TimeUnit.SECONDS) || proc.exitValue()!=0)
++                throw new IOException("Docker " + args[0] + " failed. Check engine, network and container permissions.");
++            return new String(proc.getInputStream().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).strip();
++        } finally {
++            if (proc.isAlive()) proc.destroyForcibly();
++        }
++    }
++
++    private synchronized void stop() {
++        if (ownedId != null) {
++            try {
++                run(docker,null,30,"stop",ownedId);
++                ownedId = null;
++            } catch (Exception e) {
++                System.err.println("Could not stop the PostgreSQL container. Check " + CONTAINER + ".");
++            }
++        }
++        if (keepAlive != null) keepAlive.destroy();
++    }
++
++    @Override public void close() {
++        stop();
++        if (shutdown != null) {
++            try { Runtime.getRuntime().removeShutdownHook(shutdown); }
++            catch (IllegalStateException ignored) { /* JVM shutdown */ }
++        }
++    }
++}
+diff --git a/devcheck-it/src/test/java/edu/devcheck/it/env/DevCheckLauncherTest.java b/devcheck-it/src/test/java/edu/devcheck/it/env/DevCheckLauncherTest.java
+new file mode 100644
+index 0000000..b948281
+--- /dev/null
++++ b/devcheck-it/src/test/java/edu/devcheck/it/env/DevCheckLauncherTest.java
+@@ -0,0 +1,72 @@
++package edu.devcheck.it.env;
++
++import com.sun.net.httpserver.HttpServer;
++import org.junit.jupiter.api.Test;
++import org.junit.jupiter.api.io.TempDir;
++
++import java.io.IOException;
++import java.net.InetSocketAddress;
++import java.net.URI;
++import java.nio.charset.StandardCharsets;
++import java.nio.file.*;
++import java.nio.file.attribute.PosixFilePermissions;
++import java.util.Map;
++import java.util.concurrent.atomic.AtomicReference;
++
++import static org.junit.jupiter.api.Assertions.*;
++
++class DevCheckLauncherTest {
++    @TempDir Path home;
++
++    @Test void protectedKeySurvivesRelaunchAndNeverResetsExistingData() throws Exception {
++        assertThrows(IOException.class, () -> LocalDatabase.localPassword(home,true));
++        String first = LocalDatabase.localPassword(home,false);
++        assertTrue(first.matches("[0-9a-f]{64}"));
++        assertEquals(first, LocalDatabase.localPassword(home,true));
++        Path key = home.resolve("desktop-db.key");
++        if (Files.getFileStore(key).supportsFileAttributeView("posix")) {
++            assertEquals(PosixFilePermissions.fromString("rw-------"), Files.getPosixFilePermissions(key));
++        }
++        Files.writeString(key,"corrupt");
++        assertThrows(IOException.class, () -> LocalDatabase.localPassword(home,true));
++        assertEquals("corrupt",Files.readString(key));
++    }
++
++    @Test void existingDatabaseDoesNotNeedDockerOrGenerateCredentials() throws Exception {
++        String url = "jdbc:postgresql://127.0.0.1:55440/devcheck";
++        assertThrows(IOException.class, () -> LocalDatabase.open(home,Map.of("DEV_CHECK_DB_URL",url)));
++        try (var db = LocalDatabase.open(home,Map.of("DEV_CHECK_DB_URL",url,
++                "DEV_CHECK_DB_USER","demo","DEV_CHECK_DB_PASSWORD","example-only"))) {
++            assertEquals(url,db.url);
++            assertEquals("demo",db.user);
++        }
++        assertFalse(Files.exists(home.resolve("desktop-db.key")));
++    }
++
++    @Test void portReuseRequiresHealthyRealBackendAndRejectsMockOrUnrelatedServices() throws Exception {
++        var payload = new AtomicReference<>("unrelated");
++        var server = HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);
++        server.createContext("/api/health/ready", exchange -> {
++            try (exchange) {
++                byte[] bytes = payload.get().getBytes(StandardCharsets.UTF_8);
++                exchange.sendResponseHeaders(200,bytes.length);
++                exchange.getResponseBody().write(bytes);
++            }
++        });
++        server.start();
++        try {
++            int port = server.getAddress().getPort();
++            URI base = URI.create("http://127.0.0.1:" + port);
++            assertTrue(DevCheckLauncher.listening(port));
++            for (String bad : new String[]{"unrelated", "{\"status\":\"UP\",\"mode\":\"FIXTURE\"}",
++                    "{\"status\":\"DOWN\",\"mode\":\"REAL\"}", "{\"status\":\"UP\",\"mode\":\"FAKE\"}"}) {
++                payload.set(bad);
++                assertThrows(IOException.class, () -> DevCheckLauncher.requireReal(base));
++            }
++            payload.set("{\"status\":\"UP\",\"mode\":\"REAL\"}");
++            DevCheckLauncher.requireReal(base);
++        } finally {
++            server.stop(0);
++        }
++    }
++}
