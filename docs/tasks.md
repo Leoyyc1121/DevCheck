@@ -24,7 +24,7 @@
 
 ## 发布与领取
 
-基座已推送到公开的 [GitHub 仓库](https://github.com/Leoyyc1121/DevCheck)。11 个实施任务已挂入 [M1–M5](https://github.com/Leoyyc1121/DevCheck/milestones)。M1 的 DEV-002 和 DEV-003 均已合并。[M1 集成验收](../evidence/M1/acceptance.md)待校内模型连通性确认。M2 在完整验收通过后开放。
+基座已推送到公开的 [GitHub 仓库](https://github.com/Leoyyc1121/DevCheck)。11 个实施任务已挂入 [M1–M5](https://github.com/Leoyyc1121/DevCheck/milestones)。M1 的 DEV-002 和 DEV-003 均已合并。[M1 集成验收](../evidence/M1/acceptance.md)已通过。M2 的 [#3](https://github.com/Leoyyc1121/DevCheck/issues/3)、[#4](https://github.com/Leoyyc1121/DevCheck/issues/4)、[#5](https://github.com/Leoyyc1121/DevCheck/issues/5) 可领取，M3–M5 继续等待各自前一阶段验收。
 
 1. 仓库负责人进入 [Settings → Collaborators](https://github.com/Leoyyc1121/DevCheck/settings/access)，用 **Add people** 邀请组员。组员接受邀请后，可领取 Issue 和推送工作分支。
 2. 组员打开 [可领取的 Issue](https://github.com/Leoyyc1121/DevCheck/issues?q=is%3Aissue%20is%3Aopen%20label%3Aready)，按自己的 `part1`–`part4` 标签筛选，在 **Assignees** 选自己，再从 `main` 创建 `feature/dev-xxx-short-name` 分支。
@@ -89,7 +89,7 @@ AI 负责设计细化、实现、测试、修复和文档。四名成员负责�
 下一阶段就绪条件
 
 - [x] DEV-002 已提交可运行的后端独立集成入口、公开仓储/SPI 和真实 DB 证据。DEV-003 已提交完整验收桌面调用、本地 Runner、报告包及 demo。M2 模型包、证据包与 Git 包均能用这些输入启动各自的检查。
-- [ ] M2 Git工作包已有本地边界/快照/Git入口；模型账户、会话密钥、网络与本轮额度可用并脱敏验证。
+- [x] M2 Git 工作包已有本地边界、快照和 Git 入口。通过 [DeepSeek 官方接口的 HTTP 200 记录](../evidence/M1/acceptance.md#最终验证与放行决定)确认账号、会话密钥、网络和本次调用额度可用。
 
 ### M2
 
@@ -161,7 +161,7 @@ AI 负责设计细化、实现、测试、修复和文档。四名成员负责�
 
 **完成 Jakarta EE 数据平台、版本存储与作业框架**
 
-- 状态：VERIFIED（后端独立检查和跨模块技术测试通过，M1 待校内模型连通性确认）
+- 状态：DONE（后端独立检查和跨模块技术测试通过，M1 已验收）
 - 执行者：领取成员，可使用 AI 实施与验证
 - 实施人：`part2`。复核人：`part3`。
 - Milestone：M1
@@ -235,7 +235,7 @@ M2的AI、证据工作包可各自注册处理器和复用仓储；不需要补�
 
 **完成桌面验收工作流与本地受控执行能力**
 
-- 状态：VERIFIED（桌面独立检查和跨模块技术测试通过，M1 待校内模型连通性确认）
+- 状态：DONE（桌面独立检查和跨模块技术测试通过，M1 已验收）
 - 执行者：领取成员，可使用 AI 实施与验证
 - 实施人：`part1`。复核人：`part2`。
 - Milestone：M1
@@ -306,7 +306,7 @@ M2已有完整调用界面、人工审核/映射、真实本地执行与报告�
 
 **完成真实模型接入、测试草稿与合规解释**
 
-- 状态：OPEN（计划，未实施/未验收）
+- 状态：READY（M1 已验收，可以领取，实施结果待记录）
 - 执行者：领取成员，可使用 AI 实施与验证
 - 实施人：`part3`。复核人：`part4`。
 - Milestone：M2
@@ -320,7 +320,7 @@ M2已有完整调用界面、人工审核/映射、真实本地执行与报告�
 
 - [跨模块契约 0.2](design.md#跨模块契约-02)。草稿引用限定在本次发送的片段中，写入前用 `ContentHashes.utf8` 重算草稿摘要。解释 Provider 仅在判定提交后执行，限定调用时长，校验模型返回的 AC、状态和证据引用，发生冲突或不可用时保留确定性文案。
 
-- 开工输入。DEV-002 的作业路由、仓储和 DTO/SPI，DEV-003 已实现的桌面请求、跑测入口，M1 已确认的模型账号环境。
+- 开工输入。DEV-002 的作业路由、仓储和 DTO/SPI，DEV-003 已实现的桌面请求、跑测入口，M1 已验证的 [DeepSeek 官方接口配置](../README.md#模型设置)。个人密钥由实施人自行通过环境变量注入后端，禁止提交到 Git。
 - 必须交付。创建 `devcheck-ai`，交付草稿作业处理器和解释 Provider。草稿及其快照引用通过 job 查询返回，解释依据固定报告 DTO。
 - 验收证据。用 基座 报告样例测试解释 Provider，保存实际模型返回的脱敏证据。验证草稿审核状态、非法 JSON、未知引用、错误通过声明及超时。可用固定报告独立检查，不需要 DEV-005 先完成。
 - 完成后把命令、结果、对应 AC 与日志路径写到 `evidence/M2/DEV-004/verification.md`。阶段集成结果进该 Milestone 的验收记录，AI 摘要按本页「证据与AI4SE」维护。
@@ -365,7 +365,7 @@ M3可直接复用真实/Fake模型、输出与来源校验、有限任务基础�
 
 - 实际改动：未开始
 - 实际检查与结果：未运行
-- entryGate与输入检查：未验收
+- entryGate与输入检查：[M1 交接](../evidence/M1/acceptance.md#m2-交接)已通过，领取时复查本地环境。
 - AC满足情况：未验收
 - 真实commit/PR：未产生
 - 人工复核与Milestone接受：未进行
@@ -375,7 +375,7 @@ M3可直接复用真实/Fake模型、输出与来源校验、有限任务基础�
 
 **完成真实测试证据解析与确定性验收引擎**
 
-- 状态：OPEN（计划，未实施/未验收）
+- 状态：READY（M1 已验收，可以领取，实施结果待记录）
 - 执行者：领取成员，可使用 AI 实施与验证
 - 实施人：`part4`。复核人：`part1`。
 - Milestone：M2
@@ -435,7 +435,7 @@ M3/M4已能获得不可被模型覆盖的真实AC状态、证据与历史；M2�
 
 - 实际改动：未开始
 - 实际检查与结果：未运行
-- entryGate与输入检查：未验收
+- entryGate与输入检查：[M1 交接](../evidence/M1/acceptance.md#m2-交接)已通过，领取时复查本地环境。
 - AC满足情况：未验收
 - 真实commit/PR：未产生
 - 人工复核与Milestone接受：未进行
@@ -445,7 +445,7 @@ M3/M4已能获得不可被模型覆盖的真实AC状态、证据与历史；M2�
 
 **完成 Git 工作区差异与可追溯影响事实引擎**
 
-- 状态：OPEN（计划，未实施/未验收）
+- 状态：READY（M1 已验收，可以领取，实施结果待记录）
 - 执行者：领取成员，可使用 AI 实施与验证
 - 实施人：`part4`。复核人：`part1`。
 - Milestone：M2
@@ -505,7 +505,7 @@ M3的变更建议后端与桌面报告页可同时使用真实差异引擎、固
 
 - 实际改动：未开始
 - 实际检查与结果：未运行
-- entryGate与输入检查：未验收
+- entryGate与输入检查：[M1 交接](../evidence/M1/acceptance.md#m2-交接)已通过，领取时复查本地环境。
 - AC满足情况：未验收
 - 真实commit/PR：未产生
 - 人工复核与Milestone接受：未进行

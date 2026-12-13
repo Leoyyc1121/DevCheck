@@ -27,7 +27,11 @@ Windows 启动器由[源码](devcheck-desktop/windows/DevCheck.cs)在本机编�
 
 ### 模型设置
 
-在左侧点「模型设置」，无需先选项目。默认接口地址为 `https://agi.tongji.edu.cn/v1`，模型为 `DeepSeek-V4.1-Flash`，可以按自己的服务调整。使用支持 Chat Completions 的 HTTPS 服务。把有效的 API Key 粘贴到遮罩框，选择需要的检查，核对接收方后确认。两项操作独立，均不上传项目文件、不跟随重定向。
+在左侧点「模型设置」，无需先选项目。默认接口地址为 `https://agi.tongji.edu.cn/v1`，模型为 `DeepSeek-V4.1-Flash`，可以按自己的服务调整。使用支持 Chat Completions 的 HTTPS 服务。
+
+**M1 实测通过的配置** 为 `https://api.deepseek.com` 和 `deepseek-flash`，见[验证记录](evidence/M1/acceptance.md#最终验证与放行决定)。先填写这两个值，再粘贴 DeepSeek 官方平台签发的密钥。校内密钥只用于校内网关。客户端连接测试与 M2 后端凭据独立。
+
+把有效的 API Key 粘贴到遮罩框，选择需要的检查，核对接收方后确认。两项操作独立，均不上传项目文件、不跟随重定向。
 
 - **检查模型列表** 只向接口地址下的 `/models` 发一次 GET，使用当前密钥，不请求生成。客户端在本机比较模型 ID。列表可读不保证有生成权限，有些服务也不提供列表。
 - **测试连接** 向 `/chat/completions` 发一次「回复 OK」，最多生成 16 个 token，可能消耗服务额度。收到 403 时可先查模型列表和套餐授权。不要反复请求或向他人发送密钥。

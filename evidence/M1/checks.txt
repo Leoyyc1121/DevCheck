@@ -193,3 +193,11 @@ Loopback with synthetic credentials: expected Bearer header received for both GE
 [INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.101 s -- in edu.devcheck.desktop.ModelProbeTest
 [INFO] BUILD SUCCESS
 [INFO] Finished at: 2026-12-13T17:18:08+08:00
+
+[2026-12-13 UTC+8 | M1 model availability | owner-run desktop check]
+Source: deepseek-connection.png (owner-provided screenshot, key masked)
+SHA-256: c25a8f145480628fdc49112e7f8bb0b4384c06693861a2bd07e16144a5dcabe5
+Desktop: REAL | Base URL: https://api.deepseek.com | model: deepseek-flash
+Chat Completions: HTTP 200 | 连接成功 · HTTP 200 · 已收到模型响应
+No API key, response body or account balance recorded. No additional model request made for documentation.
+Result: M1 model preflight PASS via DeepSeek. Tongji HTTP 403 remains unresolved.

@@ -1,6 +1,6 @@
 # M1 集成验收 · 后端平台与桌面本地能力
 
-**M1 技术检查通过，完整放行待校内 API 认证检查。**　2026-12-13（UTC+8） · 候选版本 [82940ad](https://github.com/Leoyyc1121/DevCheck/commit/82940ad07e65bb1d2f4dc060a220af1a6e71dc7e) · [检查输出](checks.txt) · [AI4SE](../../docs/decisions.md#m1-集成验收)
+**M1 验收通过，DEV-004、DEV-005、DEV-006 可以开工。**　2026-12-13（UTC+8） · 候选版本 [82940ad](https://github.com/Leoyyc1121/DevCheck/commit/82940ad07e65bb1d2f4dc060a220af1a6e71dc7e) · [检查输出](checks.txt) · [AI4SE](../../docs/decisions.md#m1-集成验收)
 
 ## 范围与决定
 
@@ -16,7 +16,7 @@
 | 真实数据与作业 | REST、JPA、PostgreSQL 的项目、条件、快照、版本和历史通过。作业独立超时、并发上限、幂等、审计与结果原子回滚以及重启持久化均通过。对应 AC-03、04、17、18、19。 | [DevCheckPlatformIT](../../devcheck-it/src/test/java/edu/devcheck/it/DevCheckPlatformIT.java) |
 | 桌面与 Maven | 真实端创建项目、上传快照、修订、保存和恢复映射。固定草稿经模拟批准后实际执行 Maven。复核两次运行的 3 份 XML 原文和 SHA-256。覆盖无效目录、链接、越界、撤销、覆盖、失效批准、超时及旧报告隔离。对应 AC-01、02、03、04、07、08、09、10、11、18、20 的 M1 部分。 | [WorkbenchIT](../../devcheck-desktop/src/test/java/edu/devcheck/desktop/WorkbenchIT.java) 和 [WorkspaceTest](../../devcheck-local/src/test/java/edu/devcheck/local/WorkspaceTest.java) |
 | 部署边界 | 默认模式的草稿、运行判定和变更请求均返回 503 NOT_IMPLEMENTED。只有显式启用的脚本处理器用于验证传输、幂等和存储。固定三态只检查界面。 | [作业注册](../../devcheck-server/src/main/java/edu/devcheck/server/spi/AnalysisHandlerRegistry.java) |
-| 启动与模型连接 | 本机编译并运行 DevCheck.exe，JavaFX 自动连接 REAL，健康检查返回 UP。 [模型设置界面](model-settings.png) 覆盖遮罩输入、取消、换地址清空密钥。负责人已确认校内账户和本轮可用额度。平台截图显示新密钥处于启用状态，校内页面可达。客户端实测 HTTP 403，模型调用权限尚未验证通过。 | [启动器源码](../../devcheck-desktop/windows/DevCheck.cs) 和 [连接测试](../../devcheck-desktop/src/main/java/edu/devcheck/desktop/ModelProbe.java) |
+| 启动与模型连接 | 本机编译并运行 DevCheck.exe，JavaFX 自动连接 REAL，健康检查返回 UP。 [模型设置界面](model-settings.png) 覆盖遮罩输入、取消、换地址清空密钥。校内网关返回 403。负责人切换至 DeepSeek 官方接口后，`deepseek-flash` 的[生成连接检查](deepseek-connection.png)返回 HTTP 200，模型环境就绪。 | [启动器源码](../../devcheck-desktop/windows/DevCheck.cs) 和 [连接测试](../../devcheck-desktop/src/main/java/edu/devcheck/desktop/ModelProbe.java) |
 
 本次 REAL 模式的运行只有 ZeroTest，映射里另有 PriceTest。脚本处理器给出的状态不具备业务判定意义。DEV-005 必须将缺少必需测试的情况判为 NEEDS_EVIDENCE。禁止将本轮测试解释为真实模型生成、确定性判定或变更建议验收通过。
 
@@ -32,11 +32,17 @@
 
 在 [b56cf63](https://github.com/Leoyyc1121/DevCheck/commit/b56cf6338779d6636535f9e1a1382b6f692909e6) 新增独立的「检查模型列表」。本地回环服务用虚拟数据验证 GET 与 POST 均携带预期认证头且未跟随重定向，图形测试核对两次取消。10 项定向检查与 43 项常规测试通过，部分重叠。详见[变更补丁](b56cf63.patch)、[界面](model-settings.png)和[测试摘要](checks.txt)。目录检查不触发生成，无法替代实际调用成功的证据。
 
+### 最终验证与放行决定
+
+2026-12-13，负责人提出改用 DeepSeek 官方 API，并在 JavaFX「模型设置」中使用个人会话密钥测试。负责人提供的[脱敏结果截图](deepseek-connection.png)显示服务为 REAL，Base URL 为 `https://api.deepseek.com`，模型 ID 为 `deepseek-flash`，结果为“连接成功 · HTTP 200 · 已收到模型响应”。[客户端检查逻辑](../../devcheck-desktop/src/main/java/edu/devcheck/desktop/ModelProbe.java)向 `/chat/completions` 发送一条固定短消息，输出上限 16 个 token。该成功提示要求 HTTP 200 且回复包含文本或推理字段。查询模型列表不会产生此提示。见[证据摘要及截图校验值](checks.txt)。
+
+据此确认该账号、密钥、网络及额度足以执行本次小规模调用。未核实长期余额，也未验证校内网关已恢复。负责人已确认采用本人审阅作为本轮人工决定。结合前述集成结果，M1 的六项条件均已满足。[M2 的三个工作包](../../docs/tasks.md#m2)均可独立开工。真实项目源码生成测试、确定性判定、解释质量和 Git 差异分析仍需在后续阶段单独验收。
+
 ## M2 交接
 
 | Issue | 可复用的输入 | 仍需实现 |
 | --- | --- | --- |
-| [#3 / DEV-004](https://github.com/Leoyyc1121/DevCheck/issues/3) · part3 | [作业与注册入口](../../devcheck-server/src/main/java/edu/devcheck/server/spi)、[解释接口](../../devcheck-contracts/src/main/java/edu/devcheck/contracts/EvidenceExplanation.java)、[桌面 API](../../devcheck-desktop/src/main/java/edu/devcheck/desktop/Api.java)、[学校 API 配置方式](../../README.md#模型设置) | 真实模型调用、输出和来源校验、超时与解释降级。每人自行配置授权凭据，禁止共享个人密钥。客户端连接测试不会将密钥交给后端。 |
+| [#3 / DEV-004](https://github.com/Leoyyc1121/DevCheck/issues/3) · part3 | [作业与注册入口](../../devcheck-server/src/main/java/edu/devcheck/server/spi)、[解释接口](../../devcheck-contracts/src/main/java/edu/devcheck/contracts/EvidenceExplanation.java)、[桌面 API](../../devcheck-desktop/src/main/java/edu/devcheck/desktop/Api.java)、[已验证的 DeepSeek 配置](../../README.md#模型设置) | 真实模型调用、输出和来源校验、超时与解释降级。每人自行配置授权凭据，禁止共享个人密钥。客户端连接测试不会将密钥交给后端。 |
 | [#4 / DEV-005](https://github.com/Leoyyc1121/DevCheck/issues/4) · part4 | [仓储](../../devcheck-server/src/main/java/edu/devcheck/server/repository)、[RunEvaluationHandler](../../devcheck-server/src/main/java/edu/devcheck/server/spi/RunEvaluationHandler.java)、[MavenRunner](../../devcheck-local/src/main/java/edu/devcheck/local/MavenRunner.java)、[前次真实 Maven XML 样本](DEV-003/fixture/run.json)、[demo](../../demo) | 重算 XML 和快照证据，按精确映射给出三态，独立于模型解释。 |
 | [#5 / DEV-006](https://github.com/Leoyyc1121/DevCheck/issues/5) · part4 | [GitBoundary](../../devcheck-local/src/main/java/edu/devcheck/local/GitBoundary.java)、[Workspace](../../devcheck-local/src/main/java/edu/devcheck/local/Workspace.java)、[变更契约](../../devcheck-contracts/src/main/resources/openapi.json) | 分支差异、来源和一跳影响。已有真实临时 Git 仓库基准 SHA 测试。 |
 
