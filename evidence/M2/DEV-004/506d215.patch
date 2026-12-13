@@ -1,0 +1,580 @@
+commit 506d21553c769fe18bef07936fe1a9d4c288404e
+Author:     Leoyyc1121 <182130886+Leoyyc1121@users.noreply.github.com>
+AuthorDate: Sun Dec 13 22:23:00 2026 +0800
+Commit:     Leoyyc1121 <182130886+Leoyyc1121@users.noreply.github.com>
+CommitDate: Sun Dec 13 22:23:00 2026 +0800
+
+    Fix DEV-004 launcher credential isolation, parse JUnit drafts and bound run explanations
+---
+ Start-DevCheck.cmd                                 | 11 +++-
+ Start-DevCheck.command                             |  7 ++-
+ .../src/main/java/edu/devcheck/ai/JUnitDraft.java  | 69 ++++++++++++++++++++++
+ .../src/main/java/edu/devcheck/ai/ModelTasks.java  | 18 ++++--
+ .../test/java/edu/devcheck/ai/ModelTasksTest.java  | 35 ++++++++++-
+ .../devcheck/contracts/EvidenceExplanation.java    |  5 ++
+ devcheck-desktop/pom.xml                           |  2 +
+ .../src/main/java/edu/devcheck/desktop/Api.java    | 35 ++++++++++-
+ .../main/java/edu/devcheck/desktop/Launcher.java   |  8 ++-
+ .../main/java/edu/devcheck/desktop/Workbench.java  |  2 +-
+ .../test/java/edu/devcheck/desktop/ApiTest.java    | 37 ++++++++++++
+ devcheck-it/pom.xml                                | 25 ++++++++
+ devcheck-it/scripts/dev-env.sh                     | 20 ++++---
+ .../java/edu/devcheck/it/env/DevCheckLauncher.java | 21 ++++---
+ .../devcheck/it/env/DevCheckRuntimeHarness.java    |  1 +
+ .../java/edu/devcheck/it/env/LocalDatabase.java    |  4 +-
+ .../src/test/java/edu/devcheck/it/DraftFlowIT.java | 16 ++++-
+ .../edu/devcheck/it/env/DevCheckLauncherTest.java  | 46 +++++++++++++++
+ devcheck-server/pom.xml                            |  7 +++
+ .../server/repository/TestRunRepository.java       | 13 +++-
+ .../server/BoundedJobAndAtomicRollbackTest.java    | 37 ++++++++++++
+ 21 files changed, 387 insertions(+), 32 deletions(-)
+
+diff --git a/Start-DevCheck.cmd b/Start-DevCheck.cmd
+index 1705fd6..82f6ac8 100644
+--- a/Start-DevCheck.cmd
++++ b/Start-DevCheck.cmd
+@@ -16 +16,10 @@ set "PATH=%JAVA_HOME%\bin;%PATH%"
+-call mvnw.cmd -q -B -ntp -pl devcheck-it -am integration-test -Pdev-env,integration -DskipTests -DskipITs -Dexec.args=launch
++rem Keep backend credentials out of Maven and its plugins. Restore only for the runtime.
++setlocal
++set "DEV_CHECK_MODEL_KEY="
++set "DEV_CHECK_MODEL_PROFILE="
++set "DEV_CHECK_SESSION_SECRET="
++call mvnw.cmd -q -B -ntp -pl devcheck-it,devcheck-desktop -am pre-integration-test -Plauncher,integration,desktop -DskipTests -Ddc.prepare=true
++if errorlevel 1 goto :failed
++endlocal
++set "DEV_CHECK_SESSION_SECRET="
++"%JAVA_HOME%\bin\java.exe" -cp "devcheck-it\target\classes;devcheck-it\target\launcher-lib\*" edu.devcheck.it.env.DevCheckRuntimeHarness launch
+diff --git a/Start-DevCheck.command b/Start-DevCheck.command
+index 851bffa..058b2ba 100755
+--- a/Start-DevCheck.command
++++ b/Start-DevCheck.command
+@@ -30 +30,6 @@ export PATH="$JAVA_HOME/bin:$PATH:/usr/local/bin:/opt/homebrew/bin:$HOME/.docker
+-exec sh ./mvnw -q -B -ntp -pl devcheck-it -am integration-test -Pdev-env,integration -DskipTests -DskipITs -Dexec.args=launch
++unset DEV_CHECK_SESSION_SECRET
++(
++    unset DEV_CHECK_MODEL_KEY DEV_CHECK_MODEL_PROFILE
++    exec sh ./mvnw -q -B -ntp -pl devcheck-it,devcheck-desktop -am pre-integration-test -Plauncher,integration,desktop -DskipTests -Ddc.prepare=true
++)
++exec "$JAVA_HOME/bin/java" -cp 'devcheck-it/target/classes:devcheck-it/target/launcher-lib/*' edu.devcheck.it.env.DevCheckRuntimeHarness launch
+diff --git a/devcheck-ai/src/main/java/edu/devcheck/ai/JUnitDraft.java b/devcheck-ai/src/main/java/edu/devcheck/ai/JUnitDraft.java
+new file mode 100644
+index 0000000..08e4172
+--- /dev/null
++++ b/devcheck-ai/src/main/java/edu/devcheck/ai/JUnitDraft.java
+@@ -0,0 +1,69 @@
++package edu.devcheck.ai;
++
++import com.sun.source.tree.*;
++import com.sun.source.util.JavacTask;
++import javax.lang.model.element.Modifier;
++import javax.lang.model.type.TypeKind;
++import javax.tools.*;
++import java.io.IOException;
++import java.io.StringWriter;
++import java.net.URI;
++import java.util.List;
++
++/** Parse one in-memory source unit. Never run processors, resolve project code or emit class files. */
++final class JUnitDraft {
++    private static final String ROOT = "src/test/java/";
++    private static final String TEST = "org.junit.jupiter.api.Test";
++
++    private JUnitDraft() {}
++
++    static boolean valid(String path, String code) {
++        if (path.length() > 400 || !path.matches("src/test/java/(?:[a-zA-Z_$][a-zA-Z0-9_$]*/)*[a-zA-Z_$][a-zA-Z0-9_$]*\\.java"))
++            return false;
++        String name = path.substring(path.lastIndexOf('/') + 1, path.length() - ".java".length());
++        if (!(name.startsWith("Test") || name.endsWith("Test") || name.endsWith("Tests") || name.endsWith("TestCase")))
++            return false;
++        var source = new SimpleJavaFileObject(URI.create("mem:///" + path), JavaFileObject.Kind.SOURCE) {
++            @Override public CharSequence getCharContent(boolean ignoreEncodingErrors) { return code; }
++        };
++        var compiler = ToolProvider.getSystemJavaCompiler();
++        if (compiler == null) return false;
++        var diagnostics = new DiagnosticCollector<JavaFileObject>();
++        try (var files = compiler.getStandardFileManager(diagnostics, null, null)) {
++            var task = (JavacTask) compiler.getTask(new StringWriter(), files, diagnostics,
++                    List.of("-proc:none", "--source", "21"), null, List.of(source));
++            var unit = task.parse().iterator().next();
++            if (diagnostics.getDiagnostics().stream().anyMatch(d -> d.getKind() == Diagnostic.Kind.ERROR)) return false;
++            String pkg = unit.getPackageName() == null ? "" : unit.getPackageName().toString().replace('.', '/') + "/";
++            if (!path.equals(ROOT + pkg + name + ".java")) return false;
++            boolean imported = unit.getImports().stream().filter(i -> !i.isStatic())
++                    .map(i -> i.getQualifiedIdentifier().toString())
++                    .anyMatch(i -> TEST.equals(i) || "org.junit.jupiter.api.*".equals(i));
++            boolean found = false;
++            for (var type : unit.getTypeDecls()) {
++                if (!(type instanceof ClassTree c)) continue;
++                if (!c.getSimpleName().contentEquals(name)) {
++                    if (c.getModifiers().getFlags().contains(Modifier.PUBLIC)) return false;
++                    continue;
++                }
++                if (found || c.getKind()!=Tree.Kind.CLASS || c.getModifiers().getFlags().contains(Modifier.ABSTRACT))
++                    return false;
++                found = c.getMembers().stream().anyMatch(m -> m instanceof MethodTree method && testMethod(method, imported));
++                if (!found) return false;
++            }
++            return found;
++        } catch (IOException | RuntimeException | StackOverflowError malformed) {
++            // Never return compiler diagnostics containing user code.
++            return false;
++        }
++    }
++
++    private static boolean testMethod(MethodTree method, boolean imported) {
++        var flags = method.getModifiers().getFlags();
++        if (method.getBody()==null || flags.contains(Modifier.PRIVATE) || flags.contains(Modifier.STATIC)
++                || !(method.getReturnType() instanceof PrimitiveTypeTree result) || result.getPrimitiveTypeKind()!=TypeKind.VOID)
++            return false;
++        return method.getModifiers().getAnnotations().stream().map(a -> a.getAnnotationType().toString())
++                .anyMatch(a -> TEST.equals(a) || imported && "Test".equals(a));
++    }
++}
+diff --git a/devcheck-ai/src/main/java/edu/devcheck/ai/ModelTasks.java b/devcheck-ai/src/main/java/edu/devcheck/ai/ModelTasks.java
+index 0646b17..7c587ae 100644
+--- a/devcheck-ai/src/main/java/edu/devcheck/ai/ModelTasks.java
++++ b/devcheck-ai/src/main/java/edu/devcheck/ai/ModelTasks.java
+@@ -37 +37,3 @@ public final class ModelTasks implements EvidenceExplanation {
+-                code (Java source with @Test), sourceRefs (nonempty array of supplied sourceId strings used).
++                code (complete Java 21 class matching path and package, with a concrete non-private, non-static
++                void method annotated with org.junit.jupiter.api.Test, imported or fully qualified),
++                sourceRefs (nonempty array of supplied sourceId strings used).
+@@ -43,2 +45 @@ public final class ModelTasks implements EvidenceExplanation {
+-        require(path.length()<=400 && path.matches("src/test/java/(?:[a-zA-Z_$][a-zA-Z0-9_$]*/)*[a-zA-Z_$][a-zA-Z0-9_$]*\\.java"));
+-        require(code.getBytes(UTF_8).length <= 65536 && code.matches("(?s).*@(?:org\\.junit\\.jupiter\\.api\\.)?Test\\b.*") && code.indexOf(0)<0);
++        require(code.getBytes(UTF_8).length <= 65536 && code.indexOf(0)<0 && JUnitDraft.valid(path,code));
+@@ -51,0 +53,8 @@ public final class ModelTasks implements EvidenceExplanation {
++        return explain(facts, Instant.MAX);
++    }
++
++    @Override public Explanation explain(Facts facts, Instant deadline) {
++        Instant now = Instant.now();
++        if (!now.isBefore(deadline)) return null;
++        Instant limit = now.plusSeconds(5);
++        if (deadline.isBefore(limit)) limit = deadline;
+@@ -60 +69,2 @@ public final class ModelTasks implements EvidenceExplanation {
+-                    JSON.writeValueAsString(facts), Instant.now().plusSeconds(5));
++                    JSON.writeValueAsString(facts), limit);
++            if (!Instant.now().isBefore(limit)) return null;
+diff --git a/devcheck-ai/src/test/java/edu/devcheck/ai/ModelTasksTest.java b/devcheck-ai/src/test/java/edu/devcheck/ai/ModelTasksTest.java
+index 0eb12a9..a6cb8eb 100644
+--- a/devcheck-ai/src/test/java/edu/devcheck/ai/ModelTasksTest.java
++++ b/devcheck-ai/src/test/java/edu/devcheck/ai/ModelTasksTest.java
+@@ -17,0 +18 @@ class ModelTasksTest {
++    static final String CODE = "package p; import org.junit.jupiter.api.Test; class ATest { @Test void a(){} }";
+@@ -19 +20 @@ class ModelTasksTest {
+-            {"acId":"AC","snapshotId":"snap","sourceRefs":["one"],"code":"@Test void a(){}",
++            {"acId":"AC","snapshotId":"snap","sourceRefs":["one"],"code":"%s",
+@@ -21 +22 @@ class ModelTasksTest {
+-            """;
++            """.formatted(CODE);
+@@ -36,0 +38,17 @@ class ModelTasksTest {
++    @Test void onlyActualJupiterMethodsInMatchingSourceUnitsReachReview() throws Exception {
++        for (String bad : List.of("// @Test\nclass ATest {}","class ATest { String s = \"@Test\"; }",
++                "class ATest { @Test void bad( }", "class ATest { @Test private void hidden(){} }",
++                "class ATest { @Test static void invalid(){} }", "class ATest { @Test int invalid(){return 1;} }",
++                "abstract class ATest { @Test void a(){} }", "public class Wrong { @Test void a(){} }")) {
++            String code = CODE.substring(0,CODE.indexOf("class ATest")) + bad;
++            String response = GOOD.replace("\""+CODE+"\"", new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(code));
++            assertThrows(IllegalArgumentException.class, () -> fake(response).draft(INPUT,Instant.MAX),bad);
++        }
++        for (String bad : List.of(GOOD.replace("api.Test", "api.Other"), GOOD.replace("jupiter.api", "legacy"),
++                GOOD.replace("p/ATest.java", "p/OtherTest.java"), GOOD.replace("package p;", "package q;"),
++                GOOD.replace("ATest","Price"), GOOD.replace(CODE,"@Test void a(){}")))
++            assertThrows(IllegalArgumentException.class, () -> fake(bad).draft(INPUT,Instant.MAX));
++        for (String good : List.of(GOOD.replace("api.Test;", "api.*;"),
++                GOOD.replace("import org.junit.jupiter.api.Test;", "").replace("@Test", "@org.junit.jupiter.api.Test")))
++            assertEquals("src/test/java/p/ATest.java",fake(good).draft(INPUT,Instant.MAX).path());
++    }
+@@ -55,0 +74,13 @@ class ModelTasksTest {
++    @Test void explanationHonorsTheEarlierOfRequestAndProviderDeadlines() {
++        var facts = new Facts("AC","s","run",AcceptanceStatus.FAILED,List.of("TEST_FAILED"),List.of());
++        var deadlines = new ArrayList<Instant>();
++        var provider = new ModelTasks((a,b,deadline) -> { deadlines.add(deadline); return "{}"; });
++        Instant start = Instant.now();
++        provider.explain(facts, Instant.EPOCH);
++        provider.explain(facts, start.plusSeconds(2));
++        provider.explain(facts, start.plusSeconds(60));
++        assertEquals(2, deadlines.size());
++        assertEquals(start.plusSeconds(2), deadlines.getFirst());
++        assertTrue(!deadlines.getLast().isBefore(start.plusSeconds(5))
++                && !deadlines.getLast().isAfter(Instant.now().plusSeconds(5)));
++    }
+diff --git a/devcheck-contracts/src/main/java/edu/devcheck/contracts/EvidenceExplanation.java b/devcheck-contracts/src/main/java/edu/devcheck/contracts/EvidenceExplanation.java
+index b48849d..58e97eb 100644
+--- a/devcheck-contracts/src/main/java/edu/devcheck/contracts/EvidenceExplanation.java
++++ b/devcheck-contracts/src/main/java/edu/devcheck/contracts/EvidenceExplanation.java
+@@ -11,0 +12,5 @@ public interface EvidenceExplanation {
++    /** Network providers also honor the shared cutoff for the entire run. */
++    default Explanation explain(Facts facts, java.time.Instant deadline) {
++        return java.time.Instant.now().isBefore(deadline) ? explain(facts) : null;
++    }
++
+diff --git a/devcheck-desktop/pom.xml b/devcheck-desktop/pom.xml
+index 745f277..c9f3cda 100644
+--- a/devcheck-desktop/pom.xml
++++ b/devcheck-desktop/pom.xml
+@@ -54,0 +55 @@
++            <properties><dc.prepare>false</dc.prepare></properties>
+@@ -68,0 +70 @@
++                                        <argument>-Ddc.prepare=${dc.prepare}</argument>
+diff --git a/devcheck-desktop/src/main/java/edu/devcheck/desktop/Api.java b/devcheck-desktop/src/main/java/edu/devcheck/desktop/Api.java
+index 3cdb798..68c5b7e 100644
+--- a/devcheck-desktop/src/main/java/edu/devcheck/desktop/Api.java
++++ b/devcheck-desktop/src/main/java/edu/devcheck/desktop/Api.java
+@@ -20,0 +21 @@ final class Api {
++    private final Duration uploadTimeout;
+@@ -22,0 +24,4 @@ final class Api {
++        this(port, fixture, Duration.ofSeconds(45));
++    }
++    Api(int port, boolean fixture, Duration uploadTimeout) {
++        this.uploadTimeout = uploadTimeout;
+@@ -41 +46,2 @@ final class Api {
+-        var builder = HttpRequest.newBuilder(URI.create(endpoint + path)).timeout(Duration.ofSeconds(45))
++        Duration timeout = body!=null && path.endsWith("/runs") ? uploadTimeout : Duration.ofSeconds(45);
++        var builder = HttpRequest.newBuilder(URI.create(endpoint + path)).timeout(timeout)
+@@ -148,0 +155,21 @@ final class Api {
++    JsonNode submitRun(String base, edu.devcheck.local.MavenRunner.Run run, Consent consent)
++            throws IOException, InterruptedException {
++        try {
++            return request(base+"/runs",run,"",consent);
++        } catch (HttpTimeoutException timeout) {
++            if (fixture) throw timeout;
++            // The transaction may already have committed. Never replay consent or submit the upload twice.
++            String pending = "上传超时，暂未确认结果。请在验收报告中核对运行 " + run.runId();
++            JsonNode saved;
++            try {
++                saved = request(base+"/acceptance-reports?runId="+id(run.runId()),null,"");
++            } catch (IOException unavailable) {
++                throw new IOException(pending);
++            }
++            if (!saved.isArray() || saved.isEmpty()
++                    || items(saved).stream().anyMatch(r -> !run.runId().equals(r.path("runId").asText())
++                            || !run.snapshotId().equals(r.path("snapshotId").asText())))
++                throw new IOException(pending);
++            return saved;
++        }
++    }
+@@ -182 +209,5 @@ final class Api {
+-                default -> throw new IOException("草稿作业失败，请检查服务");
++                default -> {
++                    if ("INVALID_DRAFT".equals(status.at("/error/code").asText()))
++                        throw new IOException("INVALID_DRAFT · 草稿格式、引用或 JUnit 5 源码校验未通过，未写入文件");
++                    throw new IOException("草稿作业失败，请检查服务");
++                }
+diff --git a/devcheck-desktop/src/main/java/edu/devcheck/desktop/Launcher.java b/devcheck-desktop/src/main/java/edu/devcheck/desktop/Launcher.java
+index a2d2fd0..48bea84 100644
+--- a/devcheck-desktop/src/main/java/edu/devcheck/desktop/Launcher.java
++++ b/devcheck-desktop/src/main/java/edu/devcheck/desktop/Launcher.java
+@@ -4 +4,7 @@ public final class Launcher {
+-    public static void main(String[] args) {
++    public static void main(String[] args) throws java.io.IOException {
++        if (Boolean.getBoolean("dc.prepare")) {
++            // Record only the resolved runtime paths. The launcher supplies a fresh session after Maven exits.
++            java.nio.file.Files.write(java.nio.file.Path.of("target", "desktop-launch.txt"),
++                    java.util.List.of(System.getProperty("dc.maven.home"), System.getProperty("java.class.path")));
++            return;
++        }
+diff --git a/devcheck-desktop/src/main/java/edu/devcheck/desktop/Workbench.java b/devcheck-desktop/src/main/java/edu/devcheck/desktop/Workbench.java
+index 8aaddd8..66b291c 100644
+--- a/devcheck-desktop/src/main/java/edu/devcheck/desktop/Workbench.java
++++ b/devcheck-desktop/src/main/java/edu/devcheck/desktop/Workbench.java
+@@ -709 +709 @@ public final class Workbench extends Application {
+-            var data=client.request(state.base()+"/runs",run,"",consent);
++            var data=client.submitRun(state.base(),run,consent);
+diff --git a/devcheck-desktop/src/test/java/edu/devcheck/desktop/ApiTest.java b/devcheck-desktop/src/test/java/edu/devcheck/desktop/ApiTest.java
+index 2b70225..414a5ec 100644
+--- a/devcheck-desktop/src/test/java/edu/devcheck/desktop/ApiTest.java
++++ b/devcheck-desktop/src/test/java/edu/devcheck/desktop/ApiTest.java
+@@ -14,0 +15,37 @@ class ApiTest {
++    @Test void uploadTimeoutLooksUpOnlyTheCommittedRunWithoutReauthorizing() throws Exception {
++        var server = HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);
++        var posts = new java.util.concurrent.atomic.AtomicInteger();
++        var gets = new java.util.concurrent.atomic.AtomicInteger();
++        var leaked = new java.util.concurrent.atomic.AtomicBoolean();
++        var run = new edu.devcheck.local.MavenRunner.Run("run-42","s","a","a","a","b","b",true,0,
++                "FINISHED",java.util.List.of(),java.util.List.of(),null,null);
++        String base="/projects/p";
++        server.createContext("/api"+base+"/runs", e -> {
++            try(e) {
++                e.getRequestBody().readAllBytes();
++                posts.incrementAndGet();
++                try { Thread.sleep(750); } catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); }
++            }
++        });
++        server.createContext("/api"+base+"/acceptance-reports", e -> {
++            try(e) {
++                if (!"GET".equals(e.getRequestMethod()) || !"runId=run-42".equals(e.getRequestURI().getQuery())
++                        || e.getRequestHeaders().keySet().stream().anyMatch(k -> k.toLowerCase(java.util.Locale.ROOT)
++                                .startsWith("x-devcheck-model-"))) leaked.set(true);
++                String id = gets.incrementAndGet()==1 ? "run-42" : "other";
++                byte[] data = JSON.writeValueAsBytes(java.util.List.of(java.util.Map.of("runId",id,"snapshotId","s")));
++                e.sendResponseHeaders(200,data.length);
++                e.getResponseBody().write(data);
++            }
++        });
++        server.start();
++        try {
++            var api = new Api(server.getAddress().getPort(),false,java.time.Duration.ofMillis(450));
++            var consent = new Api.Consent(null,()->true);
++            assertEquals("run-42",api.submitRun(base,run,consent).at("/0/runId").asText());
++            assertThrows(IOException.class,()->api.submitRun(base,run,consent));
++            assertEquals(2,posts.get());
++            assertEquals(2,gets.get());
++            assertFalse(leaked.get());
++        } finally { server.stop(0); }
++    }
+diff --git a/devcheck-it/pom.xml b/devcheck-it/pom.xml
+index 820c0d8..6d50544 100644
+--- a/devcheck-it/pom.xml
++++ b/devcheck-it/pom.xml
+@@ -64,0 +65,25 @@
++        <!-- Prepare the standalone launcher. Only the JVM started after Maven exits
++             may inherit the backend model configuration. -->
++        <profile>
++            <id>launcher</id>
++            <build>
++                <plugins>
++                    <plugin>
++                        <groupId>org.apache.maven.plugins</groupId>
++                        <artifactId>maven-dependency-plugin</artifactId>
++                        <version>3.8.1</version>
++                        <executions>
++                            <execution>
++                                <id>launcher-libraries</id>
++                                <phase>package</phase>
++                                <goals><goal>copy-dependencies</goal></goals>
++                                <configuration>
++                                    <includeScope>runtime</includeScope>
++                                    <outputDirectory>${project.build.directory}/launcher-lib</outputDirectory>
++                                </configuration>
++                            </execution>
++                        </executions>
++                    </plugin>
++                </plugins>
++            </build>
++        </profile>
+diff --git a/devcheck-it/scripts/dev-env.sh b/devcheck-it/scripts/dev-env.sh
+index 9cc3337..8203e32 100755
+--- a/devcheck-it/scripts/dev-env.sh
++++ b/devcheck-it/scripts/dev-env.sh
+@@ -13,4 +13,3 @@ ACTION="${1:-status}"
+-PROFILES="dev-env"
+-
+-if [[ "${ACTION}" == "start" || "${ACTION}" == "restart" ]]; then
+-    PROFILES="${PROFILES},integration"
++PROFILES="launcher"
++if [[ "$ACTION" == "start" || "$ACTION" == "restart" ]]; then
++    PROFILES="launcher,integration"
+@@ -18,3 +17,10 @@ fi
+-
+-exec ./mvnw -B -ntp -pl devcheck-it -am integration-test -P"${PROFILES}" \
+-    -DskipTests -DskipITs -Dexec.args="$*"
++unset DEV_CHECK_SESSION_SECRET
++(
++    unset DEV_CHECK_MODEL_KEY DEV_CHECK_MODEL_PROFILE
++    exec ./mvnw -B -ntp -pl devcheck-it -am pre-integration-test -P"$PROFILES" -DskipTests
++)
++sep=:
++case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) sep=';' ;; esac
++java_bin=java
++if [[ -n "${JAVA_HOME:-}" ]]; then java_bin="$JAVA_HOME/bin/java"; fi
++exec "$java_bin" -cp "devcheck-it/target/classes${sep}devcheck-it/target/launcher-lib/*" edu.devcheck.it.env.DevCheckRuntimeHarness "$@"
+diff --git a/devcheck-it/src/main/java/edu/devcheck/it/env/DevCheckLauncher.java b/devcheck-it/src/main/java/edu/devcheck/it/env/DevCheckLauncher.java
+index a11765d..80067b5 100644
+--- a/devcheck-it/src/main/java/edu/devcheck/it/env/DevCheckLauncher.java
++++ b/devcheck-it/src/main/java/edu/devcheck/it/env/DevCheckLauncher.java
+@@ -13 +13 @@ import java.util.*;
+-/** Desktop session owner. Runs via the existing dev-env Maven reactor on all supported hosts. */
++/** Desktop session owner. Runs in a standalone JVM after the credential-free build. */
+@@ -85,0 +86,5 @@ public final class DevCheckLauncher {
++    static void clearModelEnvironment(Map<String,String> env) {
++        env.keySet().removeIf(k -> k.toUpperCase(Locale.ROOT).startsWith("DEV_CHECK_MODEL_")
++                || k.equalsIgnoreCase("DEV_CHECK_SESSION_SECRET"));
++    }
++
+@@ -88,4 +93,6 @@ public final class DevCheckLauncher {
+-        List<String> args = new ArrayList<>(WINDOWS
+-                ? List.of("cmd.exe","/d","/c","mvnw.cmd") : List.of("sh","./mvnw"));
+-        args.addAll(List.of("-q","-B","-ntp","-pl","devcheck-desktop","-am","package","-Pdesktop","-DskipTests"));
+-        var command = new ProcessBuilder(args).directory(root.toFile()).inheritIO();
++        var paths = Files.readAllLines(root.resolve("devcheck-desktop/target/desktop-launch.txt"));
++        if (paths.size()!=2 || paths.stream().anyMatch(String::isBlank))
++            throw new IOException("Desktop runtime paths unavailable. Restart via the DevCheck launcher.");
++        var java = Path.of(System.getProperty("java.home"), "bin", WINDOWS ? "java.exe" : "java");
++        var command = new ProcessBuilder(java.toString(), "-Ddc.maven.home=" + paths.get(0),
++                "-cp", paths.get(1), "edu.devcheck.desktop.Launcher").directory(root.toFile()).inheritIO();
+@@ -93,2 +100,2 @@ public final class DevCheckLauncher {
+-        env.keySet().removeIf(k -> k.startsWith("DEV_CHECK_DB_") || k.equals("POSTGRES_PASSWORD"));
+-        env.keySet().removeIf(k -> k.startsWith("DEV_CHECK_MODEL_") || k.equals("DEV_CHECK_SESSION_SECRET"));
++        env.keySet().removeIf(k -> k.toUpperCase(Locale.ROOT).startsWith("DEV_CHECK_DB_") || k.equalsIgnoreCase("POSTGRES_PASSWORD"));
++        clearModelEnvironment(env);
+diff --git a/devcheck-it/src/main/java/edu/devcheck/it/env/DevCheckRuntimeHarness.java b/devcheck-it/src/main/java/edu/devcheck/it/env/DevCheckRuntimeHarness.java
+index 13126dc..fbc56c7 100644
+--- a/devcheck-it/src/main/java/edu/devcheck/it/env/DevCheckRuntimeHarness.java
++++ b/devcheck-it/src/main/java/edu/devcheck/it/env/DevCheckRuntimeHarness.java
+@@ -506,0 +507 @@ public final class DevCheckRuntimeHarness implements AutoCloseable {
++        DevCheckLauncher.clearModelEnvironment(pb.environment());
+diff --git a/devcheck-it/src/main/java/edu/devcheck/it/env/LocalDatabase.java b/devcheck-it/src/main/java/edu/devcheck/it/env/LocalDatabase.java
+index 74324a3..5b72d93 100644
+--- a/devcheck-it/src/main/java/edu/devcheck/it/env/LocalDatabase.java
++++ b/devcheck-it/src/main/java/edu/devcheck/it/env/LocalDatabase.java
+@@ -129 +129,3 @@ final class LocalDatabase implements AutoCloseable {
+-        return new ProcessBuilder(list);
++        var command = new ProcessBuilder(list);
++        DevCheckLauncher.clearModelEnvironment(command.environment());
++        return command;
+diff --git a/devcheck-it/src/test/java/edu/devcheck/it/DraftFlowIT.java b/devcheck-it/src/test/java/edu/devcheck/it/DraftFlowIT.java
+index f6879ea..b739049 100644
+--- a/devcheck-it/src/test/java/edu/devcheck/it/DraftFlowIT.java
++++ b/devcheck-it/src/test/java/edu/devcheck/it/DraftFlowIT.java
+@@ -19,0 +20 @@ class DraftFlowIT {
++        var malformed = new java.util.concurrent.atomic.AtomicBoolean();
+@@ -32 +33,2 @@ class DraftFlowIT {
+-                        "code","import org.junit.jupiter.api.Test; class PriceTest { @Test void price() {} }");
++                        "code",malformed.get() ? "class PriceTest { /* @Test */ }"
++                                : "import org.junit.jupiter.api.Test; class PriceTest { @Test void price() {} }");
+@@ -91,0 +94,10 @@ class DraftFlowIT {
++                malformed.set(true);
++                var invalid = new HashMap<String,Object>(body);
++                invalid.put("idempotencyKey","invalid-"+UUID.randomUUID());
++                String invalidId = http.postJson(route,schema,invalid,headers,202).path("jobId").asText();
++                var rejected = http.pollJobUntilTerminal(invalidId,Duration.ofSeconds(35));
++                assertEquals("FAILED", rejected.path("status").asText());
++                assertEquals("INVALID_DRAFT", rejected.at("/error/code").asText());
++                assertFalse(rejected.hasNonNull("draft"));
++                assertEquals(2,http.get(path+"/drafts",tpl+"/drafts",200).size());
++                assertEquals(3,count.get());
+@@ -96 +108 @@ class DraftFlowIT {
+-                assertEquals(2,count.get());
++                assertEquals(3,count.get());
+diff --git a/devcheck-it/src/test/java/edu/devcheck/it/env/DevCheckLauncherTest.java b/devcheck-it/src/test/java/edu/devcheck/it/env/DevCheckLauncherTest.java
+index b948281..e707461 100644
+--- a/devcheck-it/src/test/java/edu/devcheck/it/env/DevCheckLauncherTest.java
++++ b/devcheck-it/src/test/java/edu/devcheck/it/env/DevCheckLauncherTest.java
+@@ -20,0 +21,46 @@ class DevCheckLauncherTest {
++    @Test void oneClickKeepsBackendCredentialsOutOfTheBuild() throws Exception {
++        // Exercise the actual host script with a marker-only wrapper and an isolated runtime probe.
++        boolean win = DevCheckLauncher.WINDOWS;
++        String entry = win ? "Start-DevCheck.cmd" : "Start-DevCheck.command";
++        Path root = Path.of("").toAbsolutePath();
++        if (!Files.exists(root.resolve(entry))) root = root.getParent();
++        Files.copy(root.resolve(entry),home.resolve(entry));
++        String wrapper = win
++                ? "@echo off\r\nif defined DEV_CHECK_MODEL_KEY exit /b 41\r\n"
++                  + "if defined DEV_CHECK_MODEL_PROFILE exit /b 42\r\nif defined DEV_CHECK_SESSION_SECRET exit /b 43\r\n"
++                  + "echo ok>build.ok\r\nexit /b 0\r\n"
++                : "#!/bin/sh\n[ -z \"$DEV_CHECK_MODEL_KEY$DEV_CHECK_MODEL_PROFILE$DEV_CHECK_SESSION_SECRET\" ] || exit 41\ntouch build.ok\n";
++        Files.writeString(home.resolve(win ? "mvnw.cmd" : "mvnw"),wrapper);
++        var source = Files.writeString(home.resolve("DevCheckRuntimeHarness.java"),"""
++                package edu.devcheck.it.env;
++                public class DevCheckRuntimeHarness {
++                    public static void main(String[] args) {
++                        if (!"launch".equals(args[0]) || !"synthetic".equals(System.getenv("DEV_CHECK_MODEL_KEY"))
++                                || !"profile".equals(System.getenv("DEV_CHECK_MODEL_PROFILE"))
++                                || System.getenv("DEV_CHECK_SESSION_SECRET")!=null) System.exit(44);
++                    }
++                }
++                """);
++        Path classes = Files.createDirectories(home.resolve("devcheck-it/target/classes"));
++        assertEquals(0,javax.tools.ToolProvider.getSystemJavaCompiler().run(null,null,null,
++                "-proc:none","-d",classes.toString(),source.toString()));
++        var cmd = win ? new ProcessBuilder("cmd.exe","/d","/c",entry) : new ProcessBuilder("sh",entry);
++        cmd.environment().putAll(Map.of("JAVA_HOME",System.getProperty("java.home"),
++                "DEV_CHECK_MODEL_KEY","synthetic","DEV_CHECK_MODEL_PROFILE","profile",
++                "DEV_CHECK_SESSION_SECRET","expired","DEV_CHECK_NONINTERACTIVE","1"));
++        var process = cmd.directory(home.toFile()).redirectErrorStream(true).start();
++        try {
++            assertTrue(process.waitFor(30,java.util.concurrent.TimeUnit.SECONDS));
++            assertEquals(0,process.exitValue());
++            assertTrue(Files.isRegularFile(home.resolve("build.ok")));
++        } finally { process.destroyForcibly(); }
++    }
++
++    @Test void modelVariablesAreRemovedFromNonServerChildren() {
++        var env = new java.util.HashMap<>(Map.of("DEV_CHECK_MODEL_KEY", "synthetic",
++                "DEV_CHECK_MODEL_PROFILE", "deepseek-flash", "Dev_Check_Model_Key", "mixedCase",
++                "DEV_CHECK_SESSION_SECRET","expired", "PATH", "tools"));
++        DevCheckLauncher.clearModelEnvironment(env);
++        assertEquals(Map.of("PATH","tools"),env);
++    }
++
+diff --git a/devcheck-server/pom.xml b/devcheck-server/pom.xml
+index 3cc024c..f8f95d6 100644
+--- a/devcheck-server/pom.xml
++++ b/devcheck-server/pom.xml
+@@ -82,0 +83,7 @@
++                <configuration>
++                    <archive>
++                        <manifestEntries>
++                            <Dependencies>java.compiler, jdk.compiler</Dependencies>
++                        </manifestEntries>
++                    </archive>
++                </configuration>
+diff --git a/devcheck-server/src/main/java/edu/devcheck/server/repository/TestRunRepository.java b/devcheck-server/src/main/java/edu/devcheck/server/repository/TestRunRepository.java
+index 55ab984..e3b877a 100644
+--- a/devcheck-server/src/main/java/edu/devcheck/server/repository/TestRunRepository.java
++++ b/devcheck-server/src/main/java/edu/devcheck/server/repository/TestRunRepository.java
+@@ -43,0 +44,4 @@ public class TestRunRepository {
++    // Leave time for DB writes and the response within the desktop's 45 s request timeout.
++    private static final int EXPLANATION_BUDGET_SECONDS = 25;
++    protected Instant now() { return Instant.now(); }
++
+@@ -67,0 +72 @@ public class TestRunRepository {
++        Instant deadline = now().plusSeconds(EXPLANATION_BUDGET_SECONDS);
+@@ -255,0 +261 @@ public class TestRunRepository {
++                    if (!now().isBefore(deadline) || Thread.currentThread().isInterrupted()) break;
+@@ -257 +263 @@ public class TestRunRepository {
+-                    committed.set(index, explainAfterCommit(created.get(index), report, provider));
++                    committed.set(index, explainAfterCommit(created.get(index), report, provider, deadline));
+@@ -265 +271 @@ public class TestRunRepository {
+-                                                   EvidenceExplanation provider) {
++                                                   EvidenceExplanation provider, Instant deadline) {
+@@ -269 +275,2 @@ public class TestRunRepository {
+-            var explanation = provider.explain(facts);
++            var explanation = provider.explain(facts, deadline);
++            if (!now().isBefore(deadline)) return report;
+diff --git a/devcheck-server/src/test/java/edu/devcheck/server/BoundedJobAndAtomicRollbackTest.java b/devcheck-server/src/test/java/edu/devcheck/server/BoundedJobAndAtomicRollbackTest.java
+index d1ec00d..3718057 100644
+--- a/devcheck-server/src/test/java/edu/devcheck/server/BoundedJobAndAtomicRollbackTest.java
++++ b/devcheck-server/src/test/java/edu/devcheck/server/BoundedJobAndAtomicRollbackTest.java
+@@ -380,0 +381,37 @@ class BoundedJobAndAtomicRollbackTest {
++    @Test
++    void tenCriteriaShareOneExplanationBudgetAndReplayKeepsCommittedResults() {
++        try (var stack = TestServerStack.create("budget_" + UUID.randomUUID())) {
++            var fixture = seedProjectWithCriterionAndSnapshot(stack);
++            String project = fixture.projectId();
++            var refs = new java.util.ArrayList<CriterionRefDto>();
++            refs.add(new CriterionRefDto("AC-01", 1));
++            for (int n=2; n<=10; n++) {
++                String ac = "AC-" + n;
++                stack.projectRepository.saveCriterion(project, new CriterionInputDto(
++                        ac, "Check price", 0, List.of("src/main/java/demo/Price.java")));
++                refs.add(new CriterionRefDto(ac, 1));
++            }
++            stack.handlerRegistry.enableScriptedTestHandlers();
++            var run = new TestRunDto("run-budget", fixture.snapshotId(), SHA_A, SHA_A, SHA_A, SHA_A, SHA_A,
++                    true, 0, "FINISHED", refs, List.of());
++            var start = Instant.now();
++            var calls = new AtomicInteger();
++            var repo = new edu.devcheck.server.repository.TestRunRepository(stack.txRunner,
++                    stack.acceptanceReportRepository, stack.auditEventRepository, stack.handlerRegistry) {
++                @Override protected Instant now() { return start.plusSeconds(5L * calls.get()); }
++            };
++            EvidenceExplanation provider = facts -> {
++                assertFalse(stack.txRunner.isCurrentThreadInTransaction());
++                calls.incrementAndGet();
++                return new EvidenceExplanation.Explanation("Enriched", facts.evidenceIds());
++            };
++            var reports = repo.submitRun(project, run, provider);
++            assertEquals(10, reports.size());
++            assertEquals(5, calls.get());
++            assertEquals(4, reports.stream().filter(r -> "Enriched".equals(r.explanation())).count());
++            assertTrue(reports.stream().allMatch(r -> r.status().equals("NEEDS_EVIDENCE") && !r.explanation().isBlank()));
++            assertEquals(10, repo.submitRun(project, run, provider).size());
++            assertEquals(5, calls.get());
++        }
++    }
++

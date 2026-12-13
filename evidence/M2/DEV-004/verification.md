@@ -54,6 +54,38 @@
 
 检查两次运行的作业、草稿、审计表及 WildFly server.log、console.log，未发现本次密钥。临时数据库、服务进程、表单和测试目录均已清理。未向 Maven 传递真实密钥。GitHub Issue #3 已于 21:51:56 关闭。
 
+## 合并后修正复核
+
+2026-12-13，北京时间。基于合并 [PR #16](https://github.com/Leoyyc1121/DevCheck/pull/16) 后的 `462dbbf`，修正提交 [506d215](506d215.patch)。本轮为负责人委托的技术复核。组员在 `39e54a9` 的两种真实授权、作业编号和摘要保留在上节。本轮没有发送付费请求。供应商响应使用 HTTP 替身，真实运行判定仍等 DEV-005。
+
+### 复现与结论
+
+| 对应条件 | 复核操作和结果 |
+|---|---|
+| AC-05、06、07 | 旧版接受注释、字符串中的 `@Test` 和文件名不符的公开类。现用 JDK 语法树检查 Java 21 测试单元，拒绝这三种输入、语法错误、错误包名、错误注解导入和不可用的方法。显式导入、通配导入及完整 Jupiter 注解通过。只解析，不执行处理器或生成字节码。真实 WildFly 上的无效作业返回 `FAILED / INVALID_DRAFT`，前两份合法草稿仍为 `REVIEW_REQUIRED`，列表数量未增加。 |
+| AC-07、20 | JavaFX 先取消授权再确认。替身共收到一次生成请求，拒绝后临时项目未写入测试。修改地址、清除密钥、错误服务证明、重启后旧授权和同键重放均有单独检查。 |
+| AC-13、18 | 在真实仓储代码与 H2 上用可控时钟模拟 10 个条件，每次解释推进 5 秒。全部判定先提交，前 4 个补充说明，第 5 个在边界返回被舍弃，后 5 个不再调用。10 份报告仍可读，重放未增加调用。另验 5 秒单次上限及更短剩余时间。 |
+| AC-18 | 桌面连接本地 HTTP 服务，缩短测试用上传时限。两次独立上传各只发一条 POST 和一条无模型授权的 GET。第一次恢复原运行，第二次返回其他 runId 被拒绝。生产值为上传 45 秒、整批解释 25 秒。 |
+| AC-20 | 使用临时 POM，以是否收到合成环境标记激活检查。旧脚本触发了该检查，修正后相同输入在 Maven 中不可见，独立启动进程仍取得预期标记。另用合成值检查桌面与 Docker 环境过滤。 |
+| AC-20 | 临时离线探针用同一启动会话中的两份独立客户端标记和一份后端标记并发调用 `ModelAccess.resolve`。15 轮共 45 个请求上下文匹配，30 次错误请求绑定被拒绝。只比对合成值，不打印内容，不检验供应商计费。 |
+
+### 测试环境和命令
+
+Windows、Temurin 25.0.4.1、Maven Wrapper 3.9.11、WildFly 35.0.1.Final、独立 PostgreSQL 16。项目按 Java 21 编译。设置测试数据库环境，使用空闲的测试端口和临时运行目录。以下命令从仓库根目录执行，`$runtime` 指向本次独立 WildFly 目录。
+
+~~~powershell
+.\mvnw.cmd -B -ntp -pl devcheck-it -am verify -Pintegration "-Ddevcheck.it.http.port=18715" "-Ddevcheck.it.mgmt.port=19715" "-Ddevcheck.it.runtime.dir=$runtime"
+.\mvnw.cmd -B -ntp -pl devcheck-desktop -am verify
+.\mvnw.cmd -B -ntp -pl devcheck-it -am test "-Dtest=DevCheckLauncherTest" "-Dsurefire.failIfNoSpecifiedTests=false"
+.\Start-DevCheck.cmd
+~~~
+
+以上命令退出码均为 0。最后一轮启动器测试包含新增的入口隔离用例，按测试类去重后统计。JavaFX 另用临时启动程序运行仓库 `WorkbenchIT`，使用 JUnit Platform 1.13.4、独立数据库、REAL 服务和本地 HTTP 模型替身。参数为 `dc.real=true`、`dc.draft.registered=true`、`dc.draft.session=true`，服务与客户端共享本轮生成的会话配置。复验步骤见上方桌面回归。测试输出摘要见 [checks.txt](checks.txt)。
+
+- 常规测试 72 项。contracts 11、ai 8、server 15、it 10、local 17、desktop 11。后端集成 9 项，JavaFX 3 项。合计 84 项通过，失败、错误、跳过均为 0。
+- Windows 一键入口另验，看到 `DevCheck desktop connected: REAL /api/projects` 后关闭测试窗口，正常退出。三个临时数据库容器均已清理。WSL 下对 POSIX 一键脚本和开发服务的 start、status 做了语法和环境传递检查，使用模拟 JDK 与 Maven，未在 macOS 和 Linux 原生桌面复跑。
+- 以上复核只证明分项行为。语法树检查不能保证类型解析、编译或断言质量。M2 须在同一候选版本上复验真实草稿、人工审批、实际运行报告和解释。
+
 ## 阶段待验收
 
 - DEV-005 交付后验证真实运行报告、解释回退及跨模块行为。当前仅在固定 Facts 验证解释，允许的文案限于与判定一致的中英文句子。

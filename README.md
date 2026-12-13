@@ -53,7 +53,11 @@ Windows 启动器由[源码](devcheck-desktop/windows/DevCheck.cs)在本机编�
 - 「本次使用客户端密钥」要求一键启动器新建本机后端。接口填写 `https://api.deepseek.com`，模型填写 `deepseek-flash`。复用已运行的后端时无法转交客户端密钥。
 - 「本次使用后端配置」要求服务端预先设置 `DEV_CHECK_MODEL_PROFILE=deepseek-flash` 和 `DEV_CHECK_MODEL_KEY`。客户端不发送个人密钥。
 
+使用后端密钥时，通过一键入口或 `devcheck-it/scripts/dev-env.sh` 启动。脚本在构建时移除模型配置，构建完成后单独启动后端。请勿把 Key 写进命令、项目文件或全局环境。手动运行 `mvnw` 的终端应当不含密钥。
+
 草稿保留 `REVIEW_REQUIRED`，检查代码和目标路径后再决定是否写入。[测试记录](evidence/M2/DEV-004/verification.md)包含本机 HTTP 替身回归、两种授权方式的真实 DeepSeek 草稿生成和固定判定解释。与验收引擎的联调由 M2 单独验证。
+
+草稿必须包含与路径、包名和文件名相符的 Java 21 测试类和 JUnit 5 测试方法。收到 `INVALID_DRAFT` 时，本次草稿不会保存或写入。静态检查无法保证能编译或满足需求，批准前请核对断言和副作用。可选的报告解释共用 25 秒，超时的条件保留程序判定与说明。上传超时后客户端按运行编号查一次已有报告，不自动重发。
 
 ### 服务、端口与数据
 
