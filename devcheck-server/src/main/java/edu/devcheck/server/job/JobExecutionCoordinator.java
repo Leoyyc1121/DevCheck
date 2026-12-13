@@ -131,10 +131,15 @@ public class JobExecutionCoordinator {
     }
 
     public JobDto submitDraftJob(String projectId, DraftJobDto request, Map<String, String> metadata) {
+        return submitDraftJob(projectId, request, metadata, null);
+    }
+
+    public JobDto submitDraftJob(String projectId, DraftJobDto request, Map<String, String> metadata,
+                                 DraftJobHandler authorized) {
         ensureStarted();
         Map<String, String> safeMeta = metadata == null ? Map.of() : Map.copyOf(metadata);
         Optional<AnalysisHandler<DraftJobHandler.Input, DraftJobHandler.Candidate>> handlerOpt =
-                handlerRegistry.draftHandler();
+                authorized == null ? handlerRegistry.draftHandler() : Optional.of(authorized);
 
         AnalysisJobRepository.DraftSubmissionOutcome outcome =
                 jobRepository.createOrGetDraftJobInShortTx(projectId, request, handlerOpt.isPresent());
@@ -323,6 +328,10 @@ public class JobExecutionCoordinator {
             return null;
         } catch (ExecutionException e) {
             Throwable cause = e.getCause() != null ? e.getCause() : e;
+            if (cause instanceof TimeoutException) {
+                jobRepository.completeTimeoutInShortTx(jobId,"Model request timed out");
+                return null;
+            }
             String code = (cause instanceof DevCheckApiException apiEx) ? apiEx.code() : "ANALYSIS_FAILED";
             jobRepository.completeFailureInShortTx(
                     jobId,

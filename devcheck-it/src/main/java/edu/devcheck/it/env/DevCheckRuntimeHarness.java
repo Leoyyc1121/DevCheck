@@ -240,6 +240,7 @@ public final class DevCheckRuntimeHarness implements AutoCloseable {
             env.put("DEV_CHECK_DB_URL", dbUrl);
             env.put("DEV_CHECK_DB_USER", dbUser);
             env.put("DEV_CHECK_DB_PASSWORD", dbPassword);
+            env.remove("DEV_CHECK_SESSION_SECRET");
             env.putAll(extraEnv);
 
             Process started = pb.start();

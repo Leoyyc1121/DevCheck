@@ -6,6 +6,7 @@ import edu.devcheck.server.dto.ApiDtos.ChangeReportDto;
 import edu.devcheck.server.dto.ApiDtos.CriterionDto;
 import edu.devcheck.server.dto.ApiDtos.CriterionInputDto;
 import edu.devcheck.server.dto.ApiDtos.DraftJobDto;
+import edu.devcheck.server.spi.ModelAccess;
 import edu.devcheck.server.dto.ApiDtos.JobDto;
 import edu.devcheck.server.dto.ApiDtos.MappingDto;
 import edu.devcheck.server.dto.ApiDtos.ProjectDto;
@@ -204,17 +205,29 @@ public class ProjectResource {
         String validProjectId = RestSupport.requirePathParam(projectId, "projectId");
         DraftJobDto input = OpenApiSchemaValidator.parseAndValidate(rawJson, "DraftJob", DraftJobDto.class);
         requireStorageInitialized();
+        var access = ModelAccess.resolve(headers, validProjectId+"/draft-jobs:"+rawJson);
         JobDto job = jobCoordinator.submitDraftJob(
-                validProjectId, input, RestSupport.extractJobMetadata(headers));
+                validProjectId, input, RestSupport.extractJobMetadata(headers),
+                access==null ? null : ModelAccess.handler(access));
         return RestSupport.json(202, job);
+    }
+
+    public Response submitRun(String projectId, String rawJson) {
+        return submitRun(projectId,rawJson,null);
     }
 
     @POST
     @Path("/{projectId}/runs")
-    public Response submitRun(@PathParam("projectId") String projectId, String rawJson) {
+    public Response submitRun(@PathParam("projectId") String projectId, String rawJson,
+                              @Context HttpHeaders headers) {
         String validProjectId = RestSupport.requirePathParam(projectId, "projectId");
         TestRunDto input = OpenApiSchemaValidator.parseAndValidate(rawJson, "TestRun", TestRunDto.class);
-        List<AcceptanceReportDto> reports = testRunRepository.submitRun(validProjectId, input);
+        edu.devcheck.contracts.EvidenceExplanation explanation = null;
+        try { explanation = ModelAccess.resolve(headers,validProjectId+"/runs:"+rawJson); }
+        catch (edu.devcheck.server.support.DevCheckApiException unavailable) {
+            // Optional explanations never block deterministic evaluation.
+        }
+        List<AcceptanceReportDto> reports = testRunRepository.submitRun(validProjectId,input,explanation);
         return RestSupport.json(201, reports);
     }
 

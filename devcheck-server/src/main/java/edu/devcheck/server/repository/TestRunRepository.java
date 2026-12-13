@@ -61,6 +61,10 @@ public class TestRunRepository {
     }
 
     public List<AcceptanceReportDto> submitRun(String projectId, TestRunDto input) {
+        return submitRun(projectId,input,null);
+    }
+
+    public List<AcceptanceReportDto> submitRun(String projectId, TestRunDto input, EvidenceExplanation authorized) {
         if ((input.startedAt() == null) != (input.endedAt() == null)
                 || (input.startedAt() != null && input.endedAt().isBefore(input.startedAt()))) {
             throw DevCheckApiException.invalidInput("Expected a valid startedAt/endedAt pair");
@@ -247,7 +251,7 @@ public class TestRunRepository {
             return savedReports;
         });
         if (!created.isEmpty()) {
-            handlerRegistry.evidenceExplanation().ifPresent(provider -> {
+            java.util.Optional.ofNullable(authorized).or(handlerRegistry::evidenceExplanation).ifPresent(provider -> {
                 for (int index = 0; index < created.size(); index++) {
                     AcceptanceReportDto report = committed.get(index);
                     committed.set(index, explainAfterCommit(created.get(index), report, provider));
