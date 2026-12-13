@@ -185,3 +185,92 @@ Clean Baseline Repository (empty-change-job-request.json):
   workingTreeSnapshotId : 3bfeedaaa5a30913b0ccb8ccdd77fb94a3525e8d0eca7464b123e07d292e6699
   idempotencyKey        : fixture-dev006-empty-03
   changes / impacts / sources / localSensitiveExcludedTotal : 0 / 0 / 0 / 0
+
+## PR #14 regression review (Windows, Temurin 25.0.4.1, Git 2.50.1.windows.1)
+Base PR 02e03b2 + regression tests, then fix 93fcd340c0eaa38580e128291e2c34af428e4ae1
+Sanitized excerpts. Times include UTC offset.
+
+beforeLocal exit=1
+[ERROR] Tests run: 3, Failures: 3, Errors: 0, Skipped: 0, Time elapsed: 14.68 s <<< FAILURE! -- in edu.devcheck.local.GitFactsTest
+[ERROR]   GitFactsTest.attributesOverrideAutoCrlfInBothDirections:99 expected: <[Raw.txt]> but was: <[Normalize.java, Raw.txt]>
+[ERROR]   GitFactsTest.cleanCheckoutAndRealEditRespectGitEolRules:70 A clean CRLF checkout must not invent unstaged changes ==> expected: <true> but was: <false>
+[ERROR]   GitFactsTest.stagingAnUnchangedFileChangesTheRequestKeyButRetriesAreStable:116 expected: not equal but was: <chgjob-8aad78663b157696edef6d81>
+[ERROR] Tests run: 3, Failures: 3, Errors: 0, Skipped: 0
+[INFO] BUILD FAILURE
+[INFO] Finished at: 2026-12-13T21:41:38+08:00
+
+beforeContract exit=1
+[ERROR] Tests run: 1, Failures: 0, Errors: 1, Skipped: 0, Time elapsed: 0.556 s <<< FAILURE! -- in edu.devcheck.contracts.ChangeContract03Test
+edu.devcheck.contracts.ChangeContract03Test$ContractValidationException: $(ChangeJob).changes[0]: expected exactly 1 matching branch in oneOf, got 0
+[ERROR] Tests run: 1, Failures: 0, Errors: 1, Skipped: 0
+[INFO] BUILD FAILURE
+[INFO] Finished at: 2026-12-13T21:41:51+08:00
+
+afterLocal exit=0
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 29.95 s -- in edu.devcheck.local.GitFactsTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+[INFO] Finished at: 2026-12-13T21:43:42+08:00
+
+full14 exit=0
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.132 s -- in edu.devcheck.contracts.ChangeContract03Test
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.011 s -- in edu.devcheck.contracts.ContentHashesTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.718 s -- in edu.devcheck.contracts.ContractSmokeTest
+[INFO] Tests run: 11, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 17.38 s -- in edu.devcheck.server.BoundedJobAndAtomicRollbackTest
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.651 s -- in edu.devcheck.server.OpenApiAndDtoValidationTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.988 s -- in edu.devcheck.server.VersionedStorageAndRestContractTest
+[INFO] Tests run: 14, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.906 s -- in edu.devcheck.it.env.DevCheckLauncherTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.136 s -- in edu.devcheck.it.env.DevCheckRuntimeHarnessTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.400 s -- in edu.devcheck.it.env.WildFlyConfigPatcherTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.158 s -- in edu.devcheck.it.support.OpenApiContractValidatorTest
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 9, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 175.1 s -- in edu.devcheck.local.GitFactsTest
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 21.87 s -- in edu.devcheck.local.WorkspaceTest
+[INFO] Tests run: 17, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.789 s -- in edu.devcheck.desktop.ApiTest
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.115 s -- in edu.devcheck.desktop.ModelProbeTest
+[INFO] Tests run: 9, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+[INFO] Finished at: 2026-12-13T21:48:33+08:00
+
+Passing regression tests (Surefire XML)
+edu.devcheck.local.GitFactsTest#cleanCheckoutAndRealEditRespectGitEolRules
+edu.devcheck.local.GitFactsTest#attributesOverrideAutoCrlfInBothDirections
+edu.devcheck.local.GitFactsTest#stagingAnUnchangedFileChangesTheRequestKeyButRetriesAreStable
+edu.devcheck.contracts.ChangeContract03Test#historicalSkippedFactsRemainReadableWithoutWeakeningNewPayloads
+
+GitFixtureBuilder --verify fixtures/git exit=0
+VERIFIED: Reconstructed Git fixtures match committed JSON payloads 100%.
+baselineCommitSha=aa6401324ab023dd5d74d8faa2da1712fc9806b0
+workingTreeSnapshotId=8515e6fdc4e687118f3aadd1ce4a79bb27722289a07b6e8591e70581c5423c9b
+
+Repeat probes on the original review fixtures
+Clean Git checkout, LF index and CRLF worktree: changes=0
+Same workingTreeSnapshotId=af5dc10cf0e70b5c6ddaa952a8a38f681a104fbb2a24a5a9e89941ede20c0ea3
+UNTRACKED chgjob-ab2c398a4caf6488134c34c4
+STAGED    chgjob-68d24bd4a4a3de3f9e2bac2e
+Legacy SKIPPED without skipReason: ChangeJob ok, ChangeReport ok.
+
+Additional merge preview with main 39e54a9 (excludes GitFactsTest and WorkspaceTest) exit=0
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.142 s -- in edu.devcheck.contracts.ChangeContract03Test
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.009 s -- in edu.devcheck.contracts.ContentHashesTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.775 s -- in edu.devcheck.contracts.ContractSmokeTest
+[INFO] Tests run: 11, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.594 s -- in edu.devcheck.ai.ModelTasksTest
+[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 13.30 s -- in edu.devcheck.server.BoundedJobAndAtomicRollbackTest
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.193 s -- in edu.devcheck.server.OpenApiAndDtoValidationTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.588 s -- in edu.devcheck.server.VersionedStorageAndRestContractTest
+[INFO] Tests run: 14, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.707 s -- in edu.devcheck.it.env.DevCheckLauncherTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.077 s -- in edu.devcheck.it.env.DevCheckRuntimeHarnessTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.130 s -- in edu.devcheck.it.env.WildFlyConfigPatcherTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.053 s -- in edu.devcheck.it.support.OpenApiContractValidatorTest
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.712 s -- in edu.devcheck.desktop.ApiTest
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.060 s -- in edu.devcheck.desktop.ModelProbeTest
+[INFO] Tests run: 10, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+[INFO] Finished at: 2026-12-13T21:50:21+08:00

@@ -2,6 +2,8 @@
 
 日期为 `2026-12-13`（独立质量门禁复测完成于 `2026-12-13T18:48:28+08:00`）。工作范围为 Milestone M2 工作包 [DEV-006](../../../docs/tasks.md#dev-006)（[GitHub #5](https://github.com/Leoyyc1121/DevCheck/issues/5)，实施角色 `part2`，待复核角色 `part3`）。
 
+以下第 1 至 6 节保留 part2 初次交付时的检查范围和结论。后续发现的缺陷、修正和最终复测见 [PR 14 修正复核](#pr-14-修正复核)。
+
 ## 1. 验证环境与版本信息
 
 | 项目 | 实际记录 |
@@ -99,3 +101,27 @@ JAVA_HOME=/Library/Java/JavaVirtualMachines/jdk-25.jdk/Contents/Home \
   2. **JavaFX 桌面变更报告界面（M3 `DEV-008`）**：本包未修改 `devcheck-desktop` 界面；分支选择、三栏变更报告展示、源码行号片段跳转及降级/不可定位/切项目乱序交互由 `DEV-008` 复用本包引擎与 `0.3.0` 替身场景实施。
   3. **人工复核与 Milestone M2 集成验收**：本轮验证由 AI 在本机自动化执行，不替代 `part3` 对 `DEV-006` 的人工代码与证据复核；M2 候选版本跨包集成（`DEV-004` + `DEV-005` + `DEV-006`）由 `part1` 统一组织并记录于 `evidence/M2/acceptance.md`。
   4. **Git 提交、变更补丁与 PR**：实现代码已提交为 `44b462fee8e4c4b0b6f90ec769d842fe19782c22`（由 `git show --format=fuller --stat --patch 44b462fee8e4c4b0b6f90ec769d842fe19782c22` 导出脱敏变更补丁 [44b462f.patch](44b462f.patch)），并已推送至远程分支 `origin/feature/dev-006-git-impact-engine`、开启 [PR #14](https://github.com/Leoyyc1121/DevCheck/pull/14)（`Closes #5`）；PR 合并与跨包联调待 `part3` 复核与 M2 阶段集成验收。
+
+## PR 14 修正复核
+
+2026-12-13，项目负责人要求修正并合并 [PR #14](https://github.com/Leoyyc1121/DevCheck/pull/14)。保留 part2 的实现 `44b462f` 和记录 `02e03b2`，由 Codex 在原分支追加 [修正提交](https://github.com/Leoyyc1121/DevCheck/commit/93fcd340c0eaa38580e128291e2c34af428e4ae1) 与 [补丁](93fcd34.patch)。使用 Windows、Temurin 25.0.4.1、仓库 Maven Wrapper 和 Git 2.50.1.windows.1。详见[脱敏输出](git-facts-and-test-summary.txt)末尾。
+
+| 用例与要求 | 原版加同一组回归测试 | 修正后的实测 |
+| --- | --- | --- |
+| AC-15，Windows 换行与真实编辑 | 干净仓库中误报 `pom.xml`、`Item.java`。`text eol=crlf` 文件也误报 | Git 索引 LF、工作树 CRLF 时净变化为 0。普通修改、暂存、还原和 `-text` 原样比较均通过。只对 Git 比较使用规范化内容，清单和证据仍来自实际文件。 |
+| AC-15，变化来源与重复提交 | 相同文件从未跟踪到暂存，两个请求共用默认幂等键 | 在相同快照下，完整请求去掉幂等键后再计算摘要。两种来源的键不同，相同请求重试、AC 顺序变化均稳定，显式键保留。 |
+| 完成条件 6、9，旧版兼容 | 无 `skipReason` 的 0.2 `SKIPPED` 请求和报告均被新契约拒绝 | 两类旧数据均可读取。带 0.3 字段但缺少跳过原因的请求和报告被拒绝，补齐后通过。新生产者仍使用 `ChangeFact.of03` 和严格模式，旧数据缺失的原因不猜测。 |
+
+原版仅加入四项回归测试后，下面前两条命令分别以退出码 1 结束，三项本地断言失败，一项契约校验报错。修正后本地三项复测退出码 0。全仓 `clean test` 退出码 0，四项回归均实际执行。共有 59 项常规测试通过，失败、错误、跳过均为 0。其中 contracts 11、local 17、server 14、it 8、desktop 9。
+
+~~~powershell
+.\mvnw.cmd -B -ntp -pl devcheck-local,devcheck-contracts -am test "-Dtest=GitFactsTest#cleanCheckoutAndRealEditRespectGitEolRules+attributesOverrideAutoCrlfInBothDirections+stagingAnUnchangedFileChangesTheRequestKeyButRetriesAreStable" "-Dsurefire.failIfNoSpecifiedTests=false"
+.\mvnw.cmd -B -ntp -pl devcheck-contracts -am test "-Dtest=ChangeContract03Test#historicalSkippedFactsRemainReadableWithoutWeakeningNewPayloads"
+.\mvnw.cmd -B -ntp clean test
+~~~
+
+按 [样本说明](../../../fixtures/git/README.md) 在包含 local、contracts 及 Jackson 的类路径运行 `edu.devcheck.local.GitFixtureBuilder --verify fixtures/git`，退出码 0。重建结果与已提交的多层和空差异 JSON 相符。复测未调用模型。先前审查时单独尝试的真实平台集成检查因缺数据库配置未运行成功，不计入 59 项。此次仅确认 DEV-006 独立范围，未代签 part3 人工复核，未验收 M2 或 M3 的真实变更作业。
+
+### 与最新主分支的复测
+
+测试期间主分支合入 DEV-004。将 `39e54a9` 与本次修正临时合并，确认无冲突。DEV-006 的本地模块代码与此前通过 17 项的版本相同，复跑其他五个模块的常规测试。`.\mvnw.cmd -B -ntp test "-Dtest=*Test,!GitFactsTest,!WorkspaceTest" "-Dsurefire.failIfNoSpecifiedTests=false"` 退出码 0，contracts 11、ai 6、server 14、it 8、desktop 10，共 49 项通过。这是不同基线的补充检查，不与前一次 59 项相加。合并预检后仅补充本段及脱敏记录。
