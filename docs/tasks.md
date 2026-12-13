@@ -296,6 +296,7 @@ M2已有完整调用界面、人工审核/映射、真实本地执行与报告�
 - 开工前核对了发布前基座、已合并的 DEV-002、跨模块契约 0.2、Issue #2 及 11 项 AC。桌面端独立检查可使用固定样例。
 - [实施提交 d8a42d3](https://github.com/Leoyyc1121/DevCheck/commit/d8a42d37771be17058a1936bacca6226a421b1b1) · [Git 补丁](../evidence/M1/DEV-003/d8a42d3.patch) · [测试与 AC 对照](../evidence/M1/DEV-003/verification.md) · [AI 摘要](decisions.md#issue-dev-003)。
 - 14 项独立测试、2 项固定样例图形测试及 2 项真实后端检查均通过。demo 真实执行 Maven，XML 逐份核验 SHA-256。真实服务验证了项目、条件、快照、映射与冲突。未注册的两个处理器返回 HTTP 503。
+- 已追加[通用启动入口](../README.md#一键启动真实工作台)。[后续验证](../evidence/M1/DEV-003/verification.md#追加验证-通用启动入口)记录 36 项常规测试和 Windows 自动连接结果，其他平台验收范围单列。
 - `part2` 复核时请实际阅读固定草稿，手动验证拒绝、覆盖确认及运行，核对当次 XML 与摘要后在 PR 记录结论。阶段负责人合并后按 M1 清单核验同一候选版本。模型和三态判定在 DEV-004、DEV-005 接入后验证。
 
 ## DEV-004

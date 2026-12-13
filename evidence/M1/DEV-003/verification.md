@@ -44,3 +44,12 @@ Windows 11 amd64，Temurin 25.0.4.1，编译目标 Java 21，Maven Wrapper 3.9.1
 第一次真实工作流在读取映射版本时因 JavaFX 控件缺少标识中断。补上标识后保留版本断言，另加过期编辑冲突回归。重新执行两种模式均通过。工作台在使用前需要可信的单模块项目；固定命令不会隔离项目自身的插件和测试。
 
 `part2` 请在独立 demo 副本按 [README](../../../README.md#启动-javafx-工作台) 亲自审阅测试、验证批准与拒绝、核对 XML，并在 PR 写明复核提交和结论。测试中自动点击确认和 `automated-demo` 字段只代表模拟操作。DEV-003 合并后再对 M1 同一候选版本核验 M1 清单并记录阶段结论。此次没有代替人工签核、启动 M2 或验收模型。
+
+## 追加验证 通用启动入口
+
+2026-12-13（UTC+8） · [实现 a83efa8](https://github.com/Leoyyc1121/DevCheck/commit/a83efa8cceb3bf409b0aa284300729471f6b4b00) · [补丁](a83efa8.patch) · [启动步骤](../../../README.md#一键启动真实工作台) · [脱敏日志](checks.txt)
+
+- Windows 11、Temurin 25 和 WSL Docker 29.1.3 下运行 `Start-DevCheck.cmd`。未设置 JAVA_HOME，脚本找到了用户目录中的 JDK。PostgreSQL 16 只发布到 127.0.0.1:55433，WildFly 返回 UP / REAL。JavaFX 打开并自动读取项目列表，全程未使用固定样例。
+- 首次运行期间重复启动，第二次进程退出 0，原窗口仍可用。正常关闭测试窗口后启动器退出 0，核对专用容器已停止、数据卷仍存在。第二次完整启动后，对比两次 `pg_control_system()` 的集群标识一致，真实项目列表可读取。保留该窗口供使用。未向用户数据库写入测试项目。
+- Git Bash 下执行 `bash ./Start-DevCheck.command`，成功找到 JDK，进入相同的 Java 启动器并识别已有会话，退出 0。Ubuntu 22.04（WSL）执行 `sh -n ./Start-DevCheck.command` 退出 0，仅有 Java 17 的环境执行 `sh ./Start-DevCheck.command` 明确提示需要 JDK 21，按预期退出 1。原生 macOS、Linux 图形桌面、原生 Docker 路径及外部 PostgreSQL 的完整启动尚未实测。
+- `.\mvnw.cmd -B -ntp verify` 退出 0，36 项常规测试全部通过，含 [3 项启动器回归](../../../devcheck-it/src/test/java/edu/devcheck/it/env/DevCheckLauncherTest.java)，覆盖已有口令保留、外部 PostgreSQL 参数、健康检查及错误端口拒绝。前文 33 项和图形测试属于初次交付，本轮未重跑完整图形回归。M4 Compose 容器化仍按原计划验收。

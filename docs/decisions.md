@@ -91,7 +91,7 @@ AC 的硬边界是人工批准本机写入/执行、实际报告与源码/测试
 
 **实施与修正。** 按“审核后再在本地运行”的要求，AI 将写入、覆盖、执行、上传分别确认，固定 Maven 入口，绑定需求、映射、快照及测试摘要。实现见 [d8a42d3](https://github.com/Leoyyc1121/DevCheck/commit/d8a42d37771be17058a1936bacca6226a421b1b1) 与 [git show 补丁](../evidence/M1/DEV-003/d8a42d3.patch)。首次真实界面联调在读取映射版本时失败，查明标签缺少控件标识，补上标识后保留原有 v2 断言并增加 409 冲突检查。审查中发现串行等待会阻碍另一份草稿返回，改为允许两项独立等待，验证了排队、正常返回、取消和超时。以上为 AI 在任务范围内作出的实现选择，待组员复核。
 
-**测试、复核与交付。** Codex 复跑 14 项独立测试以及两组共 4 项界面与接口检查。固定样例下真实 Maven 产出两份 XML，真实后端读回需求与映射的第二版，未接入的业务处理器按约定返回 503。详见[逐项证据](../evidence/M1/DEV-003/verification.md)与[运行输出](../evidence/M1/DEV-003/checks.txt)。按负责人要求使用 `feature/dev-003-desktop` 交付，关联 [Issue #2](https://github.com/Leoyyc1121/DevCheck/issues/2)。自动化点击只验证审批流程。`part2` 的人工审阅和合并后 M1 验收仍待实际记录，未代签团队决定。
+**测试、复核与交付。** Codex 复跑 14 项独立测试以及两组共 4 项界面与接口检查。固定样例下真实 Maven 产出两份 XML，真实后端读回需求与映射的第二版，未接入的业务处理器按约定返回 503。详见[逐项证据](../evidence/M1/DEV-003/verification.md)与[运行输出](../evidence/M1/DEV-003/checks.txt)。按负责人要求使用 `feature/dev-003-desktop` 交付，关联 [Issue #2](https://github.com/Leoyyc1121/DevCheck/issues/2)。负责人随后要求“一键启动”，并强调“需要项目是通用的”。AI 将平台差异限制在启动脚本、JDK 查找和 Docker 连接上，使用共用 Java 逻辑管理真实服务，支持外部数据库，避免绑定单机安装路径。追加提交 [a83efa8](../evidence/M1/DEV-003/a83efa8.patch) 通过 36 项常规测试，在 Windows 实测自动连接、重复启动、退出和数据卷复用。Linux 仅验证脚本和低版本提示，macOS 尚未实测，见[追加验证](../evidence/M1/DEV-003/verification.md#追加验证-通用启动入口)。自动化点击只验证审批流程。`part2` 的人工审阅和合并后 M1 验收仍待实际记录，未代签团队决定。
 
 ### Issue DEV-004
 

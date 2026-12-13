@@ -55,3 +55,51 @@ DevCheck WildFly 35 stopped (withDb=false, purgeDb=false)
 [INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0
 [INFO] BUILD SUCCESS
 [INFO] Finished at: 2026-12-13T13:52:27+08:00
+
+=== 2026-12-13 | a83efa8 | desktop launcher follow-up ===
+[Windows launch and normal close (exit 0)]
+[DevCheck] Preparing the real workspace. Keep this window open.
+[DevCheck 1/3] Checking the local backend...
+Docker ready (WSL).
+[DevCheck 2/3] PostgreSQL ready. Starting WildFly...
+[DevCheck 3/3] Opening JavaFX. Close the desktop to end this session.
+DevCheck desktop connected: REAL /api/projects
+[INFO] BUILD SUCCESS
+[INFO] Finished at: 2026-12-13T14:14:21+08:00
+DevCheck session closed. Database data retained.
+[INFO] BUILD SUCCESS
+[INFO] Finished at: 2026-12-13T14:14:23+08:00
+[Windows duplicate (exit 0)]
+[DevCheck] Preparing the real workspace. Keep this window open.
+DevCheck is already running or starting. Check the existing window.
+[INFO] BUILD SUCCESS
+[INFO] Finished at: 2026-12-13T14:14:04+08:00
+[Windows relaunch (GUI active)]
+[DevCheck] Preparing the real workspace. Keep this window open.
+[DevCheck 1/3] Checking the local backend...
+Docker ready (WSL).
+[DevCheck 2/3] PostgreSQL ready. Starting WildFly...
+[DevCheck 3/3] Opening JavaFX. Close the desktop to end this session.
+DevCheck desktop connected: REAL /api/projects
+[Git Bash duplicate (exit 0)]
+[DevCheck] Preparing the real workspace. Keep this window open.
+DevCheck is already running or starting. Check the existing window.
+[mvnw.cmd -B -ntp verify (exit 0)]
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.155 s -- in edu.devcheck.contracts.ContentHashesTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.978 s -- in edu.devcheck.contracts.ContractSmokeTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 11.53 s -- in edu.devcheck.server.BoundedJobAndAtomicRollbackTest
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.233 s -- in edu.devcheck.server.OpenApiAndDtoValidationTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.908 s -- in edu.devcheck.server.VersionedStorageAndRestContractTest
+[INFO] Tests run: 14, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.421 s -- in edu.devcheck.it.env.DevCheckLauncherTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.106 s -- in edu.devcheck.it.env.DevCheckRuntimeHarnessTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.273 s -- in edu.devcheck.it.env.WildFlyConfigPatcherTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.133 s -- in edu.devcheck.it.support.OpenApiContractValidatorTest
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 51.35 s -- in edu.devcheck.local.WorkspaceTest
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.460 s -- in edu.devcheck.desktop.ApiTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+[INFO] Finished at: 2026-12-13T14:18:01+08:00
