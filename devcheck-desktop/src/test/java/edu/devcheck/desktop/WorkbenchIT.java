@@ -148,6 +148,8 @@ class WorkbenchIT {
         });
         shot("model-settings");
         input("modelKey","test-fixture");
+        click("modelCatalog"); answer(false); waitIdle();
+        assertEquals("尚未测试",text("modelStatus"));
         click("modelTest"); answer(false); waitIdle();
         assertEquals("尚未测试",text("modelStatus"));
         input("modelBase","https://example.org/v1");

@@ -252,18 +252,23 @@ public final class Workbench extends Application {
         base.textProperty().addListener((v,before,after)->{ key.clear(); reset.run(); });
         model.textProperty().addListener(o->reset.run());
         key.textProperty().addListener(o->reset.run());
-        test.setOnAction(event -> {
+        var catalog = button("modelCatalog","检查模型列表",false,()->{});
+        Consumer<Boolean> check = listOnly -> {
             try {
-                var req = ModelProbe.request(base.getText(),model.getText().strip(),key.getText().strip());
-                if (!confirm("向 "+req.uri().getHost()+" 发送一次连接测试？",
-                        req.uri()+"\n模型  "+model.getText().strip()+"\n仅发送 API Key 和「回复 OK」，最多生成 16 个 token。"
-                        +"\n请确认这是你信任的服务地址。不会发送源码或测试报告。")) return;
+                String selected=model.getText().strip();
+                var req = listOnly ? ModelProbe.catalog(base.getText(),key.getText().strip())
+                        : ModelProbe.request(base.getText(),selected,key.getText().strip());
+                String description = listOnly
+                        ? "仅用 API Key 查询模型列表，在本机比对模型 ID。不会请求生成文本。"
+                        : "模型  "+selected+"\n仅发送 API Key 和「回复 OK」，最多生成 16 个 token。";
+                if (!confirm("向 "+req.uri().getHost()+(listOnly?" 查询模型列表？":" 发送一次连接测试？"),
+                        req.uri()+"\n"+description+"\n请确认这是你信任的服务地址。不会发送源码或测试报告。")) return;
                 status.setText("正在连接…");
-                task("正在测试模型连接…",false,()->ModelProbe.run(req),result->{
+                task(listOnly?"正在读取模型列表…":"正在测试模型连接…",false,()->ModelProbe.run(req,selected),result->{
                     status.setText(result);
                     boolean success=ModelProbe.OK.equals(result);
-                    test.setDisable(success);
-                    message(result,!success);
+                    if (success) test.setDisable(true);
+                    message(result,!success && !(listOnly && result.startsWith("HTTP 200")));
                     if(req.uri().equals(java.net.URI.create(ModelProbe.BASE+"/chat/completions")))
                         System.out.println(success ? "DevCheck model check: Tongji HTTP 200, chat response received"
                                 : "DevCheck model check: "+result);
@@ -271,14 +276,16 @@ public final class Workbench extends Application {
             } catch (IllegalArgumentException bad) {
                 status.setText(bad.getMessage());
             } catch (IOException invalid) { status.setText("请检查模型设置"); }
-        });
+        };
+        catalog.setOnAction(event->check.accept(true));
+        test.setOnAction(event->check.accept(false));
         return card("OpenAI 兼容服务",label("接口地址  ·  Base URL","sub"),base,
                 label("模型 ID  ·  Chat Completions","sub"),model,
                 label("API Key  ·  退出后清除","sub"),key,
                 label("修改地址会清空密钥。只在你确认后发出测试请求，密钥不写入文件或项目。"
                         +"此处仅验证连接，草稿生成与验收解释由 M2 接入。","sub"),
-                row(test,button("clearModelKey","清除密钥",false,key::clear),status,spacer(),
-                        button("backToProject","返回项目",false,()->show(0))));
+                row(catalog,test,button("clearModelKey","清除密钥",false,key::clear),spacer(),
+                        button("backToProject","返回项目",false,()->show(0))),status);
     }
 
     private void show(int index) { show(index,true); }
