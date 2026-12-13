@@ -1,0 +1,8 @@
+{
+  "baselineCommitSha" : "aa6401324ab023dd5d74d8faa2da1712fc9806b0",
+  "workingTreeSnapshotId" : "3bfeedaaa5a30913b0ccb8ccdd77fb94a3525e8d0eca7464b123e07d292e6699",
+  "idempotencyKey" : "fixture-dev006-empty-03",
+  "changes" : [ ],
+  "impacts" : [ ],
+  "sources" : [ ]
+}

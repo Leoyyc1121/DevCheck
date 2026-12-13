@@ -34,7 +34,7 @@ public final class FixtureServer {
         }
     }
 
-    static HttpServer start(int port) throws IOException {
+    public static HttpServer start(int port) throws IOException {
         List<Route> routes = loadRoutes();
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", port), 0);
         server.createContext("/", exchange -> respond(exchange, routes));
@@ -67,7 +67,7 @@ public final class FixtureServer {
                 if (!route.matches(method, path)) {
                     continue;
                 }
-                JsonNode result = scenario == null
+                JsonNode result = (scenario == null || scenario.isBlank())
                         ? route.defaultResponse() : route.scenarios().get(scenario);
                 if (result == null) {
                     send(exchange, 400, error("INVALID_INPUT", "Unknown fixture scenario"));

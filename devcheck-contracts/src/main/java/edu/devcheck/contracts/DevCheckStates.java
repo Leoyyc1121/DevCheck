@@ -21,4 +21,24 @@ public final class DevCheckStates {
         SKIPPED, NO_REPORT, NO_MAPPING, STALE, COMPILE_FAILED,
         SNAPSHOT_CHANGED, MISSING_TEST, INCOMPLETE_RUN, TEST_FAILED, RUN_TIMEOUT
     }
+
+    public enum SourceSide {
+        BASELINE, WORKTREE
+    }
+
+    public enum ChangeType {
+        ADDED, MODIFIED, DELETED, RENAMED, SKIPPED, NO_NET_CHANGE
+    }
+
+    public enum ChangeLayer {
+        COMMITTED, STAGED, UNSTAGED, UNTRACKED
+    }
+
+    public enum SkipReason {
+        BINARY, OVERSIZE, EXCLUDED, SYMLINK, UNREADABLE
+    }
+
+    public enum SuggestionStatus {
+        AVAILABLE, UNAVAILABLE, NOT_REQUESTED
+    }
 }

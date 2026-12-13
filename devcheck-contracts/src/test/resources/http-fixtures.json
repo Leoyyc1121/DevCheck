@@ -359,43 +359,176 @@
             "reportId": "change-demo",
             "baselineCommitSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
             "workingTreeSnapshotId": "tree-demo",
+            "suggestionStatus": "AVAILABLE",
             "changes": [
               {
                 "changeId": "change-1",
-                "path": "src/main/java/demo/Price.java",
+                "path": "src/main/java/demo/PriceService.java",
                 "type": "MODIFIED",
                 "layers": [
+                  "STAGED",
                   "UNSTAGED"
                 ],
                 "sourceRefs": [
-                  "src-price-1"
+                  "src-price-base",
+                  "src-price-work"
                 ]
+              },
+              {
+                "changeId": "change-2",
+                "path": "src/main/java/demo/LegacyDiscount.java",
+                "type": "DELETED",
+                "layers": [
+                  "COMMITTED"
+                ],
+                "sourceRefs": [
+                  "src-legacy-del-base"
+                ]
+              },
+              {
+                "changeId": "change-3",
+                "path": "src/main/java/demo/AuditNote.java",
+                "oldPath": "src/main/java/demo/ReceiptNote.java",
+                "type": "RENAMED",
+                "layers": [
+                  "STAGED"
+                ],
+                "sourceRefs": [
+                  "src-rename-base",
+                  "src-rename-work"
+                ]
+              },
+              {
+                "changeId": "change-4",
+                "path": "src/main/resources/application.properties",
+                "type": "ADDED",
+                "layers": [
+                  "UNTRACKED"
+                ],
+                "sourceRefs": [
+                  "src-config-work"
+                ]
+              },
+              {
+                "changeId": "change-5",
+                "path": "src/main/java/demo/TaxRate.java",
+                "type": "NO_NET_CHANGE",
+                "layers": [
+                  "COMMITTED",
+                  "UNSTAGED"
+                ],
+                "sourceRefs": [
+                  "src-reverted-base"
+                ]
+              },
+              {
+                "changeId": "change-6",
+                "path": "src/main/resources/logo.bin",
+                "type": "SKIPPED",
+                "skipReason": "BINARY",
+                "layers": [
+                  "UNTRACKED"
+                ],
+                "sourceRefs": []
               }
             ],
             "impacts": [
               {
                 "impactId": "impact-1",
-                "path": "src/main/java/demo/Order.java",
-                "reason": "Imports Price",
+                "path": "src/main/java/demo/OrderService.java",
+                "reason": "Explicit import and same-package reference to demo.PriceService (1-hop static Java dependency; excludes reflection or dynamic wiring)",
+                "changeIds": [
+                  "change-1"
+                ],
                 "sourceRefs": [
-                  "src-price-1"
+                  "src-order-impact-work",
+                  "src-price-work"
                 ]
               }
             ],
             "suggestedChecks": [
               {
-                "text": "Confirm negative price validation",
+                "text": "Run unit tests for PriceService negative-value guard and verify OrderService callers handling IllegalArgumentException.",
+                "reason": "PriceService.normalizeCents now rejects negative cents and OrderService depends on PriceService.",
+                "changeIds": [
+                  "change-1"
+                ],
+                "possibleImpactIds": [
+                  "impact-1"
+                ],
                 "sourceRefs": [
-                  "src-price-1"
+                  "src-price-work",
+                  "src-order-impact-work"
+                ]
+              },
+              {
+                "text": "Review application.properties pricing keys manually before packaging.",
+                "reason": "Configuration file added in untracked worktree without static Java import edges.",
+                "changeIds": [
+                  "change-4"
+                ],
+                "possibleImpactIds": [],
+                "sourceRefs": [
+                  "src-config-work"
                 ]
               }
             ],
             "sources": [
               {
-                "sourceId": "src-price-1",
-                "path": "src/main/java/demo/Price.java",
+                "sourceId": "src-price-base",
+                "path": "src/main/java/demo/PriceService.java",
                 "startLine": 1,
-                "text": "package demo;"
+                "side": "BASELINE",
+                "text": "package demo;\n\npublic class PriceService {\n    public int normalizeCents(int cents) {\n        return cents;\n    }\n}\n"
+              },
+              {
+                "sourceId": "src-price-work",
+                "path": "src/main/java/demo/PriceService.java",
+                "startLine": 1,
+                "side": "WORKTREE",
+                "text": "package demo;\n\npublic class PriceService {\n    public int normalizeCents(int cents) {\n        if (cents < 0) {\n            throw new IllegalArgumentException(\"Negative price\");\n        }\n        return cents;\n    }\n}\n"
+              },
+              {
+                "sourceId": "src-legacy-del-base",
+                "path": "src/main/java/demo/LegacyDiscount.java",
+                "startLine": 1,
+                "side": "BASELINE",
+                "text": "package demo;\n\npublic final class LegacyDiscount {\n    private LegacyDiscount() {}\n}\n"
+              },
+              {
+                "sourceId": "src-rename-base",
+                "path": "src/main/java/demo/ReceiptNote.java",
+                "startLine": 1,
+                "side": "BASELINE",
+                "text": "package demo;\n\npublic record ReceiptNote(String summary) {}\n"
+              },
+              {
+                "sourceId": "src-rename-work",
+                "path": "src/main/java/demo/AuditNote.java",
+                "startLine": 1,
+                "side": "WORKTREE",
+                "text": "package demo;\n\npublic record AuditNote(String summary) {}\n"
+              },
+              {
+                "sourceId": "src-config-work",
+                "path": "src/main/resources/application.properties",
+                "startLine": 1,
+                "side": "WORKTREE",
+                "text": "demo.currency=USD\ndemo.strictPricing=true\n"
+              },
+              {
+                "sourceId": "src-reverted-base",
+                "path": "src/main/java/demo/TaxRate.java",
+                "startLine": 1,
+                "side": "BASELINE",
+                "text": "package demo;\n\npublic final class TaxRate {\n    public static final int DEFAULT_BPS = 700;\n}\n"
+              },
+              {
+                "sourceId": "src-order-impact-work",
+                "path": "src/main/java/demo/OrderService.java",
+                "startLine": 1,
+                "side": "WORKTREE",
+                "text": "package demo;\n\nimport demo.PriceService;\n\npublic class OrderService {\n    private final PriceService priceService = new PriceService();\n}\n"
               }
             ],
             "criteria": [
@@ -404,6 +537,453 @@
                 "revision": 1
               }
             ]
+          }
+        }
+      },
+      "changeSuccess": {
+        "status": 200,
+        "body": {
+          "jobId": "job-change-demo",
+          "status": "SUCCEEDED",
+          "kind": "CHANGE",
+          "changeReport": {
+            "reportId": "change-demo",
+            "baselineCommitSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "workingTreeSnapshotId": "tree-demo",
+            "suggestionStatus": "AVAILABLE",
+            "changes": [
+              {
+                "changeId": "change-1",
+                "path": "src/main/java/demo/PriceService.java",
+                "type": "MODIFIED",
+                "layers": [
+                  "STAGED",
+                  "UNSTAGED"
+                ],
+                "sourceRefs": [
+                  "src-price-base",
+                  "src-price-work"
+                ]
+              },
+              {
+                "changeId": "change-2",
+                "path": "src/main/java/demo/LegacyDiscount.java",
+                "type": "DELETED",
+                "layers": [
+                  "COMMITTED"
+                ],
+                "sourceRefs": [
+                  "src-legacy-del-base"
+                ]
+              },
+              {
+                "changeId": "change-3",
+                "path": "src/main/java/demo/AuditNote.java",
+                "oldPath": "src/main/java/demo/ReceiptNote.java",
+                "type": "RENAMED",
+                "layers": [
+                  "STAGED"
+                ],
+                "sourceRefs": [
+                  "src-rename-base",
+                  "src-rename-work"
+                ]
+              },
+              {
+                "changeId": "change-4",
+                "path": "src/main/resources/application.properties",
+                "type": "ADDED",
+                "layers": [
+                  "UNTRACKED"
+                ],
+                "sourceRefs": [
+                  "src-config-work"
+                ]
+              },
+              {
+                "changeId": "change-5",
+                "path": "src/main/java/demo/TaxRate.java",
+                "type": "NO_NET_CHANGE",
+                "layers": [
+                  "COMMITTED",
+                  "UNSTAGED"
+                ],
+                "sourceRefs": [
+                  "src-reverted-base"
+                ]
+              },
+              {
+                "changeId": "change-6",
+                "path": "src/main/resources/logo.bin",
+                "type": "SKIPPED",
+                "skipReason": "BINARY",
+                "layers": [
+                  "UNTRACKED"
+                ],
+                "sourceRefs": []
+              }
+            ],
+            "impacts": [
+              {
+                "impactId": "impact-1",
+                "path": "src/main/java/demo/OrderService.java",
+                "reason": "Explicit import and same-package reference to demo.PriceService (1-hop static Java dependency; excludes reflection or dynamic wiring)",
+                "changeIds": [
+                  "change-1"
+                ],
+                "sourceRefs": [
+                  "src-order-impact-work",
+                  "src-price-work"
+                ]
+              }
+            ],
+            "suggestedChecks": [
+              {
+                "text": "Run unit tests for PriceService negative-value guard and verify OrderService callers handling IllegalArgumentException.",
+                "reason": "PriceService.normalizeCents now rejects negative cents and OrderService depends on PriceService.",
+                "changeIds": [
+                  "change-1"
+                ],
+                "possibleImpactIds": [
+                  "impact-1"
+                ],
+                "sourceRefs": [
+                  "src-price-work",
+                  "src-order-impact-work"
+                ]
+              },
+              {
+                "text": "Review application.properties pricing keys manually before packaging.",
+                "reason": "Configuration file added in untracked worktree without static Java import edges.",
+                "changeIds": [
+                  "change-4"
+                ],
+                "possibleImpactIds": [],
+                "sourceRefs": [
+                  "src-config-work"
+                ]
+              }
+            ],
+            "sources": [
+              {
+                "sourceId": "src-price-base",
+                "path": "src/main/java/demo/PriceService.java",
+                "startLine": 1,
+                "side": "BASELINE",
+                "text": "package demo;\n\npublic class PriceService {\n    public int normalizeCents(int cents) {\n        return cents;\n    }\n}\n"
+              },
+              {
+                "sourceId": "src-price-work",
+                "path": "src/main/java/demo/PriceService.java",
+                "startLine": 1,
+                "side": "WORKTREE",
+                "text": "package demo;\n\npublic class PriceService {\n    public int normalizeCents(int cents) {\n        if (cents < 0) {\n            throw new IllegalArgumentException(\"Negative price\");\n        }\n        return cents;\n    }\n}\n"
+              },
+              {
+                "sourceId": "src-legacy-del-base",
+                "path": "src/main/java/demo/LegacyDiscount.java",
+                "startLine": 1,
+                "side": "BASELINE",
+                "text": "package demo;\n\npublic final class LegacyDiscount {\n    private LegacyDiscount() {}\n}\n"
+              },
+              {
+                "sourceId": "src-rename-base",
+                "path": "src/main/java/demo/ReceiptNote.java",
+                "startLine": 1,
+                "side": "BASELINE",
+                "text": "package demo;\n\npublic record ReceiptNote(String summary) {}\n"
+              },
+              {
+                "sourceId": "src-rename-work",
+                "path": "src/main/java/demo/AuditNote.java",
+                "startLine": 1,
+                "side": "WORKTREE",
+                "text": "package demo;\n\npublic record AuditNote(String summary) {}\n"
+              },
+              {
+                "sourceId": "src-config-work",
+                "path": "src/main/resources/application.properties",
+                "startLine": 1,
+                "side": "WORKTREE",
+                "text": "demo.currency=USD\ndemo.strictPricing=true\n"
+              },
+              {
+                "sourceId": "src-reverted-base",
+                "path": "src/main/java/demo/TaxRate.java",
+                "startLine": 1,
+                "side": "BASELINE",
+                "text": "package demo;\n\npublic final class TaxRate {\n    public static final int DEFAULT_BPS = 700;\n}\n"
+              },
+              {
+                "sourceId": "src-order-impact-work",
+                "path": "src/main/java/demo/OrderService.java",
+                "startLine": 1,
+                "side": "WORKTREE",
+                "text": "package demo;\n\nimport demo.PriceService;\n\npublic class OrderService {\n    private final PriceService priceService = new PriceService();\n}\n"
+              }
+            ],
+            "criteria": [
+              {
+                "acId": "AC-DEMO-01",
+                "revision": 1
+              }
+            ]
+          }
+        }
+      },
+      "changeEmpty": {
+        "status": 200,
+        "body": {
+          "jobId": "job-change-empty",
+          "status": "SUCCEEDED",
+          "kind": "CHANGE",
+          "changeReport": {
+            "reportId": "change-empty-demo",
+            "baselineCommitSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "workingTreeSnapshotId": "tree-empty-demo",
+            "suggestionStatus": "NOT_REQUESTED",
+            "suggestionReason": "No analyzable net text changes between baseline commit and worktree; model invocation skipped.",
+            "changes": [],
+            "impacts": [],
+            "suggestedChecks": [],
+            "sources": [],
+            "criteria": [
+              {
+                "acId": "AC-DEMO-01",
+                "revision": 1
+              }
+            ]
+          }
+        }
+      },
+      "changeDegraded": {
+        "status": 200,
+        "body": {
+          "jobId": "job-change-degraded",
+          "status": "SUCCEEDED",
+          "kind": "CHANGE",
+          "changeReport": {
+            "reportId": "change-degraded-demo",
+            "baselineCommitSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "workingTreeSnapshotId": "tree-demo",
+            "suggestionStatus": "UNAVAILABLE",
+            "suggestionReason": "MODEL_TIMEOUT: Upstream suggestion service timed out; deterministic Git diff and 1-hop impact facts are preserved.",
+            "changes": [
+              {
+                "changeId": "change-1",
+                "path": "src/main/java/demo/PriceService.java",
+                "type": "MODIFIED",
+                "layers": [
+                  "STAGED",
+                  "UNSTAGED"
+                ],
+                "sourceRefs": [
+                  "src-price-base",
+                  "src-price-work"
+                ]
+              },
+              {
+                "changeId": "change-2",
+                "path": "src/main/java/demo/LegacyDiscount.java",
+                "type": "DELETED",
+                "layers": [
+                  "COMMITTED"
+                ],
+                "sourceRefs": [
+                  "src-legacy-del-base"
+                ]
+              },
+              {
+                "changeId": "change-3",
+                "path": "src/main/java/demo/AuditNote.java",
+                "oldPath": "src/main/java/demo/ReceiptNote.java",
+                "type": "RENAMED",
+                "layers": [
+                  "STAGED"
+                ],
+                "sourceRefs": [
+                  "src-rename-base",
+                  "src-rename-work"
+                ]
+              },
+              {
+                "changeId": "change-4",
+                "path": "src/main/resources/application.properties",
+                "type": "ADDED",
+                "layers": [
+                  "UNTRACKED"
+                ],
+                "sourceRefs": [
+                  "src-config-work"
+                ]
+              },
+              {
+                "changeId": "change-5",
+                "path": "src/main/java/demo/TaxRate.java",
+                "type": "NO_NET_CHANGE",
+                "layers": [
+                  "COMMITTED",
+                  "UNSTAGED"
+                ],
+                "sourceRefs": [
+                  "src-reverted-base"
+                ]
+              },
+              {
+                "changeId": "change-6",
+                "path": "src/main/resources/logo.bin",
+                "type": "SKIPPED",
+                "skipReason": "BINARY",
+                "layers": [
+                  "UNTRACKED"
+                ],
+                "sourceRefs": []
+              }
+            ],
+            "impacts": [
+              {
+                "impactId": "impact-1",
+                "path": "src/main/java/demo/OrderService.java",
+                "reason": "Explicit import and same-package reference to demo.PriceService (1-hop static Java dependency; excludes reflection or dynamic wiring)",
+                "changeIds": [
+                  "change-1"
+                ],
+                "sourceRefs": [
+                  "src-order-impact-work",
+                  "src-price-work"
+                ]
+              }
+            ],
+            "suggestedChecks": [],
+            "sources": [
+              {
+                "sourceId": "src-price-base",
+                "path": "src/main/java/demo/PriceService.java",
+                "startLine": 1,
+                "side": "BASELINE",
+                "text": "package demo;\n\npublic class PriceService {\n    public int normalizeCents(int cents) {\n        return cents;\n    }\n}\n"
+              },
+              {
+                "sourceId": "src-price-work",
+                "path": "src/main/java/demo/PriceService.java",
+                "startLine": 1,
+                "side": "WORKTREE",
+                "text": "package demo;\n\npublic class PriceService {\n    public int normalizeCents(int cents) {\n        if (cents < 0) {\n            throw new IllegalArgumentException(\"Negative price\");\n        }\n        return cents;\n    }\n}\n"
+              },
+              {
+                "sourceId": "src-legacy-del-base",
+                "path": "src/main/java/demo/LegacyDiscount.java",
+                "startLine": 1,
+                "side": "BASELINE",
+                "text": "package demo;\n\npublic final class LegacyDiscount {\n    private LegacyDiscount() {}\n}\n"
+              },
+              {
+                "sourceId": "src-rename-base",
+                "path": "src/main/java/demo/ReceiptNote.java",
+                "startLine": 1,
+                "side": "BASELINE",
+                "text": "package demo;\n\npublic record ReceiptNote(String summary) {}\n"
+              },
+              {
+                "sourceId": "src-rename-work",
+                "path": "src/main/java/demo/AuditNote.java",
+                "startLine": 1,
+                "side": "WORKTREE",
+                "text": "package demo;\n\npublic record AuditNote(String summary) {}\n"
+              },
+              {
+                "sourceId": "src-config-work",
+                "path": "src/main/resources/application.properties",
+                "startLine": 1,
+                "side": "WORKTREE",
+                "text": "demo.currency=USD\ndemo.strictPricing=true\n"
+              },
+              {
+                "sourceId": "src-reverted-base",
+                "path": "src/main/java/demo/TaxRate.java",
+                "startLine": 1,
+                "side": "BASELINE",
+                "text": "package demo;\n\npublic final class TaxRate {\n    public static final int DEFAULT_BPS = 700;\n}\n"
+              },
+              {
+                "sourceId": "src-order-impact-work",
+                "path": "src/main/java/demo/OrderService.java",
+                "startLine": 1,
+                "side": "WORKTREE",
+                "text": "package demo;\n\nimport demo.PriceService;\n\npublic class OrderService {\n    private final PriceService priceService = new PriceService();\n}\n"
+              }
+            ],
+            "criteria": [
+              {
+                "acId": "AC-DEMO-01",
+                "revision": 1
+              }
+            ]
+          }
+        }
+      },
+      "changeLegacy": {
+        "status": 200,
+        "body": {
+          "jobId": "job-change-legacy-02",
+          "status": "SUCCEEDED",
+          "kind": "CHANGE",
+          "changeReport": {
+            "reportId": "change-legacy-02",
+            "baselineCommitSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "workingTreeSnapshotId": "tree-legacy-02",
+            "changes": [
+              {
+                "changeId": "change-legacy-1",
+                "path": "src/main/java/demo/Price.java",
+                "type": "MODIFIED",
+                "layers": [
+                  "UNSTAGED"
+                ],
+                "sourceRefs": [
+                  "src-legacy-unarchived-1"
+                ]
+              }
+            ],
+            "impacts": [
+              {
+                "impactId": "impact-legacy-1",
+                "path": "src/main/java/demo/Order.java",
+                "reason": "Imports Price",
+                "sourceRefs": [
+                  "src-legacy-unarchived-1"
+                ]
+              }
+            ],
+            "suggestedChecks": [
+              {
+                "text": "Confirm negative price validation",
+                "sourceRefs": [
+                  "src-legacy-unarchived-1"
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "changeQueued": {
+        "status": 200,
+        "body": {
+          "jobId": "job-change-demo",
+          "status": "QUEUED",
+          "kind": "CHANGE"
+        }
+      },
+      "changeTimeout": {
+        "status": 200,
+        "body": {
+          "jobId": "job-change-demo",
+          "status": "TIMEOUT",
+          "kind": "CHANGE",
+          "error": {
+            "code": "MODEL_TIMEOUT",
+            "message": "Change analysis timed out before completion",
+            "requestId": "fixture"
           }
         }
       }
@@ -535,6 +1115,14 @@
       }
     },
     "scenarios": {
+      "invalid": {
+        "status": 400,
+        "body": {
+          "code": "INVALID_INPUT",
+          "message": "Invalid baseline reference or unsubmitted source citation",
+          "requestId": "fixture"
+        }
+      },
       "conflict": {
         "status": 409,
         "body": {
@@ -563,43 +1151,176 @@
           "reportId": "change-demo",
           "baselineCommitSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
           "workingTreeSnapshotId": "tree-demo",
+          "suggestionStatus": "AVAILABLE",
           "changes": [
             {
               "changeId": "change-1",
-              "path": "src/main/java/demo/Price.java",
+              "path": "src/main/java/demo/PriceService.java",
               "type": "MODIFIED",
               "layers": [
+                "STAGED",
                 "UNSTAGED"
               ],
               "sourceRefs": [
-                "src-price-1"
+                "src-price-base",
+                "src-price-work"
               ]
+            },
+            {
+              "changeId": "change-2",
+              "path": "src/main/java/demo/LegacyDiscount.java",
+              "type": "DELETED",
+              "layers": [
+                "COMMITTED"
+              ],
+              "sourceRefs": [
+                "src-legacy-del-base"
+              ]
+            },
+            {
+              "changeId": "change-3",
+              "path": "src/main/java/demo/AuditNote.java",
+              "oldPath": "src/main/java/demo/ReceiptNote.java",
+              "type": "RENAMED",
+              "layers": [
+                "STAGED"
+              ],
+              "sourceRefs": [
+                "src-rename-base",
+                "src-rename-work"
+              ]
+            },
+            {
+              "changeId": "change-4",
+              "path": "src/main/resources/application.properties",
+              "type": "ADDED",
+              "layers": [
+                "UNTRACKED"
+              ],
+              "sourceRefs": [
+                "src-config-work"
+              ]
+            },
+            {
+              "changeId": "change-5",
+              "path": "src/main/java/demo/TaxRate.java",
+              "type": "NO_NET_CHANGE",
+              "layers": [
+                "COMMITTED",
+                "UNSTAGED"
+              ],
+              "sourceRefs": [
+                "src-reverted-base"
+              ]
+            },
+            {
+              "changeId": "change-6",
+              "path": "src/main/resources/logo.bin",
+              "type": "SKIPPED",
+              "skipReason": "BINARY",
+              "layers": [
+                "UNTRACKED"
+              ],
+              "sourceRefs": []
             }
           ],
           "impacts": [
             {
               "impactId": "impact-1",
-              "path": "src/main/java/demo/Order.java",
-              "reason": "Imports Price",
+              "path": "src/main/java/demo/OrderService.java",
+              "reason": "Explicit import and same-package reference to demo.PriceService (1-hop static Java dependency; excludes reflection or dynamic wiring)",
+              "changeIds": [
+                "change-1"
+              ],
               "sourceRefs": [
-                "src-price-1"
+                "src-order-impact-work",
+                "src-price-work"
               ]
             }
           ],
           "suggestedChecks": [
             {
-              "text": "Confirm negative price validation",
+              "text": "Run unit tests for PriceService negative-value guard and verify OrderService callers handling IllegalArgumentException.",
+              "reason": "PriceService.normalizeCents now rejects negative cents and OrderService depends on PriceService.",
+              "changeIds": [
+                "change-1"
+              ],
+              "possibleImpactIds": [
+                "impact-1"
+              ],
               "sourceRefs": [
-                "src-price-1"
+                "src-price-work",
+                "src-order-impact-work"
+              ]
+            },
+            {
+              "text": "Review application.properties pricing keys manually before packaging.",
+              "reason": "Configuration file added in untracked worktree without static Java import edges.",
+              "changeIds": [
+                "change-4"
+              ],
+              "possibleImpactIds": [],
+              "sourceRefs": [
+                "src-config-work"
               ]
             }
           ],
           "sources": [
             {
-              "sourceId": "src-price-1",
-              "path": "src/main/java/demo/Price.java",
+              "sourceId": "src-price-base",
+              "path": "src/main/java/demo/PriceService.java",
               "startLine": 1,
-              "text": "package demo;"
+              "side": "BASELINE",
+              "text": "package demo;\n\npublic class PriceService {\n    public int normalizeCents(int cents) {\n        return cents;\n    }\n}\n"
+            },
+            {
+              "sourceId": "src-price-work",
+              "path": "src/main/java/demo/PriceService.java",
+              "startLine": 1,
+              "side": "WORKTREE",
+              "text": "package demo;\n\npublic class PriceService {\n    public int normalizeCents(int cents) {\n        if (cents < 0) {\n            throw new IllegalArgumentException(\"Negative price\");\n        }\n        return cents;\n    }\n}\n"
+            },
+            {
+              "sourceId": "src-legacy-del-base",
+              "path": "src/main/java/demo/LegacyDiscount.java",
+              "startLine": 1,
+              "side": "BASELINE",
+              "text": "package demo;\n\npublic final class LegacyDiscount {\n    private LegacyDiscount() {}\n}\n"
+            },
+            {
+              "sourceId": "src-rename-base",
+              "path": "src/main/java/demo/ReceiptNote.java",
+              "startLine": 1,
+              "side": "BASELINE",
+              "text": "package demo;\n\npublic record ReceiptNote(String summary) {}\n"
+            },
+            {
+              "sourceId": "src-rename-work",
+              "path": "src/main/java/demo/AuditNote.java",
+              "startLine": 1,
+              "side": "WORKTREE",
+              "text": "package demo;\n\npublic record AuditNote(String summary) {}\n"
+            },
+            {
+              "sourceId": "src-config-work",
+              "path": "src/main/resources/application.properties",
+              "startLine": 1,
+              "side": "WORKTREE",
+              "text": "demo.currency=USD\ndemo.strictPricing=true\n"
+            },
+            {
+              "sourceId": "src-reverted-base",
+              "path": "src/main/java/demo/TaxRate.java",
+              "startLine": 1,
+              "side": "BASELINE",
+              "text": "package demo;\n\npublic final class TaxRate {\n    public static final int DEFAULT_BPS = 700;\n}\n"
+            },
+            {
+              "sourceId": "src-order-impact-work",
+              "path": "src/main/java/demo/OrderService.java",
+              "startLine": 1,
+              "side": "WORKTREE",
+              "text": "package demo;\n\nimport demo.PriceService;\n\npublic class OrderService {\n    private final PriceService priceService = new PriceService();\n}\n"
             }
           ],
           "criteria": [
@@ -611,7 +1332,466 @@
         }
       ]
     },
-    "scenarios": {}
+    "scenarios": {
+      "success": {
+        "status": 200,
+        "body": [
+          {
+            "reportId": "change-demo",
+            "baselineCommitSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "workingTreeSnapshotId": "tree-demo",
+            "suggestionStatus": "AVAILABLE",
+            "changes": [
+              {
+                "changeId": "change-1",
+                "path": "src/main/java/demo/PriceService.java",
+                "type": "MODIFIED",
+                "layers": [
+                  "STAGED",
+                  "UNSTAGED"
+                ],
+                "sourceRefs": [
+                  "src-price-base",
+                  "src-price-work"
+                ]
+              },
+              {
+                "changeId": "change-2",
+                "path": "src/main/java/demo/LegacyDiscount.java",
+                "type": "DELETED",
+                "layers": [
+                  "COMMITTED"
+                ],
+                "sourceRefs": [
+                  "src-legacy-del-base"
+                ]
+              },
+              {
+                "changeId": "change-3",
+                "path": "src/main/java/demo/AuditNote.java",
+                "oldPath": "src/main/java/demo/ReceiptNote.java",
+                "type": "RENAMED",
+                "layers": [
+                  "STAGED"
+                ],
+                "sourceRefs": [
+                  "src-rename-base",
+                  "src-rename-work"
+                ]
+              },
+              {
+                "changeId": "change-4",
+                "path": "src/main/resources/application.properties",
+                "type": "ADDED",
+                "layers": [
+                  "UNTRACKED"
+                ],
+                "sourceRefs": [
+                  "src-config-work"
+                ]
+              },
+              {
+                "changeId": "change-5",
+                "path": "src/main/java/demo/TaxRate.java",
+                "type": "NO_NET_CHANGE",
+                "layers": [
+                  "COMMITTED",
+                  "UNSTAGED"
+                ],
+                "sourceRefs": [
+                  "src-reverted-base"
+                ]
+              },
+              {
+                "changeId": "change-6",
+                "path": "src/main/resources/logo.bin",
+                "type": "SKIPPED",
+                "skipReason": "BINARY",
+                "layers": [
+                  "UNTRACKED"
+                ],
+                "sourceRefs": []
+              }
+            ],
+            "impacts": [
+              {
+                "impactId": "impact-1",
+                "path": "src/main/java/demo/OrderService.java",
+                "reason": "Explicit import and same-package reference to demo.PriceService (1-hop static Java dependency; excludes reflection or dynamic wiring)",
+                "changeIds": [
+                  "change-1"
+                ],
+                "sourceRefs": [
+                  "src-order-impact-work",
+                  "src-price-work"
+                ]
+              }
+            ],
+            "suggestedChecks": [
+              {
+                "text": "Run unit tests for PriceService negative-value guard and verify OrderService callers handling IllegalArgumentException.",
+                "reason": "PriceService.normalizeCents now rejects negative cents and OrderService depends on PriceService.",
+                "changeIds": [
+                  "change-1"
+                ],
+                "possibleImpactIds": [
+                  "impact-1"
+                ],
+                "sourceRefs": [
+                  "src-price-work",
+                  "src-order-impact-work"
+                ]
+              },
+              {
+                "text": "Review application.properties pricing keys manually before packaging.",
+                "reason": "Configuration file added in untracked worktree without static Java import edges.",
+                "changeIds": [
+                  "change-4"
+                ],
+                "possibleImpactIds": [],
+                "sourceRefs": [
+                  "src-config-work"
+                ]
+              }
+            ],
+            "sources": [
+              {
+                "sourceId": "src-price-base",
+                "path": "src/main/java/demo/PriceService.java",
+                "startLine": 1,
+                "side": "BASELINE",
+                "text": "package demo;\n\npublic class PriceService {\n    public int normalizeCents(int cents) {\n        return cents;\n    }\n}\n"
+              },
+              {
+                "sourceId": "src-price-work",
+                "path": "src/main/java/demo/PriceService.java",
+                "startLine": 1,
+                "side": "WORKTREE",
+                "text": "package demo;\n\npublic class PriceService {\n    public int normalizeCents(int cents) {\n        if (cents < 0) {\n            throw new IllegalArgumentException(\"Negative price\");\n        }\n        return cents;\n    }\n}\n"
+              },
+              {
+                "sourceId": "src-legacy-del-base",
+                "path": "src/main/java/demo/LegacyDiscount.java",
+                "startLine": 1,
+                "side": "BASELINE",
+                "text": "package demo;\n\npublic final class LegacyDiscount {\n    private LegacyDiscount() {}\n}\n"
+              },
+              {
+                "sourceId": "src-rename-base",
+                "path": "src/main/java/demo/ReceiptNote.java",
+                "startLine": 1,
+                "side": "BASELINE",
+                "text": "package demo;\n\npublic record ReceiptNote(String summary) {}\n"
+              },
+              {
+                "sourceId": "src-rename-work",
+                "path": "src/main/java/demo/AuditNote.java",
+                "startLine": 1,
+                "side": "WORKTREE",
+                "text": "package demo;\n\npublic record AuditNote(String summary) {}\n"
+              },
+              {
+                "sourceId": "src-config-work",
+                "path": "src/main/resources/application.properties",
+                "startLine": 1,
+                "side": "WORKTREE",
+                "text": "demo.currency=USD\ndemo.strictPricing=true\n"
+              },
+              {
+                "sourceId": "src-reverted-base",
+                "path": "src/main/java/demo/TaxRate.java",
+                "startLine": 1,
+                "side": "BASELINE",
+                "text": "package demo;\n\npublic final class TaxRate {\n    public static final int DEFAULT_BPS = 700;\n}\n"
+              },
+              {
+                "sourceId": "src-order-impact-work",
+                "path": "src/main/java/demo/OrderService.java",
+                "startLine": 1,
+                "side": "WORKTREE",
+                "text": "package demo;\n\nimport demo.PriceService;\n\npublic class OrderService {\n    private final PriceService priceService = new PriceService();\n}\n"
+              }
+            ],
+            "criteria": [
+              {
+                "acId": "AC-DEMO-01",
+                "revision": 1
+              }
+            ]
+          }
+        ]
+      },
+      "empty": {
+        "status": 200,
+        "body": [
+          {
+            "reportId": "change-empty-demo",
+            "baselineCommitSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "workingTreeSnapshotId": "tree-empty-demo",
+            "suggestionStatus": "NOT_REQUESTED",
+            "suggestionReason": "No analyzable net text changes between baseline commit and worktree; model invocation skipped.",
+            "changes": [],
+            "impacts": [],
+            "suggestedChecks": [],
+            "sources": [],
+            "criteria": [
+              {
+                "acId": "AC-DEMO-01",
+                "revision": 1
+              }
+            ]
+          }
+        ]
+      },
+      "degraded": {
+        "status": 200,
+        "body": [
+          {
+            "reportId": "change-degraded-demo",
+            "baselineCommitSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "workingTreeSnapshotId": "tree-demo",
+            "suggestionStatus": "UNAVAILABLE",
+            "suggestionReason": "MODEL_TIMEOUT: Upstream suggestion service timed out; deterministic Git diff and 1-hop impact facts are preserved.",
+            "changes": [
+              {
+                "changeId": "change-1",
+                "path": "src/main/java/demo/PriceService.java",
+                "type": "MODIFIED",
+                "layers": [
+                  "STAGED",
+                  "UNSTAGED"
+                ],
+                "sourceRefs": [
+                  "src-price-base",
+                  "src-price-work"
+                ]
+              },
+              {
+                "changeId": "change-2",
+                "path": "src/main/java/demo/LegacyDiscount.java",
+                "type": "DELETED",
+                "layers": [
+                  "COMMITTED"
+                ],
+                "sourceRefs": [
+                  "src-legacy-del-base"
+                ]
+              },
+              {
+                "changeId": "change-3",
+                "path": "src/main/java/demo/AuditNote.java",
+                "oldPath": "src/main/java/demo/ReceiptNote.java",
+                "type": "RENAMED",
+                "layers": [
+                  "STAGED"
+                ],
+                "sourceRefs": [
+                  "src-rename-base",
+                  "src-rename-work"
+                ]
+              },
+              {
+                "changeId": "change-4",
+                "path": "src/main/resources/application.properties",
+                "type": "ADDED",
+                "layers": [
+                  "UNTRACKED"
+                ],
+                "sourceRefs": [
+                  "src-config-work"
+                ]
+              },
+              {
+                "changeId": "change-5",
+                "path": "src/main/java/demo/TaxRate.java",
+                "type": "NO_NET_CHANGE",
+                "layers": [
+                  "COMMITTED",
+                  "UNSTAGED"
+                ],
+                "sourceRefs": [
+                  "src-reverted-base"
+                ]
+              },
+              {
+                "changeId": "change-6",
+                "path": "src/main/resources/logo.bin",
+                "type": "SKIPPED",
+                "skipReason": "BINARY",
+                "layers": [
+                  "UNTRACKED"
+                ],
+                "sourceRefs": []
+              }
+            ],
+            "impacts": [
+              {
+                "impactId": "impact-1",
+                "path": "src/main/java/demo/OrderService.java",
+                "reason": "Explicit import and same-package reference to demo.PriceService (1-hop static Java dependency; excludes reflection or dynamic wiring)",
+                "changeIds": [
+                  "change-1"
+                ],
+                "sourceRefs": [
+                  "src-order-impact-work",
+                  "src-price-work"
+                ]
+              }
+            ],
+            "suggestedChecks": [],
+            "sources": [
+              {
+                "sourceId": "src-price-base",
+                "path": "src/main/java/demo/PriceService.java",
+                "startLine": 1,
+                "side": "BASELINE",
+                "text": "package demo;\n\npublic class PriceService {\n    public int normalizeCents(int cents) {\n        return cents;\n    }\n}\n"
+              },
+              {
+                "sourceId": "src-price-work",
+                "path": "src/main/java/demo/PriceService.java",
+                "startLine": 1,
+                "side": "WORKTREE",
+                "text": "package demo;\n\npublic class PriceService {\n    public int normalizeCents(int cents) {\n        if (cents < 0) {\n            throw new IllegalArgumentException(\"Negative price\");\n        }\n        return cents;\n    }\n}\n"
+              },
+              {
+                "sourceId": "src-legacy-del-base",
+                "path": "src/main/java/demo/LegacyDiscount.java",
+                "startLine": 1,
+                "side": "BASELINE",
+                "text": "package demo;\n\npublic final class LegacyDiscount {\n    private LegacyDiscount() {}\n}\n"
+              },
+              {
+                "sourceId": "src-rename-base",
+                "path": "src/main/java/demo/ReceiptNote.java",
+                "startLine": 1,
+                "side": "BASELINE",
+                "text": "package demo;\n\npublic record ReceiptNote(String summary) {}\n"
+              },
+              {
+                "sourceId": "src-rename-work",
+                "path": "src/main/java/demo/AuditNote.java",
+                "startLine": 1,
+                "side": "WORKTREE",
+                "text": "package demo;\n\npublic record AuditNote(String summary) {}\n"
+              },
+              {
+                "sourceId": "src-config-work",
+                "path": "src/main/resources/application.properties",
+                "startLine": 1,
+                "side": "WORKTREE",
+                "text": "demo.currency=USD\ndemo.strictPricing=true\n"
+              },
+              {
+                "sourceId": "src-reverted-base",
+                "path": "src/main/java/demo/TaxRate.java",
+                "startLine": 1,
+                "side": "BASELINE",
+                "text": "package demo;\n\npublic final class TaxRate {\n    public static final int DEFAULT_BPS = 700;\n}\n"
+              },
+              {
+                "sourceId": "src-order-impact-work",
+                "path": "src/main/java/demo/OrderService.java",
+                "startLine": 1,
+                "side": "WORKTREE",
+                "text": "package demo;\n\nimport demo.PriceService;\n\npublic class OrderService {\n    private final PriceService priceService = new PriceService();\n}\n"
+              }
+            ],
+            "criteria": [
+              {
+                "acId": "AC-DEMO-01",
+                "revision": 1
+              }
+            ]
+          }
+        ]
+      },
+      "legacy": {
+        "status": 200,
+        "body": [
+          {
+            "reportId": "change-legacy-02",
+            "baselineCommitSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "workingTreeSnapshotId": "tree-legacy-02",
+            "changes": [
+              {
+                "changeId": "change-legacy-1",
+                "path": "src/main/java/demo/Price.java",
+                "type": "MODIFIED",
+                "layers": [
+                  "UNSTAGED"
+                ],
+                "sourceRefs": [
+                  "src-legacy-unarchived-1"
+                ]
+              }
+            ],
+            "impacts": [
+              {
+                "impactId": "impact-legacy-1",
+                "path": "src/main/java/demo/Order.java",
+                "reason": "Imports Price",
+                "sourceRefs": [
+                  "src-legacy-unarchived-1"
+                ]
+              }
+            ],
+            "suggestedChecks": [
+              {
+                "text": "Confirm negative price validation",
+                "sourceRefs": [
+                  "src-legacy-unarchived-1"
+                ]
+              }
+            ]
+          },
+          {
+            "reportId": "change-legacy-02-archived",
+            "baselineCommitSha": "cccccccccccccccccccccccccccccccccccccccc",
+            "workingTreeSnapshotId": "tree-legacy-02-archived",
+            "changes": [
+              {
+                "changeId": "change-legacy-2",
+                "path": "src/main/java/demo/Price.java",
+                "type": "MODIFIED",
+                "layers": [
+                  "COMMITTED"
+                ],
+                "sourceRefs": [
+                  "src-price-1"
+                ]
+              }
+            ],
+            "impacts": [
+              {
+                "impactId": "impact-legacy-2",
+                "path": "src/main/java/demo/Order.java",
+                "reason": "Imports Price",
+                "sourceRefs": [
+                  "src-price-1"
+                ]
+              }
+            ],
+            "suggestedChecks": [
+              {
+                "text": "Confirm negative price validation",
+                "sourceRefs": [
+                  "src-price-1"
+                ]
+              }
+            ],
+            "sources": [
+              {
+                "sourceId": "src-price-1",
+                "path": "src/main/java/demo/Price.java",
+                "startLine": 1,
+                "text": "package demo;"
+              }
+            ]
+          }
+        ]
+      }
+    }
   },
   {
     "path": "/api/projects/{projectId}/drafts",
