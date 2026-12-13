@@ -12,6 +12,43 @@ import static org.junit.jupiter.api.Assertions.*;
 import static edu.devcheck.desktop.Api.JSON;
 
 class ApiTest {
+    @Test void uploadTimeoutLooksUpOnlyTheCommittedRunWithoutReauthorizing() throws Exception {
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);
+        var posts = new java.util.concurrent.atomic.AtomicInteger();
+        var gets = new java.util.concurrent.atomic.AtomicInteger();
+        var leaked = new java.util.concurrent.atomic.AtomicBoolean();
+        var run = new edu.devcheck.local.MavenRunner.Run("run-42","s","a","a","a","b","b",true,0,
+                "FINISHED",java.util.List.of(),java.util.List.of(),null,null);
+        String base="/projects/p";
+        server.createContext("/api"+base+"/runs", e -> {
+            try(e) {
+                e.getRequestBody().readAllBytes();
+                posts.incrementAndGet();
+                try { Thread.sleep(750); } catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); }
+            }
+        });
+        server.createContext("/api"+base+"/acceptance-reports", e -> {
+            try(e) {
+                if (!"GET".equals(e.getRequestMethod()) || !"runId=run-42".equals(e.getRequestURI().getQuery())
+                        || e.getRequestHeaders().keySet().stream().anyMatch(k -> k.toLowerCase(java.util.Locale.ROOT)
+                                .startsWith("x-devcheck-model-"))) leaked.set(true);
+                String id = gets.incrementAndGet()==1 ? "run-42" : "other";
+                byte[] data = JSON.writeValueAsBytes(java.util.List.of(java.util.Map.of("runId",id,"snapshotId","s")));
+                e.sendResponseHeaders(200,data.length);
+                e.getResponseBody().write(data);
+            }
+        });
+        server.start();
+        try {
+            var api = new Api(server.getAddress().getPort(),false,java.time.Duration.ofMillis(450));
+            var consent = new Api.Consent(null,()->true);
+            assertEquals("run-42",api.submitRun(base,run,consent).at("/0/runId").asText());
+            assertThrows(IOException.class,()->api.submitRun(base,run,consent));
+            assertEquals(2,posts.get());
+            assertEquals(2,gets.get());
+            assertFalse(leaked.get());
+        } finally { server.stop(0); }
+    }
     @Test void historyRequiresEveryBinding(@TempDir Path dir) throws Exception {
         Files.writeString(dir.resolve("pom.xml"),"<project><artifactId>sample</artifactId></project>");
         Workspace ws=new Workspace(dir);

@@ -27,4 +27,9 @@ find_jdk() {
 find_jdk
 # Finder starts with a minimal PATH. Include common Docker Desktop/Homebrew locations.
 export PATH="$JAVA_HOME/bin:$PATH:/usr/local/bin:/opt/homebrew/bin:$HOME/.docker/bin:/Applications/Docker.app/Contents/Resources/bin"
-exec sh ./mvnw -q -B -ntp -pl devcheck-it -am integration-test -Pdev-env,integration -DskipTests -DskipITs -Dexec.args=launch
+unset DEV_CHECK_SESSION_SECRET
+(
+    unset DEV_CHECK_MODEL_KEY DEV_CHECK_MODEL_PROFILE
+    exec sh ./mvnw -q -B -ntp -pl devcheck-it,devcheck-desktop -am pre-integration-test -Plauncher,integration,desktop -DskipTests -Ddc.prepare=true
+)
+exec "$JAVA_HOME/bin/java" -cp 'devcheck-it/target/classes:devcheck-it/target/launcher-lib/*' edu.devcheck.it.env.DevCheckRuntimeHarness launch

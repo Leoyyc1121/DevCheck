@@ -10,11 +10,17 @@ fi
 
 cd "${REPO_ROOT}"
 ACTION="${1:-status}"
-PROFILES="dev-env"
-
-if [[ "${ACTION}" == "start" || "${ACTION}" == "restart" ]]; then
-    PROFILES="${PROFILES},integration"
+PROFILES="launcher"
+if [[ "$ACTION" == "start" || "$ACTION" == "restart" ]]; then
+    PROFILES="launcher,integration"
 fi
-
-exec ./mvnw -B -ntp -pl devcheck-it -am integration-test -P"${PROFILES}" \
-    -DskipTests -DskipITs -Dexec.args="$*"
+unset DEV_CHECK_SESSION_SECRET
+(
+    unset DEV_CHECK_MODEL_KEY DEV_CHECK_MODEL_PROFILE
+    exec ./mvnw -B -ntp -pl devcheck-it -am pre-integration-test -P"$PROFILES" -DskipTests
+)
+sep=:
+case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) sep=';' ;; esac
+java_bin=java
+if [[ -n "${JAVA_HOME:-}" ]]; then java_bin="$JAVA_HOME/bin/java"; fi
+exec "$java_bin" -cp "devcheck-it/target/classes${sep}devcheck-it/target/launcher-lib/*" edu.devcheck.it.env.DevCheckRuntimeHarness "$@"

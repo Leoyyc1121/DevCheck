@@ -18,6 +18,52 @@ import static org.junit.jupiter.api.Assertions.*;
 class DevCheckLauncherTest {
     @TempDir Path home;
 
+    @Test void oneClickKeepsBackendCredentialsOutOfTheBuild() throws Exception {
+        // Exercise the actual host script with a marker-only wrapper and an isolated runtime probe.
+        boolean win = DevCheckLauncher.WINDOWS;
+        String entry = win ? "Start-DevCheck.cmd" : "Start-DevCheck.command";
+        Path root = Path.of("").toAbsolutePath();
+        if (!Files.exists(root.resolve(entry))) root = root.getParent();
+        Files.copy(root.resolve(entry),home.resolve(entry));
+        String wrapper = win
+                ? "@echo off\r\nif defined DEV_CHECK_MODEL_KEY exit /b 41\r\n"
+                  + "if defined DEV_CHECK_MODEL_PROFILE exit /b 42\r\nif defined DEV_CHECK_SESSION_SECRET exit /b 43\r\n"
+                  + "echo ok>build.ok\r\nexit /b 0\r\n"
+                : "#!/bin/sh\n[ -z \"$DEV_CHECK_MODEL_KEY$DEV_CHECK_MODEL_PROFILE$DEV_CHECK_SESSION_SECRET\" ] || exit 41\ntouch build.ok\n";
+        Files.writeString(home.resolve(win ? "mvnw.cmd" : "mvnw"),wrapper);
+        var source = Files.writeString(home.resolve("DevCheckRuntimeHarness.java"),"""
+                package edu.devcheck.it.env;
+                public class DevCheckRuntimeHarness {
+                    public static void main(String[] args) {
+                        if (!"launch".equals(args[0]) || !"synthetic".equals(System.getenv("DEV_CHECK_MODEL_KEY"))
+                                || !"profile".equals(System.getenv("DEV_CHECK_MODEL_PROFILE"))
+                                || System.getenv("DEV_CHECK_SESSION_SECRET")!=null) System.exit(44);
+                    }
+                }
+                """);
+        Path classes = Files.createDirectories(home.resolve("devcheck-it/target/classes"));
+        assertEquals(0,javax.tools.ToolProvider.getSystemJavaCompiler().run(null,null,null,
+                "-proc:none","-d",classes.toString(),source.toString()));
+        var cmd = win ? new ProcessBuilder("cmd.exe","/d","/c",entry) : new ProcessBuilder("sh",entry);
+        cmd.environment().putAll(Map.of("JAVA_HOME",System.getProperty("java.home"),
+                "DEV_CHECK_MODEL_KEY","synthetic","DEV_CHECK_MODEL_PROFILE","profile",
+                "DEV_CHECK_SESSION_SECRET","expired","DEV_CHECK_NONINTERACTIVE","1"));
+        var process = cmd.directory(home.toFile()).redirectErrorStream(true).start();
+        try {
+            assertTrue(process.waitFor(30,java.util.concurrent.TimeUnit.SECONDS));
+            assertEquals(0,process.exitValue());
+            assertTrue(Files.isRegularFile(home.resolve("build.ok")));
+        } finally { process.destroyForcibly(); }
+    }
+
+    @Test void modelVariablesAreRemovedFromNonServerChildren() {
+        var env = new java.util.HashMap<>(Map.of("DEV_CHECK_MODEL_KEY", "synthetic",
+                "DEV_CHECK_MODEL_PROFILE", "deepseek-flash", "Dev_Check_Model_Key", "mixedCase",
+                "DEV_CHECK_SESSION_SECRET","expired", "PATH", "tools"));
+        DevCheckLauncher.clearModelEnvironment(env);
+        assertEquals(Map.of("PATH","tools"),env);
+    }
+
     @Test void protectedKeySurvivesRelaunchAndNeverResetsExistingData() throws Exception {
         assertThrows(IOException.class, () -> LocalDatabase.localPassword(home,true));
         String first = LocalDatabase.localPassword(home,false);

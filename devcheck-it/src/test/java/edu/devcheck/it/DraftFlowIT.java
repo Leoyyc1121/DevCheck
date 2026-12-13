@@ -17,6 +17,7 @@ class DraftFlowIT {
     @Test void realStorageAndHttpModelDouble() throws Exception {
         var model = HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);
         var count = new AtomicInteger();
+        var malformed = new java.util.concurrent.atomic.AtomicBoolean();
         var json = new ObjectMapper();
         model.createContext("/chat/completions", exchange -> {
             try (exchange) {
@@ -29,7 +30,8 @@ class DraftFlowIT {
                 }
                 var answer = Map.of("acId","AC1","snapshotId",data.path("snapshotId").asText(),
                         "relativeTestPath","src/test/java/PriceTest.java","sourceRefs",List.of("source1"),
-                        "code","import org.junit.jupiter.api.Test; class PriceTest { @Test void price() {} }");
+                        "code",malformed.get() ? "class PriceTest { /* @Test */ }"
+                                : "import org.junit.jupiter.api.Test; class PriceTest { @Test void price() {} }");
                 byte[] bytes = json.writeValueAsBytes(Map.of("choices",List.of(Map.of("message",
                         Map.of("content",json.writeValueAsString(answer))))));
                 exchange.sendResponseHeaders(200,bytes.length);
@@ -89,11 +91,21 @@ class DraftFlowIT {
                             "%"+marker+"%"));
                 }
                 assertFalse(java.nio.file.Files.readString(harness.serverLogPath()).contains(marker));
+                malformed.set(true);
+                var invalid = new HashMap<String,Object>(body);
+                invalid.put("idempotencyKey","invalid-"+UUID.randomUUID());
+                String invalidId = http.postJson(route,schema,invalid,headers,202).path("jobId").asText();
+                var rejected = http.pollJobUntilTerminal(invalidId,Duration.ofSeconds(35));
+                assertEquals("FAILED", rejected.path("status").asText());
+                assertEquals("INVALID_DRAFT", rejected.at("/error/code").asText());
+                assertFalse(rejected.hasNonNull("draft"));
+                assertEquals(2,http.get(path+"/drafts",tpl+"/drafts",200).size());
+                assertEquals(3,count.get());
                 harness.restartWildFly(settings);
                 http.postRaw(route,schema,payload,auth,400);
                 assertEquals(job,http.postJson(route,schema,body,headers,202).path("jobId").asText());
                 assertEquals(result.path("draft"),http.get(path+"/drafts",tpl+"/drafts",200).get(0));
-                assertEquals(2,count.get());
+                assertEquals(3,count.get());
             }
         } finally { model.stop(0); }
     }

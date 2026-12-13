@@ -41,6 +41,10 @@ import java.util.Optional;
 public class TestRunRepository {
     public static final int MAX_TOTAL_REPORT_BYTES = 10 * 1024 * 1024;
 
+    // Leave time for DB writes and the response within the desktop's 45 s request timeout.
+    private static final int EXPLANATION_BUDGET_SECONDS = 25;
+    protected Instant now() { return Instant.now(); }
+
     private TransactionRunner tx;
     private AcceptanceReportRepository acceptanceReportRepository;
     private AuditEventRepository auditEventRepository;
@@ -65,6 +69,7 @@ public class TestRunRepository {
     }
 
     public List<AcceptanceReportDto> submitRun(String projectId, TestRunDto input, EvidenceExplanation authorized) {
+        Instant deadline = now().plusSeconds(EXPLANATION_BUDGET_SECONDS);
         if ((input.startedAt() == null) != (input.endedAt() == null)
                 || (input.startedAt() != null && input.endedAt().isBefore(input.startedAt()))) {
             throw DevCheckApiException.invalidInput("Expected a valid startedAt/endedAt pair");
@@ -253,8 +258,9 @@ public class TestRunRepository {
         if (!created.isEmpty()) {
             java.util.Optional.ofNullable(authorized).or(handlerRegistry::evidenceExplanation).ifPresent(provider -> {
                 for (int index = 0; index < created.size(); index++) {
+                    if (!now().isBefore(deadline) || Thread.currentThread().isInterrupted()) break;
                     AcceptanceReportDto report = committed.get(index);
-                    committed.set(index, explainAfterCommit(created.get(index), report, provider));
+                    committed.set(index, explainAfterCommit(created.get(index), report, provider, deadline));
                 }
             });
         }
@@ -262,11 +268,12 @@ public class TestRunRepository {
     }
 
     private AcceptanceReportDto explainAfterCommit(String id, AcceptanceReportDto report,
-                                                   EvidenceExplanation provider) {
+                                                   EvidenceExplanation provider, Instant deadline) {
         try {
             var facts = new EvidenceExplanation.Facts(report.acId(), report.snapshotId(), report.runId(),
                     AcceptanceStatus.valueOf(report.status()), report.reasonCodes(), report.evidenceIds());
-            var explanation = provider.explain(facts);
+            var explanation = provider.explain(facts, deadline);
+            if (!now().isBefore(deadline)) return report;
             if (explanation == null || explanation.text() == null || explanation.text().isBlank()
                     || !facts.evidenceIds().containsAll(explanation.evidenceIds())) {
                 return report;

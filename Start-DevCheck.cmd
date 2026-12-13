@@ -13,7 +13,16 @@ if not defined DC_JDK (
 )
 set "JAVA_HOME=%DC_JDK%"
 set "PATH=%JAVA_HOME%\bin;%PATH%"
-call mvnw.cmd -q -B -ntp -pl devcheck-it -am integration-test -Pdev-env,integration -DskipTests -DskipITs -Dexec.args=launch
+rem Keep backend credentials out of Maven and its plugins. Restore only for the runtime.
+setlocal
+set "DEV_CHECK_MODEL_KEY="
+set "DEV_CHECK_MODEL_PROFILE="
+set "DEV_CHECK_SESSION_SECRET="
+call mvnw.cmd -q -B -ntp -pl devcheck-it,devcheck-desktop -am pre-integration-test -Plauncher,integration,desktop -DskipTests -Ddc.prepare=true
+if errorlevel 1 goto :failed
+endlocal
+set "DEV_CHECK_SESSION_SECRET="
+"%JAVA_HOME%\bin\java.exe" -cp "devcheck-it\target\classes;devcheck-it\target\launcher-lib\*" edu.devcheck.it.env.DevCheckRuntimeHarness launch
 if errorlevel 1 goto :failed
 popd
 exit /b 0

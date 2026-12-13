@@ -52,6 +52,7 @@
     <profiles>
         <profile>
             <id>desktop</id>
+            <properties><dc.prepare>false</dc.prepare></properties>
             <build>
                 <plugins>
                     <plugin>
@@ -66,6 +67,7 @@
                                     <executable>${java.home}/bin/java</executable>
                                     <arguments>
                                         <argument>-Ddc.maven.home=${maven.home}</argument>
+                                        <argument>-Ddc.prepare=${dc.prepare}</argument>
                                         <argument>-classpath</argument><classpath/>
                                         <argument>edu.devcheck.desktop.Launcher</argument>
                                     </arguments>
