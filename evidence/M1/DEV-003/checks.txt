@@ -103,3 +103,44 @@ DevCheck is already running or starting. Check the existing window.
 [INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0
 [INFO] BUILD SUCCESS
 [INFO] Finished at: 2026-12-13T14:18:01+08:00
+
+[PR #13 | 2026-12-13 UTC+8 | b453b50582d90d75bea9851df45d801633625717 | Windows 11 | Temurin 25.0.4.1]
+[.\mvnw.cmd -B -ntp verify | exit 0]
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.187 s -- in edu.devcheck.contracts.ContentHashesTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.883 s -- in edu.devcheck.contracts.ContractSmokeTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 11.56 s -- in edu.devcheck.server.BoundedJobAndAtomicRollbackTest
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.215 s -- in edu.devcheck.server.OpenApiAndDtoValidationTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.011 s -- in edu.devcheck.server.VersionedStorageAndRestContractTest
+[INFO] Tests run: 14, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.487 s -- in edu.devcheck.it.env.DevCheckLauncherTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.121 s -- in edu.devcheck.it.env.DevCheckRuntimeHarnessTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.271 s -- in edu.devcheck.it.env.WildFlyConfigPatcherTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.100 s -- in edu.devcheck.it.support.OpenApiContractValidatorTest
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 51.34 s -- in edu.devcheck.local.WorkspaceTest
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.426 s -- in edu.devcheck.desktop.ApiTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+[INFO] Finished at: 2026-12-13T14:26:48+08:00
+[.\mvnw.cmd -B -ntp -pl devcheck-desktop -am test "-Dtest=WorkbenchIT" "-Dsurefire.failIfNoSpecifiedTests=false" | exit 0]
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 26.43 s -- in edu.devcheck.desktop.WorkbenchIT
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+[INFO] Finished at: 2026-12-13T14:27:30+08:00
+[Read-only HTTP]
+8080 REAL UP, GET /api/projects 200, array=True
+18080 FIXTURE UP, GET /api/projects 200, array=True
+[Archived fixture + real, new fixture, patch and contract checks]
+fixture e781ae07-9021-4df0-ae7c-e77ac9cf889c source/test hashes OK [{'acId': 'AC-DEMO-01', 'revision': 1, 'mappingVersion': 1}]
+fixture TEST-demo.PriceTest.xml c4be8a4756ed8a00b8e73a3c3f1c625ad779cdb7466fda74ec3fa1b676a42a69 OK [('demo.PriceTest', 'rejectsNegative')]
+fixture TEST-demo.ZeroTest.xml 1820d15356a2ff08865b508d6e51d02c851a2c57fa5f64d0ee1bd81e845a993e OK [('demo.ZeroTest', 'acceptsZero')]
+real f7fd7ab3-3e9e-44ca-b7e2-d78c806de1c7 source/test hashes OK [{'acId': 'AC-PRICE-01', 'revision': 2, 'mappingVersion': 2}]
+real TEST-demo.ZeroTest.xml 41c1ea353b6fb3b9712fd88a0b39e2a442a068f6992d5f62e81c0c0acfff0b5e OK [('demo.ZeroTest', 'acceptsZero')]
+fixture eaacf238-31e5-4622-bab2-89085ea3e603 source/test hashes OK [{'acId': 'AC-DEMO-01', 'revision': 1, 'mappingVersion': 1}]
+fixture TEST-demo.PriceTest.xml 5816727977b50220abee9e1afad750c8e69301e0ad2c097846c860fa01dff25a OK [('demo.PriceTest', 'rejectsNegative')]
+fixture TEST-demo.ZeroTest.xml b2c51e7855219ea0aa961654891f005d09b08a5fb327863ea93837f3cca08c82 OK [('demo.ZeroTest', 'acceptsZero')]
+git patch-id --stable d8a42d3 b13849e69a039a891844dbff0e44e3f402ffcbed OK
+git patch-id --stable a83efa8 8c0166d09c64efc02fa595a2e7b485b77f1d9423 OK
+OpenAPI equal outside examples: True

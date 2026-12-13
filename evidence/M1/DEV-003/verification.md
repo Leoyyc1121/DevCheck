@@ -53,3 +53,18 @@ Windows 11 amd64，Temurin 25.0.4.1，编译目标 Java 21，Maven Wrapper 3.9.1
 - 首次运行期间重复启动，第二次进程退出 0，原窗口仍可用。正常关闭测试窗口后启动器退出 0，核对专用容器已停止、数据卷仍存在。第二次完整启动后，对比两次 `pg_control_system()` 的集群标识一致，真实项目列表可读取。保留该窗口供使用。未向用户数据库写入测试项目。
 - Git Bash 下执行 `bash ./Start-DevCheck.command`，成功找到 JDK，进入相同的 Java 启动器并识别已有会话，退出 0。Ubuntu 22.04（WSL）执行 `sh -n ./Start-DevCheck.command` 退出 0，仅有 Java 17 的环境执行 `sh ./Start-DevCheck.command` 明确提示需要 JDK 21，按预期退出 1。原生 macOS、Linux 图形桌面、原生 Docker 路径及外部 PostgreSQL 的完整启动尚未实测。
 - `.\mvnw.cmd -B -ntp verify` 退出 0，36 项常规测试全部通过，含 [3 项启动器回归](../../../devcheck-it/src/test/java/edu/devcheck/it/env/DevCheckLauncherTest.java)，覆盖已有口令保留、外部 PostgreSQL 参数、健康检查及错误端口拒绝。前文 33 项和图形测试属于初次交付，本轮未重跑完整图形回归。M4 Compose 容器化仍按原计划验收。
+
+## PR 13 技术复核
+
+2026-12-13，负责人要求检验并通过本人提交的 [PR #13](https://github.com/Leoyyc1121/DevCheck/pull/13)。Codex 对照 [Issue #2](https://github.com/Leoyyc1121/DevCheck/issues/2) 的 7 项完成条件及[上表 11 项 AC](#ac-对照)，复核从 `392e278` 到 [b453b50](https://github.com/Leoyyc1121/DevCheck/commit/b453b50582d90d75bea9851df45d801633625717) 的变更。**DEV-003 独立技术复核通过，未发现阻塞合并的问题。** 本轮只补复核文档和证据，保留原有断言。
+
+| 复核对象 | 方法与结论 |
+| --- | --- |
+| 项目、路径、版本与映射 | 对照 Workspace、Review、Api 与 Workbench 的实现和测试。无 pom 的目录、根外链接、过期批准和版本不匹配会被拒绝。对比基线与本次 OpenAPI，移除 example、examples 后结构相同。 |
+| 草稿与副作用 | 阅读固定样例的 `PriceTest#rejectsNegative`，它断言构造 `Price(-1)` 会抛出 `IllegalArgumentException`。原有 `ZeroTest#acceptsZero` 单独覆盖零值边界。图形回归验证拒绝与取消不落盘、批准后写入、取消覆盖、取消运行不生成 target，以及异步超时和越界拦截。 |
+| 本机运行、证据与 Git | 复跑旧报告隔离、编译失败、异常 XML、进程树取消、快照变更和真实临时仓库分支解析。对两份归档和本轮 FIXTURE 的 `run.json` 分别检查时间、退出码及前后清单摘要。共 5 份 XML 的原始字节与各自运行包正文一致，重算 SHA-256 全部匹配。 |
+| 启动器、后端与交付记录 | 复跑 3 项启动器测试。只读检查 8080 REAL 与 18080 FIXTURE 的 `/api/health/ready` 均为 UP，两端 `/api/projects` 均返回 HTTP 200 数组。分别用 `git patch-id --stable` 对比两个实现提交及其归档补丁，均一致。 |
+
+Windows 11、Temurin 25.0.4.1 下执行 `.\mvnw.cmd -B -ntp verify`，36 项通过。按上文命令单独运行 FIXTURE 模式 `WorkbenchIT`，2 项通过。两次均退出 0，失败、错误、跳过均为 0。详见 [checks.txt 末尾的 PR #13 记录](checks.txt)。
+
+真实后端的建项、修订、映射、409 和 503 沿用前次独立测试库记录，本轮未向正在使用的数据库写入测试数据。固定样例三态只证明界面展示。负责人授权通过本人 PR，GitHub 上的 AI 复核记录与 `part2` 亲自审阅是两项不同的记录。后者和 M1 同版本集成验收仍待完成，跨平台实测范围见上节。

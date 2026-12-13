@@ -24,7 +24,7 @@
 
 ## 发布与领取
 
-基座已推送到公开的 [GitHub 仓库](https://github.com/Leoyyc1121/DevCheck)。11 个实施任务已挂入 [M1–M5](https://github.com/Leoyyc1121/DevCheck/milestones)。M1 的 DEV-002 已合并，DEV-003 已完成独立技术检查，等待 part2 复核。后续任务标记为 `waiting-for-milestone`。
+基座已推送到公开的 [GitHub 仓库](https://github.com/Leoyyc1121/DevCheck)。11 个实施任务已挂入 [M1–M5](https://github.com/Leoyyc1121/DevCheck/milestones)。M1 的 DEV-002 已合并，DEV-003 已通过 [PR #13 技术复核](../evidence/M1/DEV-003/verification.md#pr-13-技术复核)，等待 part2 人工复核及 M1 阶段验收。后续任务标记为 `waiting-for-milestone`。
 
 1. 仓库负责人进入 [Settings → Collaborators](https://github.com/Leoyyc1121/DevCheck/settings/access)，用 **Add people** 邀请组员。组员接受邀请后，可领取 Issue 和推送工作分支。
 2. 组员打开 [可领取的 Issue](https://github.com/Leoyyc1121/DevCheck/issues?q=is%3Aissue%20is%3Aopen%20label%3Aready)，按自己的 `part1`–`part4` 标签筛选，在 **Assignees** 选自己，再从 `main` 创建 `feature/dev-xxx-short-name` 分支。
@@ -233,7 +233,7 @@ M2的AI、证据工作包可各自注册处理器和复用仓储；不需要补�
 
 **完成桌面验收工作流与本地受控执行能力**
 
-- 状态：IN_REVIEW（独立技术检查通过，等待 part2 人工复核和 M1 阶段验收）
+- 状态：VERIFIED（独立技术检查及 PR #13 技术复核通过，part2 人工复核和 M1 阶段验收待记录）
 - 执行者：领取成员，可使用 AI 实施与验证
 - 实施人：`part1`。复核人：`part2`。
 - Milestone：M1
@@ -297,6 +297,7 @@ M2已有完整调用界面、人工审核/映射、真实本地执行与报告�
 - [实施提交 d8a42d3](https://github.com/Leoyyc1121/DevCheck/commit/d8a42d37771be17058a1936bacca6226a421b1b1) · [Git 补丁](../evidence/M1/DEV-003/d8a42d3.patch) · [测试与 AC 对照](../evidence/M1/DEV-003/verification.md) · [AI 摘要](decisions.md#issue-dev-003)。
 - 14 项独立测试、2 项固定样例图形测试及 2 项真实后端检查均通过。demo 真实执行 Maven，XML 逐份核验 SHA-256。真实服务验证了项目、条件、快照、映射与冲突。未注册的两个处理器返回 HTTP 503。
 - 已追加[通用启动入口](../README.md#一键启动真实工作台)。[后续验证](../evidence/M1/DEV-003/verification.md#追加验证-通用启动入口)记录 36 项常规测试和 Windows 自动连接结果，其他平台验收范围单列。
+- 2026-12-13，负责人授权通过 [PR #13](https://github.com/Leoyyc1121/DevCheck/pull/13)。Codex 在 `b453b50` 复跑 36 项常规测试和 2 项图形测试，全部通过。见[复核范围与证据](../evidence/M1/DEV-003/verification.md#pr-13-技术复核)。
 - `part2` 复核时请实际阅读固定草稿，手动验证拒绝、覆盖确认及运行，核对当次 XML 与摘要后在 PR 记录结论。阶段负责人合并后按 M1 清单核验同一候选版本。模型和三态判定在 DEV-004、DEV-005 接入后验证。
 
 ## DEV-004
