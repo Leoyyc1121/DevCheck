@@ -4,7 +4,7 @@
 
 ## 阶段开工规则
 
-[M1 已验收](../evidence/M1/acceptance.md)，M2 三个 Issue 可并行领取。后续阶段按同一规则放行。判断条件是上阶段**完整关口通过**，包含代码、契约、真实集成、测试替身、环境与下阶段交付检查，不能只看Issue已合并。
+[M1 已验收](../evidence/M1/acceptance.md)，M2 三个 Issue 可独立开发，领取情况以 GitHub 为准。后续阶段按同一规则放行。判断条件是上阶段**完整关口通过**，包含代码、契约、真实集成、测试替身、环境与下阶段交付检查，不能只看Issue已合并。
 
 同阶段没有Issue之间的启动或独立检查依赖。AI可在单个工作包内顺序实施多项子步骤，不再为每个小步骤建Issue。独立开发可用前阶段已交付的固定契约/测试替身；真实功能验收必须接入真实组件，不能用替身替代。
 
@@ -24,7 +24,7 @@
 
 ## 发布与领取
 
-基座已推送到公开的 [GitHub 仓库](https://github.com/Leoyyc1121/DevCheck)。11 个实施任务已挂入 [M1–M5](https://github.com/Leoyyc1121/DevCheck/milestones)。M1 的 DEV-002 和 DEV-003 均已合并。[M1 集成验收](../evidence/M1/acceptance.md)已通过。M2 的 [#3](https://github.com/Leoyyc1121/DevCheck/issues/3)、[#4](https://github.com/Leoyyc1121/DevCheck/issues/4)、[#5](https://github.com/Leoyyc1121/DevCheck/issues/5) 可领取，M3–M5 继续等待各自前一阶段验收。
+基座已推送到公开的 [GitHub 仓库](https://github.com/Leoyyc1121/DevCheck)。11 个实施任务已挂入 [M1–M5](https://github.com/Leoyyc1121/DevCheck/milestones)。M1 的 DEV-002 和 DEV-003 均已合并。[M1 集成验收](../evidence/M1/acceptance.md)已通过。M2 的 [#3](https://github.com/Leoyyc1121/DevCheck/issues/3)、[#4](https://github.com/Leoyyc1121/DevCheck/issues/4)、[#5](https://github.com/Leoyyc1121/DevCheck/issues/5) 以各自的 PR 和验证记录为准，M3–M5 继续等待各自前一阶段验收。
 
 1. 仓库负责人进入 [Settings → Collaborators](https://github.com/Leoyyc1121/DevCheck/settings/access)，用 **Add people** 邀请组员。组员接受邀请后，可领取 Issue 和推送工作分支。
 2. 组员打开 [可领取的 Issue](https://github.com/Leoyyc1121/DevCheck/issues?q=is%3Aissue%20is%3Aopen%20label%3Aready)，按自己的 `part1`–`part4` 标签筛选，在 **Assignees** 选自己，再从 `main` 创建 `feature/dev-xxx-short-name` 分支。
@@ -473,7 +473,7 @@ M3/M4已能获得不可被模型覆盖的真实AC状态、证据与历史；M2�
 
 **完成 Git 工作区差异与可追溯影响事实引擎**
 
-- 状态：READY（M1 已验收，可以领取，实施结果待记录）
+- 状态：VERIFIED（PR #14 复核修正后独立验证通过，M2 集成待验收）
 - 执行者：领取成员，可使用 AI 实施与验证
 - 实施人：`part2`。复核人：`part3`。
 - Milestone：M2
@@ -508,15 +508,15 @@ M1通过；本地文件/快照/Git入口及0.2 变更请求及响应契约已具
 
 ### 完成条件
 
-- [ ] 选定本地分支解析并固定commit SHA，与当前工作区比较，包含基准后已提交、暂存、未暂存、未跟踪的文本变化。
-- [ ] 报告用基准到实际工作树的净变化显示当前状态，同时保留已提交、已暂存、未暂存、未跟踪来源。不同层的改动相互抵消时保留来源事实并标明当前无净变化，避免重复计为当前变化。
-- [ ] 覆盖新增/修改/删除/重命名；重命名不能识别时以删+增保全；二进制/超限/排除项记录跳过原因。
-- [ ] 构造Java包/类/import的一跳可能影响图，输出真实边来源/行或片段；配置文件仅作变化事实与有限建议线索。
-- [ ] 空差异、非法ref、根外路径、符号链接及历史SHA移动有明确结果；不宣称完整调用图或反射/动态配置的完整覆盖。
-- [ ] 核对旧版请求和响应仍可读取，旧数据缺少来源时明确标注无法定位。
-- [ ] 将每层变化与基准至工作树的净结果分开。构造已提交后被还原、暂存后被覆盖、重命名、删除、忽略项和链接样本，核对 `NO_NET_CHANGE`、`SKIPPED` 与 `skipReason`，敏感项不上传。
-- [ ] 交付 `fixtures/git/` 中的重建入口、独立预期清单和可回放请求。重复比较同一仓库时 ID、顺序和摘要稳定。删除能定位基准，影响边有真实依据，不能完整展示时说明原因。
-- [ ] 在 M2 冻结 0.3 样本及 `http-fixtures.json` 的成功、空、降级、旧版历史场景。校验 OpenAPI 兼容性、端到端引用和未知 ID 反例，供 DEV-007/008 同时使用。
+- [x] 选定本地分支解析并固定commit SHA，与当前工作区比较，包含基准后已提交、暂存、未暂存、未跟踪的文本变化。
+- [x] 报告用基准到实际工作树的净变化显示当前状态，同时保留已提交、已暂存、未暂存、未跟踪来源。不同层的改动相互抵消时保留来源事实并标明当前无净变化，避免重复计为当前变化。
+- [x] 覆盖新增/修改/删除/重命名；重命名不能识别时以删+增保全；二进制/超限/排除项记录跳过原因。
+- [x] 构造Java包/类/import的一跳可能影响图，输出真实边来源/行或片段；配置文件仅作变化事实与有限建议线索。
+- [x] 空差异、非法ref、根外路径、符号链接及历史SHA移动有明确结果；不宣称完整调用图或反射/动态配置的完整覆盖。
+- [x] 核对旧版请求和响应仍可读取，旧数据缺少来源时明确标注无法定位。
+- [x] 将每层变化与基准至工作树的净结果分开。构造已提交后被还原、暂存后被覆盖、重命名、删除、忽略项和链接样本，核对 `NO_NET_CHANGE`、`SKIPPED` 与 `skipReason`，敏感项不上传。
+- [x] 交付 `fixtures/git/` 中的重建入口、独立预期清单和可回放请求。重复比较同一仓库时 ID、顺序和摘要稳定。删除能定位基准，影响边有真实依据，不能完整展示时说明原因。
+- [x] 在 M2 冻结 0.3 样本及 `http-fixtures.json` 的成功、空、降级、旧版历史场景。校验 OpenAPI 兼容性、端到端引用和未知 ID 反例，供 DEV-007/008 同时使用。
 
 ### 独立检查方式
 
@@ -544,13 +544,14 @@ M3的变更建议后端与桌面报告页可同时使用真实差异引擎、固
 
 ### 真实完成记录
 
-- 实际改动：未开始
-- 实际检查与结果：未运行
-- entryGate与输入检查：[M1 交接](../evidence/M1/acceptance.md#m2-交接)已通过，领取时复查本地环境。
-- AC满足情况：未验收
-- 真实commit/PR：未产生
-- 人工复核与Milestone接受：未进行
-- 遗留问题：待记录
+- 实际改动：part2 交付 `devcheck-local` 中的 Git 四层差异、快照、来源与一跳分析，`devcheck-contracts` 中的 0.3 契约与 HTTP 替身，另有 `fixtures/git/` 和对应测试。PR 复核后补充换行比较、默认幂等键、旧版跳过数据兼容与四项回归。未改服务端或桌面生产类。
+- 实际检查与结果：初次交付在 macOS 上通过 24 项独立测试及 55 项全仓测试。复核修正后，Windows 运行 `.\mvnw.cmd -B -ntp clean test` 退出码 0，含 contracts 11 项、local 17 项在内的全仓 59 项通过，无失败、错误或跳过。`GitFixtureBuilder --verify fixtures/git` 退出码 0。见 [PR 复核记录](../evidence/M2/DEV-006/verification.md#pr-14-修正复核)、[脱敏输出](../evidence/M2/DEV-006/git-facts-and-test-summary.txt)和 [AI 摘要](decisions.md#issue-dev-006)。
+- entryGate与输入检查：[M1 交接](../evidence/M1/acceptance.md#m2-交接)已通过（基线 `main` `8cc851a`），`Workspace`、`GitBoundary`、`ContentHashes` 与 `0.2` 契约均完备可用，本包不依赖同阶段 `DEV-004`、`DEV-005` 独立完成验证。
+- M3交接样本与摘要：[fixtures/git/README.md](../fixtures/git/README.md)（`59437882a6ae8386e3a386ef120240b332eb9422e8bf8aa81bde3ea757a579e2`）、[fixtures/git/expected-oracle.json](../fixtures/git/expected-oracle.json)（`caf4217de3f3c4e3d7afe92f0e07fa4b8623d8b2dd622a6780a52d18db4a85db`）、[fixtures/git/change-job-request.json](../fixtures/git/change-job-request.json)（`1f73b2227604a0c7957cbb15a1ad8fa6bd82905ad3486c6f38c1f3659bccc152`，`baselineCommitSha = aa6401324ab023dd5d74d8faa2da1712fc9806b0`，`workingTreeSnapshotId = 8515e6fdc4e687118f3aadd1ce4a79bb27722289a07b6e8591e70581c5423c9b`）、[fixtures/git/empty-change-job-request.json](../fixtures/git/empty-change-job-request.json)（`5bf18058f6c3fc660975649faba2501ab1cf168e0a52a12448e193ac4aec1fd0`，`workingTreeSnapshotId = 3bfeedaaa5a30913b0ccb8ccdd77fb94a3525e8d0eca7464b123e07d292e6699`）及 `http-fixtures.json` 冻结的 `success`/`empty`/`degraded`/`legacy`（含 `GET /jobs/{jobId}` 对应 `change*` 场景）均已就绪，供 `DEV-007` 与 `DEV-008` 直接调用。
+- AC满足情况：`AC-02`、`AC-14`、`AC-15`、`AC-16` 在 `DEV-006` 本地 Git 四层差异引擎、1-hop Java 静态影响分析及 `0.3` 契约/替身范围内全部实测通过；服务端变更建议处理器与持久化（`DEV-007`）、JavaFX 变更报告界面与导航（`DEV-008`）按计划在 M3 接入验收。
+- 真实commit/PR：[PR #14](https://github.com/Leoyyc1121/DevCheck/pull/14) 关联 #5，保留 part2 实现 `44b462f` 及证据 `02e03b2`，追加修正 `93fcd34`。见[原实现补丁](../evidence/M2/DEV-006/44b462f.patch)和[修正补丁](../evidence/M2/DEV-006/93fcd34.patch)。
+- 人工复核与Milestone接受：项目负责人授权修正后合并。Codex 完成独立技术复核，未代记 part3 人工审核。M2 集成由 part1 另行组织。
+- 遗留问题：本次复现的三个缺陷已修正。DEV-007 的真实变更建议服务和 DEV-008 的桌面报告页仍由 M3 实施。
 
 ## DEV-007
 

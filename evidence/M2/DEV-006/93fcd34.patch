@@ -1,0 +1,544 @@
+commit 93fcd340c0eaa38580e128291e2c34af428e4ae1
+Author:     Leoyyc1121 <182130886+Leoyyc1121@users.noreply.github.com>
+AuthorDate: Sun Dec 13 21:45:50 2026 +0800
+Commit:     Leoyyc1121 <182130886+Leoyyc1121@users.noreply.github.com>
+CommitDate: Sun Dec 13 21:45:50 2026 +0800
+
+    Fix DEV-006 Git EOL comparisons, request identity and legacy skipped facts
+
+    Preserve raw evidence and strict 0.3 writes. Cover clean CRLF checkouts, Git attributes, staged transitions and legacy requests and reports.
+---
+ devcheck-contracts/src/main/resources/openapi.json | 125 +++++++++++++++++++--
+ .../devcheck/contracts/ChangeContract03Test.java   |  45 +++++++-
+ .../main/java/edu/devcheck/local/ChangeSet.java    |  38 +++----
+ .../main/java/edu/devcheck/local/GitAnalyzer.java  |  61 ++++++++++
+ .../test/java/edu/devcheck/local/GitFactsTest.java |  77 +++++++++++++
+ 5 files changed, 310 insertions(+), 36 deletions(-)
+
+diff --git a/devcheck-contracts/src/main/resources/openapi.json b/devcheck-contracts/src/main/resources/openapi.json
+index 5195d1d..86d9c72 100644
+--- a/devcheck-contracts/src/main/resources/openapi.json
++++ b/devcheck-contracts/src/main/resources/openapi.json
+@@ -2182,9 +2182,9 @@
+             "minimum": 1
+           }
+         }
+       },
+-      "ChangeFact": {
++      "StoredChangeFact": {
+         "type": "object",
+         "additionalProperties": false,
+         "required": [
+           "changeId",
+@@ -2237,18 +2237,26 @@
+               "EXCLUDED",
+               "SYMLINK",
+               "UNREADABLE"
+             ],
+-            "description": "Mandatory when type is SKIPPED; must be omitted on non-SKIPPED change facts."
++            "description": "Required for SKIPPED on new writes. Legacy 0.2 records have no skipReason."
+           },
+           "sourceRefs": {
+             "type": "array",
+             "items": {
+               "type": "string",
+               "minLength": 1
+             }
+           }
+-        },
++        }
++      },
++      "ChangeFact": {
++        "description": "New 0.3 fact. SKIPPED requires a reason.",
++        "allOf": [
++          {
++            "$ref": "#/components/schemas/StoredChangeFact"
++          }
++        ],
+         "oneOf": [
+           {
+             "properties": {
+               "type": {
+@@ -2282,8 +2290,81 @@
+             }
+           }
+         ]
+       },
++      "LegacyChangeFields": {
++        "description": "Only the original 0.2 shape may omit skipReason on SKIPPED. Do not mix legacy omissions with 0.3 fields.",
++        "not": {
++          "anyOf": [
++            {
++              "required": [
++                "suggestionStatus"
++              ]
++            },
++            {
++              "required": [
++                "suggestionReason"
++              ]
++            }
++          ]
++        },
++        "properties": {
++          "changes": {
++            "type": "array",
++            "items": {
++              "not": {
++                "required": [
++                  "skipReason"
++                ]
++              }
++            }
++          },
++          "impacts": {
++            "type": "array",
++            "items": {
++              "not": {
++                "required": [
++                  "changeIds"
++                ]
++              }
++            }
++          },
++          "sources": {
++            "type": "array",
++            "items": {
++              "not": {
++                "required": [
++                  "side"
++                ]
++              }
++            }
++          },
++          "suggestedChecks": {
++            "type": "array",
++            "items": {
++              "not": {
++                "anyOf": [
++                  {
++                    "required": [
++                      "reason"
++                    ]
++                  },
++                  {
++                    "required": [
++                      "changeIds"
++                    ]
++                  },
++                  {
++                    "required": [
++                      "possibleImpactIds"
++                    ]
++                  }
++                ]
++              }
++            }
++          }
++        }
++      },
+       "Impact": {
+         "type": "object",
+         "additionalProperties": false,
+         "required": [
+@@ -2351,9 +2432,9 @@
+           },
+           "changes": {
+             "type": "array",
+             "items": {
+-              "$ref": "#/components/schemas/ChangeFact"
++              "$ref": "#/components/schemas/StoredChangeFact"
+             }
+           },
+           "impacts": {
+             "type": "array",
+@@ -2373,9 +2454,24 @@
+               "$ref": "#/components/schemas/CriterionRef"
+             },
+             "description": "Immutable AC revisions selected for change analysis."
+           }
+-        }
++        },
++        "anyOf": [
++          {
++            "properties": {
++              "changes": {
++                "type": "array",
++                "items": {
++                  "$ref": "#/components/schemas/ChangeFact"
++                }
++              }
++            }
++          },
++          {
++            "$ref": "#/components/schemas/LegacyChangeFields"
++          }
++        ]
+       },
+       "Suggestion": {
+         "type": "object",
+         "additionalProperties": false,
+@@ -2461,9 +2557,9 @@
+           },
+           "changes": {
+             "type": "array",
+             "items": {
+-              "$ref": "#/components/schemas/ChangeFact"
++              "$ref": "#/components/schemas/StoredChangeFact"
+             }
+           },
+           "impacts": {
+             "type": "array",
+@@ -2489,9 +2585,24 @@
+             "items": {
+               "$ref": "#/components/schemas/SourceChunk"
+             }
+           }
+-        }
++        },
++        "anyOf": [
++          {
++            "properties": {
++              "changes": {
++                "type": "array",
++                "items": {
++                  "$ref": "#/components/schemas/ChangeFact"
++                }
++              }
++            }
++          },
++          {
++            "$ref": "#/components/schemas/LegacyChangeFields"
++          }
++        ]
+       }
+     }
+   }
+ }
+diff --git a/devcheck-contracts/src/test/java/edu/devcheck/contracts/ChangeContract03Test.java b/devcheck-contracts/src/test/java/edu/devcheck/contracts/ChangeContract03Test.java
+index 848d96f..3823385 100644
+--- a/devcheck-contracts/src/test/java/edu/devcheck/contracts/ChangeContract03Test.java
++++ b/devcheck-contracts/src/test/java/edu/devcheck/contracts/ChangeContract03Test.java
+@@ -75,21 +75,23 @@ class ChangeContract03Test {
+
+         assertEquals(enumNames(DevCheckStates.SourceSide.class),
+                 schemaEnumValues(schemas.path("SourceChunk").path("properties").path("side")));
+         assertEquals(enumNames(DevCheckStates.ChangeType.class),
+-                schemaEnumValues(schemas.path("ChangeFact").path("properties").path("type")));
++                schemaEnumValues(schemas.path("StoredChangeFact").path("properties").path("type")));
+         assertEquals(enumNames(DevCheckStates.ChangeLayer.class),
+-                schemaEnumValues(schemas.path("ChangeFact").path("properties").path("layers").path("items")));
++                schemaEnumValues(schemas.path("StoredChangeFact").path("properties").path("layers").path("items")));
+         assertEquals(enumNames(DevCheckStates.SkipReason.class),
+-                schemaEnumValues(schemas.path("ChangeFact").path("properties").path("skipReason")));
++                schemaEnumValues(schemas.path("StoredChangeFact").path("properties").path("skipReason")));
+         assertEquals(enumNames(DevCheckStates.SuggestionStatus.class),
+                 schemaEnumValues(schemas.path("ChangeReport").path("properties").path("suggestionStatus")));
+
+         // Preserve exact 0.2 required field sets for full backward compatibility
+         assertEquals(Set.of("sourceId", "path", "startLine", "text"),
+                 requiredFields("SourceChunk"));
+         assertEquals(Set.of("changeId", "path", "type", "layers", "sourceRefs"),
+-                requiredFields("ChangeFact"));
++                requiredFields("StoredChangeFact"));
++        assertEquals("#/components/schemas/StoredChangeFact",
++                schemas.path("ChangeFact").path("allOf").path(0).path("$ref").asText());
+         assertEquals(Set.of("impactId", "path", "reason", "sourceRefs"),
+                 requiredFields("Impact"));
+         assertEquals(Set.of("baselineCommitSha", "workingTreeSnapshotId", "idempotencyKey",
+                 "changes", "impacts", "sources"), requiredFields("ChangeJob"));
+@@ -333,8 +335,43 @@ class ChangeContract03Test {
+                 """);
+         assertDoesNotThrow(() -> validateNamedSchema(snapshot02, "SnapshotInput"));
+     }
+
++    @Test
++    void historicalSkippedFactsRemainReadableWithoutWeakeningNewPayloads() throws Exception {
++        ObjectNode legacy = (ObjectNode) JSON.readTree("""
++                {
++                  "baselineCommitSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
++                  "workingTreeSnapshotId": "tree-02",
++                  "idempotencyKey": "legacy-skipped",
++                  "changes": [{
++                    "changeId": "c-skip", "path": "icon.bin", "type": "SKIPPED",
++                    "layers": ["UNTRACKED"], "sourceRefs": []
++                  }],
++                  "impacts": [], "sources": []
++                }
++                """);
++        validateNamedSchema(legacy, "ChangeJob");
++        validateChangeJobIntegrity(legacy);
++        ObjectNode history = legacy.deepCopy();
++        history.remove(List.of("idempotencyKey", "sources"));
++        history.put("reportId", "old-report");
++        history.putArray("suggestedChecks");
++        validateNamedSchema(history, "ChangeReport");
++        validateChangeReportIntegrity(history);
++
++        history.put("suggestionStatus", "NOT_REQUESTED");
++        assertThrows(ContractValidationException.class, () -> validateNamedSchema(history, "ChangeReport"));
++        legacy.withArray("sources").addObject().put("sourceId", "src").put("path", "A.java")
++                .put("startLine", 1).put("text", "class A {}").put("side", "WORKTREE");
++        assertThrows(ContractValidationException.class, () -> validateNamedSchema(legacy, "ChangeJob"));
++        for (ObjectNode body : List.of(legacy, history)) {
++            ((ObjectNode) body.path("changes").get(0)).put("skipReason", "BINARY");
++        }
++        validateNamedSchema(legacy, "ChangeJob");
++        validateNamedSchema(history, "ChangeReport");
++    }
++
+     @Test
+     void enforcesSkippedRequiresSkipReasonAndRejectsInvalidSchemaPayloads() throws Exception {
+         for (DevCheckStates.SkipReason reason : DevCheckStates.SkipReason.values()) {
+             ObjectNode validSkipped = JSON.createObjectNode()
+diff --git a/devcheck-local/src/main/java/edu/devcheck/local/ChangeSet.java b/devcheck-local/src/main/java/edu/devcheck/local/ChangeSet.java
+index 71320bd..e1e2831 100644
+--- a/devcheck-local/src/main/java/edu/devcheck/local/ChangeSet.java
++++ b/devcheck-local/src/main/java/edu/devcheck/local/ChangeSet.java
+@@ -4,8 +4,9 @@ import com.fasterxml.jackson.core.util.DefaultIndenter;
+ import com.fasterxml.jackson.core.util.DefaultPrettyPrinter;
+ import com.fasterxml.jackson.databind.JsonNode;
+ import com.fasterxml.jackson.databind.ObjectMapper;
+ import com.fasterxml.jackson.databind.SerializationFeature;
++import com.fasterxml.jackson.databind.node.ObjectNode;
+ import edu.devcheck.contracts.ContentHashes;
+
+ import java.io.IOException;
+ import java.util.Collections;
+@@ -16,9 +17,8 @@ import java.util.List;
+ import java.util.Map;
+ import java.util.Objects;
+ import java.util.Set;
+ import java.util.TreeMap;
+-import java.util.stream.Collectors;
+
+ /**
+  * Immutable local Git analysis result comparing a pinned {@code baselineCommitSha} to the worktree.
+  * Separates wire-safe change/impact/source facts from local-only sensitive exclusion counts and layer breakdown.
+@@ -131,21 +131,9 @@ public record ChangeSet(
+         return localSensitiveExcludedCounts.values().stream().mapToInt(Integer::intValue).sum();
+     }
+
+     public String deterministicIdempotencyKey(List<DiffFacts.CriterionRef> criteria) {
+-        String criteriaKey = (criteria == null || criteria.isEmpty())
+-                ? ""
+-                : criteria.stream()
+-                        .sorted(Comparator.comparing(DiffFacts.CriterionRef::acId)
+-                                .thenComparingInt(DiffFacts.CriterionRef::revision))
+-                        .map(c -> c.acId() + "@" + c.revision())
+-                        .collect(Collectors.joining(","));
+-        String changeFingerprint = changes.stream()
+-                .map(c -> c.changeId() + ":" + c.type() + ":" + c.path())
+-                .collect(Collectors.joining("|"));
+-        return "chgjob-" + ContentHashes.utf8(
+-                baselineCommitSha + "\0" + workingTreeSnapshotId + "\0" + criteriaKey + "\0" + changeFingerprint)
+-                .substring(0, 24);
++        return toChangeJob(null, criteria).idempotencyKey();
+     }
+
+     public DiffFacts.ChangeJobPayload toChangeJob() {
+         return toChangeJob(null, List.of());
+@@ -157,19 +145,19 @@ public record ChangeSet(
+                 : criteria.stream()
+                         .sorted(Comparator.comparing(DiffFacts.CriterionRef::acId)
+                                 .thenComparingInt(DiffFacts.CriterionRef::revision))
+                         .toList();
+-        String key = (idempotencyKey == null || idempotencyKey.isBlank())
+-                ? deterministicIdempotencyKey(sortedCriteria)
+-                : idempotencyKey;
+-        return new DiffFacts.ChangeJobPayload(
+-                baselineCommitSha,
+-                workingTreeSnapshotId,
+-                key,
+-                changes,
+-                impacts,
+-                sources,
+-                sortedCriteria);
++        String key = idempotencyKey;
++        if (key == null || key.isBlank()) {
++            // Hash exactly the serialized request fields, excluding the key itself and local-only state.
++            var unsigned = new DiffFacts.ChangeJobPayload(baselineCommitSha, workingTreeSnapshotId,
++                    "unsigned", changes, impacts, sources, sortedCriteria);
++            ObjectNode fields = MAPPER.valueToTree(unsigned);
++            fields.remove("idempotencyKey");
++            key = "chgjob-" + ContentHashes.utf8(fields.toString()).substring(0, 24);
++        }
++        return new DiffFacts.ChangeJobPayload(baselineCommitSha, workingTreeSnapshotId, key,
++                changes, impacts, sources, sortedCriteria);
+     }
+
+     public JsonNode toChangeJobJson() throws IOException {
+         return toChangeJobJson(null, List.of());
+diff --git a/devcheck-local/src/main/java/edu/devcheck/local/GitAnalyzer.java b/devcheck-local/src/main/java/edu/devcheck/local/GitAnalyzer.java
+index e9fced0..51955f3 100644
+--- a/devcheck-local/src/main/java/edu/devcheck/local/GitAnalyzer.java
++++ b/devcheck-local/src/main/java/edu/devcheck/local/GitAnalyzer.java
+@@ -180,8 +180,9 @@ public final class GitAnalyzer {
+         Map<String, String> worktreeManifest = new TreeMap<>();
+         Map<String, String> worktreeTexts = new TreeMap<>();
+
+         walkWorktree(root, baselineTree, headTree, indexTree, gitIgnoredEntries, sensitiveByPath, diskEntries);
++        applyGitEolRules(root, diskEntries, baselineTree, indexTree);
+
+         // Populate initial worktreeManifest and worktreeTexts from valid in-scope disk text entries
+         for (Map.Entry<String, DiskEntry> entry : diskEntries.entrySet()) {
+             String path = entry.getKey();
+@@ -960,8 +961,68 @@ public final class GitAnalyzer {
+         }
+         return a.kindCategory() == b.kindCategory() && a.sha().equals(b.sha());
+     }
+
++    /**
++     * Compare the clean Git blob, but keep the bytes, SHA-256 manifest and evidence as read.
++     * Let Git resolve attributes (including nested .gitattributes) without invoking clean filters.
++     * Query only regular CRLF candidates, with literal pathspecs and bounded command lines.
++     */
++    private static void applyGitEolRules(Path root, Map<String, DiskEntry> disk,
++                                         Map<String, GitObj> baseline, Map<String, GitObj> index)
++            throws IOException, InterruptedException {
++        List<String> paths = disk.values().stream()
++                .filter(d -> d.kind() == EntryKind.TEXT && d.text().contains("\r\n"))
++                .map(DiskEntry::path)
++                .filter(p -> baseline.containsKey(p) || index.containsKey(p))
++                .toList();
++        if (paths.isEmpty()) {
++            return;
++        }
++        String config = new String(gitBytes(root, "config", "--default", "false", "--get", "core.autocrlf"),
++                StandardCharsets.UTF_8).strip().toLowerCase(Locale.ROOT);
++        boolean autoCrlf = Set.of("", "true", "yes", "on", "1", "input").contains(config);
++        int next = 0;
++        while (next < paths.size()) {
++            List<String> args = new ArrayList<>(List.of("--literal-pathspecs", "ls-files", "--eol",
++                    "-z", "--cached", "--others", "--exclude-standard", "--"));
++            int length = 0;
++            do {
++                String path = paths.get(next++);
++                args.add(path);
++                length += path.length() + 3;
++            } while (next < paths.size() && length + paths.get(next).length() < 16000);
++            for (String record : splitNullRecords(gitBytes(root, args.toArray(String[]::new)))) {
++                int tab = record.indexOf('\t');
++                if (tab < 0) {
++                    throw new GitAnalysisException("INVALID_INPUT", "无法读取 Git 换行属性");
++                }
++                String path = record.substring(tab + 1);
++                DiskEntry entry = disk.get(path);
++                if (entry == null || entry.kind() != EntryKind.TEXT) {
++                    continue;
++                }
++                // Format: i/<index> w/<worktree> attr/<effective attributes> TAB path.
++                String[] info = record.substring(0, tab).strip().split("\\s+", 3);
++                if (info.length != 3 || !info[2].startsWith("attr/")) {
++                    throw new GitAnalysisException("INVALID_INPUT", "Git 换行属性格式不受支持");
++                }
++                String attr = info[2].substring("attr/".length());
++                if (attr.equals("-text") || (attr.isEmpty() && !autoCrlf)) {
++                    continue;
++                }
++                // Auto conversion preserves binary-like data and blobs already indexed with CRLF.
++                boolean auto = attr.isEmpty() || attr.startsWith("text=auto");
++                if (auto && (info[1].equals("w/-text") || info[0].equals("i/crlf") || info[0].equals("i/mixed"))) {
++                    continue;
++                }
++                byte[] clean = entry.text().replace("\r\n", "\n").getBytes(StandardCharsets.UTF_8);
++                disk.put(path, DiskEntry.text(path, computeGitBlobSha1(clean), entry.sha256(),
++                        entry.text(), entry.byteLength()));
++            }
++        }
++    }
++
+     private static boolean sameGitAndDisk(GitObj git, DiskEntry disk) {
+         if (git == null || disk == null || git.unmerged()) {
+             return false;
+         }
+diff --git a/devcheck-local/src/test/java/edu/devcheck/local/GitFactsTest.java b/devcheck-local/src/test/java/edu/devcheck/local/GitFactsTest.java
+index 3ec280b..685ec96 100644
+--- a/devcheck-local/src/test/java/edu/devcheck/local/GitFactsTest.java
++++ b/devcheck-local/src/test/java/edu/devcheck/local/GitFactsTest.java
+@@ -44,8 +44,85 @@ class GitFactsTest {
+
+     @TempDir
+     Path tempDir;
+
++    private Path initSmallRepo(boolean autoCrlf) throws Exception {
++        Path root = Files.createDirectory(tempDir.resolve("small project"));
++        execGit(root, "init", "-b", "main");
++        execGit(root, "config", "core.autocrlf", Boolean.toString(autoCrlf));
++        execGit(root, "config", "commit.gpgsign", "false");
++        Files.writeString(root.resolve("pom.xml"), "<project><artifactId>test</artifactId></project>\n");
++        execGit(root, "add", ".");
++        execGit(root, "commit", "-m", "single module");
++        return root;
++    }
++
++    @Test
++    void cleanCheckoutAndRealEditRespectGitEolRules() throws Exception {
++        Path root = initSmallRepo(true);
++        Path file = root.resolve("Item.java");
++        Files.writeString(file, "class Item {\n}\n");
++        execGit(root, "add", ".");
++        execGit(root, "commit", "-m", "source");
++        Files.writeString(file, "class Item {\r\n}\r\n");
++        execGit(root, "add", "--renormalize", ".");
++        execGit(root, "diff", "--exit-code", "HEAD");
++        GitAnalyzer analyzer = new GitAnalyzer();
++        assertTrue(analyzer.compareToWorktree(root, "main").changes().isEmpty(),
++                "A clean CRLF checkout must not invent unstaged changes");
++
++        Files.writeString(file, "class Item {\r\n    int count;\r\n}\r\n");
++        var changed = analyzer.compareToWorktree(root, "main").activeNetChanges();
++        assertEquals(1, changed.size());
++        assertEquals(List.of(DiffFacts.Layer.UNSTAGED), changed.getFirst().layers());
++        execGit(root, "add", "Item.java");
++        assertEquals(List.of(DiffFacts.Layer.STAGED),
++                analyzer.compareToWorktree(root, "main").activeNetChanges().getFirst().layers());
++        Files.writeString(file, "class Item {\r\n}\r\n");
++        var restored = analyzer.compareToWorktree(root, "main").changes().getFirst();
++        assertEquals(DiffFacts.ChangeType.NO_NET_CHANGE, restored.type());
++        assertEquals(List.of(DiffFacts.Layer.STAGED, DiffFacts.Layer.UNSTAGED), restored.layers());
++    }
++
++    @Test
++    void attributesOverrideAutoCrlfInBothDirections() throws Exception {
++        Path root = initSmallRepo(false);
++        Files.writeString(root.resolve(".gitattributes"), "*.java text eol=crlf\n*.txt -text\n");
++        Files.writeString(root.resolve("Normalize.java"), "class Normalize {}\n");
++        Files.writeString(root.resolve("Raw.txt"), "literal\n");
++        execGit(root, "add", ".");
++        execGit(root, "commit", "-m", "attributes");
++        Files.writeString(root.resolve("Normalize.java"), "class Normalize {}\r\n");
++        Files.writeString(root.resolve("Raw.txt"), "literal\r\n");
++        var analyzer = new GitAnalyzer();
++        for (String setting : List.of("false", "true")) {
++            execGit(root, "config", "core.autocrlf", setting);
++            assertEquals(List.of("Raw.txt"), analyzer.compareToWorktree(root, "main")
++                    .activeNetChanges().stream().map(DiffFacts.ChangeFact::path).toList());
++        }
++    }
++
++    @Test
++    void stagingAnUnchangedFileChangesTheRequestKeyButRetriesAreStable() throws Exception {
++        Path root = initSmallRepo(false);
++        Files.writeString(root.resolve("Fee.java"), "class Fee {}\n");
++        GitAnalyzer analyzer = new GitAnalyzer();
++        var untracked = analyzer.compareToWorktree(root, "main").toChangeJob();
++        execGit(root, "add", "Fee.java");
++        ChangeSet after = analyzer.compareToWorktree(root, "main");
++        var staged = after.toChangeJob();
++        assertEquals(untracked.workingTreeSnapshotId(), staged.workingTreeSnapshotId());
++        assertEquals(List.of(DiffFacts.Layer.UNTRACKED), untracked.changes().getFirst().layers());
++        assertEquals(List.of(DiffFacts.Layer.STAGED), staged.changes().getFirst().layers());
++        assertNotEquals(untracked.idempotencyKey(), staged.idempotencyKey());
++        assertEquals(staged, analyzer.compareToWorktree(root, "main").toChangeJob());
++        var a = new DiffFacts.CriterionRef("AC-A", 1);
++        var b = new DiffFacts.CriterionRef("AC-B", 1);
++        assertEquals(after.toChangeJob(null, List.of(a, b)), after.toChangeJob(null, List.of(b, a)));
++        assertNotEquals(staged.idempotencyKey(), after.deterministicIdempotencyKey(List.of(a)));
++        assertEquals("explicit", after.toChangeJob("explicit", List.of()).idempotencyKey());
++    }
++
+     @Test
+     void reconstructsFixturesDeterministicallyMatchesOracleCommittedJsonAndOpenApi03() throws Exception {
+         // Guard: repository fixtures/git/ must never contain nested .git directories
+         assertTrue(Files.isDirectory(FIXTURES_GIT_DIR), "fixtures/git directory must exist");

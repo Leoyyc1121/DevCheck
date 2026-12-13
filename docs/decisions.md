@@ -125,9 +125,11 @@ AI 在更新后的版本重跑 39 项常规测试、8 项真实后端测试和 6
 
 ### Issue DEV-006
 
-状态：待开始。
+M1 集成验收放行（主线 `8cc851a`）后，`part2` 领取 [DEV-006](tasks.md#dev-006)（[Issue #5](https://github.com/Leoyyc1121/DevCheck/issues/5)），委托 AI 按 `contracts-03` → `git-engine` → `verifier-006` → `docs-006` 四个职责隔离角色顺序实施与只读门禁复核，变更严格限定在 `devcheck-contracts`、`devcheck-local` 与 `fixtures/git/`，不改动服务端生产 DTO 或桌面界面。团队拒绝了用单次 `git diff HEAD` 近似工作区比较的简化方案，采纳“四层来源追踪（`COMMITTED`、`STAGED`、`UNSTAGED`、`UNTRACKED`）与固定 `baselineCommitSha` 到实际工作树净状态分离”的设计：基准后提交或暂存又在工作区还原的改动记为 `NO_NET_CHANGE`，保留参与层但不计为当前净改动、也不触发影响边；暂存后被工作区新编辑覆盖的改动同时保留两层来源并以基准到最终工作树计算净差异；非敏感跳过项强制携带 `skipReason`（`BINARY`、`OVERSIZE`、`EXCLUDED`、`SYMLINK`、`UNREADABLE`），严禁将不可读或链接项伪装为 `DELETED`；`.env`、密钥凭据文件及命中密钥特征的文本仅在本地 `localSensitiveExcludedCounts` 按原因计数，零路径与零内容外发。
 
-开始后在本节填写 1–3 段摘要。 [工作包](tasks.md#dev-006)
+为让 M3 的 `DEV-007` 与 `DEV-008` 可同时独立开工，团队将 [共享 HTTP 契约](../devcheck-contracts/src/main/resources/openapi.json) 升级为向后兼容的 `0.3.0`，保留全部 `0.2` 必填字段，以可选字段扩展 `SourceChunk.side`（`BASELINE` / `WORKTREE`）、`ChangeFact.skipReason`（以 `oneOf` 约束仅 `SKIPPED` 必填、非 `SKIPPED` 禁用）、`Impact.changeIds`、`ChangeReport.suggestionStatus`（`AVAILABLE` / `UNAVAILABLE` / `NOT_REQUESTED`）与 `Suggestion` 溯源字段，并在 `http-fixtures.json` 冻结成功、空差异、模型降级和 `0.2` 旧版历史四类替身场景；旧数据缺归档 `sources` 时由 `DiffFacts.resolveSourceLocation` 显式返回 `UNLOCATABLE`，缺 `side` 时保留空侧别而不猜测。`ImpactGraph` 采用剥离注释、字符串与文本块的词法扫描分析 `src/main/java` 与 `src/test/java` 的 `package`、顶层类型、显式/静态/通配符 `import` 及同包引用，输出带 `changeIds`、精确行号 `sourceRefs` 与诚实局限说明的一跳可能影响边；配置文件（`application.properties`、`limits.yml`）仅记为直接变化事实与本地线索，不伪造 Java 调用或导入边。多层与空差异样本通过 `GitFixtureBuilder` 在临时目录以固定虚拟身份和 UTC 时间确定性重建，保证 `fixtures/git/` 零嵌套 `.git` 且双次独立重建的 SHA、快照摘要、ID 与 JSON 逐字节一致。
+
+part2 的原始交付见 [44b462f](https://github.com/Leoyyc1121/DevCheck/commit/44b462fee8e4c4b0b6f90ec769d842fe19782c22) 和 [补丁](../evidence/M2/DEV-006/44b462f.patch)，初次独立检查通过 24 项、全仓通过 55 项。负责人随后要求审核 [PR #14](https://github.com/Leoyyc1121/DevCheck/pull/14)。Codex 在 Windows 复现了干净仓库换行误报、暂存前后幂等键相同和旧版跳过记录被拒绝。负责人要求“修正然后合并”，Codex 在原分支[追加修正](https://github.com/Leoyyc1121/DevCheck/commit/93fcd340c0eaa38580e128291e2c34af428e4ae1)，按 Git 属性比较文本，按完整请求计算默认键，区分旧版读取和新版严格输出。新增四项测试先在原版失败，修正后全仓 59 项通过，Git 样本重建相符。见[修正补丁](../evidence/M2/DEV-006/93fcd34.patch)、[复核记录](../evidence/M2/DEV-006/verification.md#pr-14-修正复核)及[脱敏输出](../evidence/M2/DEV-006/git-facts-and-test-summary.txt)。实际人工复核和 M2 集成验收分别记录，本次只确认独立技术检查结果。
 
 ### Issue DEV-007
 

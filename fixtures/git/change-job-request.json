@@ -1,0 +1,281 @@
+{
+  "baselineCommitSha" : "aa6401324ab023dd5d74d8faa2da1712fc9806b0",
+  "workingTreeSnapshotId" : "8515e6fdc4e687118f3aadd1ce4a79bb27722289a07b6e8591e70581c5423c9b",
+  "idempotencyKey" : "fixture-dev006-multilayer-03",
+  "changes" : [
+    {
+      "changeId" : "chg-51371bc4b8b9",
+      "path" : "docs/oversize-report.txt",
+      "type" : "SKIPPED",
+      "layers" : [
+        "UNTRACKED"
+      ],
+      "skipReason" : "OVERSIZE",
+      "sourceRefs" : [ ]
+    },
+    {
+      "changeId" : "chg-5624dad20a10",
+      "path" : "src/main/java/demo/legacy/ObsoleteAudit.java",
+      "type" : "DELETED",
+      "layers" : [
+        "UNSTAGED"
+      ],
+      "sourceRefs" : [
+        "src-122b7a6b22c24669"
+      ]
+    },
+    {
+      "changeId" : "chg-c24e141ea54a",
+      "path" : "src/main/java/demo/pricing/CouponPolicy.java",
+      "type" : "RENAMED",
+      "layers" : [
+        "STAGED"
+      ],
+      "oldPath" : "src/main/java/demo/legacy/LegacyCoupon.java",
+      "sourceRefs" : [
+        "src-14e91f5de56cd0ef",
+        "src-a61e5adc84bc7be8"
+      ]
+    },
+    {
+      "changeId" : "chg-4c067ea0e463",
+      "path" : "src/main/java/demo/pricing/DiscountRule.java",
+      "type" : "MODIFIED",
+      "layers" : [
+        "STAGED",
+        "UNSTAGED"
+      ],
+      "sourceRefs" : [
+        "src-24f954e74900defe",
+        "src-bbcb21f010b6f4b1"
+      ]
+    },
+    {
+      "changeId" : "chg-fc2438e3138c",
+      "path" : "src/main/java/demo/pricing/PriceService.java",
+      "type" : "MODIFIED",
+      "layers" : [
+        "COMMITTED"
+      ],
+      "sourceRefs" : [
+        "src-881aaedf568d7cae",
+        "src-2ae8805a16e9bc6d"
+      ]
+    },
+    {
+      "changeId" : "chg-4cd5fb9570db",
+      "path" : "src/main/java/demo/pricing/PromotionBanner.java",
+      "type" : "ADDED",
+      "layers" : [
+        "UNTRACKED"
+      ],
+      "sourceRefs" : [
+        "src-c943c09292881090"
+      ]
+    },
+    {
+      "changeId" : "chg-2677f737e0d0",
+      "path" : "src/main/java/demo/pricing/TaxRounding.java",
+      "type" : "NO_NET_CHANGE",
+      "layers" : [
+        "COMMITTED",
+        "UNSTAGED"
+      ],
+      "sourceRefs" : [ ]
+    },
+    {
+      "changeId" : "chg-f1a69182afc1",
+      "path" : "src/main/resources/application.properties",
+      "type" : "MODIFIED",
+      "layers" : [
+        "UNSTAGED"
+      ],
+      "sourceRefs" : [
+        "src-e6626ef745fbabd0",
+        "src-b5d341c4ac44b45f"
+      ]
+    },
+    {
+      "changeId" : "chg-fffa1b96bdb4",
+      "path" : "src/main/resources/external-link",
+      "type" : "SKIPPED",
+      "layers" : [
+        "UNTRACKED"
+      ],
+      "skipReason" : "SYMLINK",
+      "sourceRefs" : [ ]
+    },
+    {
+      "changeId" : "chg-c865aedc1d4d",
+      "path" : "src/main/resources/logo.bin",
+      "type" : "SKIPPED",
+      "layers" : [
+        "UNTRACKED"
+      ],
+      "skipReason" : "BINARY",
+      "sourceRefs" : [ ]
+    },
+    {
+      "changeId" : "chg-45c03cc3148c",
+      "path" : "target",
+      "type" : "SKIPPED",
+      "layers" : [
+        "UNTRACKED"
+      ],
+      "skipReason" : "EXCLUDED",
+      "sourceRefs" : [ ]
+    }
+  ],
+  "impacts" : [
+    {
+      "impactId" : "imp-539785c7791f",
+      "path" : "src/main/java/demo/order/CouponCheckout.java",
+      "reason" : "explicit import of demo.legacy.LegacyCoupon (line 3) · 1-hop static Java type/import dependency only (does not claim full call-graph, reflection, or dynamic config coverage)",
+      "changeIds" : [
+        "chg-c24e141ea54a"
+      ],
+      "sourceRefs" : [
+        "src-b88ce01e0bbda996"
+      ]
+    },
+    {
+      "impactId" : "imp-08c7ca2db84b",
+      "path" : "src/main/java/demo/order/OrderService.java",
+      "reason" : "explicit import of demo.pricing.PriceService (line 3) · 1-hop static Java type/import dependency only (does not claim full call-graph, reflection, or dynamic config coverage)",
+      "changeIds" : [
+        "chg-fc2438e3138c"
+      ],
+      "sourceRefs" : [
+        "src-5244ce97b1e62a57"
+      ]
+    },
+    {
+      "impactId" : "imp-8c147e5c32db",
+      "path" : "src/main/java/demo/pricing/InvoiceCalculator.java",
+      "reason" : "same-package reference to demo.pricing.PriceService (line 4) · 1-hop static Java type/import dependency only (does not claim full call-graph, reflection, or dynamic config coverage)",
+      "changeIds" : [
+        "chg-fc2438e3138c"
+      ],
+      "sourceRefs" : [
+        "src-344fe56c948b975b"
+      ]
+    },
+    {
+      "impactId" : "imp-f5dbcaeb5936",
+      "path" : "src/test/java/demo/pricing/PriceServiceTest.java",
+      "reason" : "same-package reference to demo.pricing.PriceService (line 5) · 1-hop static Java type/import dependency only (does not claim full call-graph, reflection, or dynamic config coverage)",
+      "changeIds" : [
+        "chg-fc2438e3138c"
+      ],
+      "sourceRefs" : [
+        "src-37d4d72ac663fcfe"
+      ]
+    }
+  ],
+  "sources" : [
+    {
+      "sourceId" : "src-14e91f5de56cd0ef",
+      "path" : "src/main/java/demo/legacy/LegacyCoupon.java",
+      "startLine" : 1,
+      "text" : "package demo.legacy;\n\npublic class LegacyCoupon {\n    private final String code;\n    private final int offCents;\n\n    public LegacyCoupon(String code, int offCents) {\n        this.code = code;\n        this.offCents = offCents;\n    }\n\n    public String code() {\n        return code;\n    }\n\n    public int offCents() {\n        return offCents;\n    }\n}\n",
+      "side" : "BASELINE"
+    },
+    {
+      "sourceId" : "src-122b7a6b22c24669",
+      "path" : "src/main/java/demo/legacy/ObsoleteAudit.java",
+      "startLine" : 1,
+      "text" : "package demo.legacy;\n\npublic class ObsoleteAudit {\n    public String legacyTag() {\n        return \"LEGACY_V1\";\n    }\n}\n",
+      "side" : "BASELINE"
+    },
+    {
+      "sourceId" : "src-b88ce01e0bbda996",
+      "path" : "src/main/java/demo/order/CouponCheckout.java",
+      "startLine" : 3,
+      "text" : "import demo.legacy.LegacyCoupon;\n\n",
+      "side" : "WORKTREE"
+    },
+    {
+      "sourceId" : "src-5244ce97b1e62a57",
+      "path" : "src/main/java/demo/order/OrderService.java",
+      "startLine" : 3,
+      "text" : "import demo.pricing.PriceService;\n\n",
+      "side" : "WORKTREE"
+    },
+    {
+      "sourceId" : "src-a61e5adc84bc7be8",
+      "path" : "src/main/java/demo/pricing/CouponPolicy.java",
+      "startLine" : 1,
+      "text" : "package demo.pricing;\n\npublic class CouponPolicy {\n    private final String code;\n    private final int offCents;\n\n    public CouponPolicy(String code, int offCents) {\n        this.code = code;\n        this.offCents = offCents;\n    }\n\n    public String code() {\n        return code;\n    }\n\n    public int offCents() {\n        return offCents;\n    }\n}\n",
+      "side" : "WORKTREE"
+    },
+    {
+      "sourceId" : "src-24f954e74900defe",
+      "path" : "src/main/java/demo/pricing/DiscountRule.java",
+      "startLine" : 1,
+      "text" : "package demo.pricing;\n\npublic class DiscountRule {\n    public static final int MAX_PERCENT = 20;\n\n    public boolean allowsPercent(int percent) {\n        return percent >= 0 && percent <= MAX_PERCENT;\n    }\n}\n",
+      "side" : "BASELINE"
+    },
+    {
+      "sourceId" : "src-bbcb21f010b6f4b1",
+      "path" : "src/main/java/demo/pricing/DiscountRule.java",
+      "startLine" : 1,
+      "text" : "package demo.pricing;\n\npublic class DiscountRule {\n    public static final int MAX_PERCENT = 15;\n\n    public boolean allowsPercent(int percent) {\n        return percent >= 0 && percent <= MAX_PERCENT;\n    }\n}\n",
+      "side" : "WORKTREE"
+    },
+    {
+      "sourceId" : "src-344fe56c948b975b",
+      "path" : "src/main/java/demo/pricing/InvoiceCalculator.java",
+      "startLine" : 4,
+      "text" : "    private final PriceService priceService = new PriceService();\n\n",
+      "side" : "WORKTREE"
+    },
+    {
+      "sourceId" : "src-881aaedf568d7cae",
+      "path" : "src/main/java/demo/pricing/PriceService.java",
+      "startLine" : 1,
+      "text" : "package demo.pricing;\n\npublic class PriceService {\n    public int finalPriceCents(int listCents, int discountCents) {\n        if (listCents < 0 || discountCents < 0) {\n            throw new IllegalArgumentException(\"Negative amount\");\n        }\n        return Math.max(0, listCents - discountCents);\n    }\n}\n",
+      "side" : "BASELINE"
+    },
+    {
+      "sourceId" : "src-2ae8805a16e9bc6d",
+      "path" : "src/main/java/demo/pricing/PriceService.java",
+      "startLine" : 1,
+      "text" : "package demo.pricing;\n\npublic class PriceService {\n    private static final int MAX_DISCOUNT_CENTS = 5000;\n\n    public int finalPriceCents(int listCents, int discountCents) {\n        if (listCents < 0 || discountCents < 0 || discountCents > MAX_DISCOUNT_CENTS) {\n            throw new IllegalArgumentException(\"Invalid price or discount cap exceeded\");\n        }\n        return Math.max(0, listCents - discountCents);\n    }\n}\n",
+      "side" : "WORKTREE"
+    },
+    {
+      "sourceId" : "src-c943c09292881090",
+      "path" : "src/main/java/demo/pricing/PromotionBanner.java",
+      "startLine" : 1,
+      "text" : "package demo.pricing;\n\npublic record PromotionBanner(String label, int bonusCents) {\n}\n",
+      "side" : "WORKTREE"
+    },
+    {
+      "sourceId" : "src-e6626ef745fbabd0",
+      "path" : "src/main/resources/application.properties",
+      "startLine" : 1,
+      "text" : "pricing.currency=CNY\npricing.maxDiscountPercent=20\n",
+      "side" : "BASELINE"
+    },
+    {
+      "sourceId" : "src-b5d341c4ac44b45f",
+      "path" : "src/main/resources/application.properties",
+      "startLine" : 1,
+      "text" : "pricing.currency=CNY\npricing.maxDiscountPercent=15\n",
+      "side" : "WORKTREE"
+    },
+    {
+      "sourceId" : "src-37d4d72ac663fcfe",
+      "path" : "src/test/java/demo/pricing/PriceServiceTest.java",
+      "startLine" : 5,
+      "text" : "        PriceService service = new PriceService();\n        if (service.finalPriceCents(1000, 200) != 800) {\n",
+      "side" : "WORKTREE"
+    }
+  ],
+  "criteria" : [
+    {
+      "acId" : "AC-PRICE-01",
+      "revision" : 1
+    }
+  ]
+}

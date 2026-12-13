@@ -1,0 +1,169 @@
+{
+  "fixtureVersion": "0.3.0",
+  "description": "Independent human-auditable expected oracle for DEV-006 multi-layer and clean-baseline Git fixtures.",
+  "baselineBranch": "main",
+  "baselineCommitSha": "aa6401324ab023dd5d74d8faa2da1712fc9806b0",
+  "postBaselineHeadCommitSha": "d42d8de21746226404ee269c177e781fa8b66810",
+  "multiLayerWorkingTreeSnapshotId": "8515e6fdc4e687118f3aadd1ce4a79bb27722289a07b6e8591e70581c5423c9b",
+  "cleanBaselineWorkingTreeSnapshotId": "3bfeedaaa5a30913b0ccb8ccdd77fb94a3525e8d0eca7464b123e07d292e6699",
+  "expectedLayerPaths": {
+    "COMMITTED": [
+      "src/main/java/demo/pricing/PriceService.java",
+      "src/main/java/demo/pricing/TaxRounding.java"
+    ],
+    "STAGED": [
+      "src/main/java/demo/legacy/LegacyCoupon.java",
+      "src/main/java/demo/pricing/CouponPolicy.java",
+      "src/main/java/demo/pricing/DiscountRule.java"
+    ],
+    "UNSTAGED": [
+      "src/main/java/demo/legacy/ObsoleteAudit.java",
+      "src/main/java/demo/pricing/DiscountRule.java",
+      "src/main/java/demo/pricing/TaxRounding.java",
+      "src/main/resources/application.properties"
+    ],
+    "UNTRACKED": [
+      "docs/oversize-report.txt",
+      "src/main/java/demo/pricing/PromotionBanner.java",
+      "src/main/resources/external-link",
+      "src/main/resources/logo.bin",
+      "target"
+    ]
+  },
+  "expectedNetChanges": [
+    {
+      "path": "docs/oversize-report.txt",
+      "type": "SKIPPED",
+      "layers": ["UNTRACKED"],
+      "skipReason": "OVERSIZE",
+      "expectedSourceSides": []
+    },
+    {
+      "path": "src/main/java/demo/legacy/ObsoleteAudit.java",
+      "type": "DELETED",
+      "layers": ["UNSTAGED"],
+      "expectedSourceSides": ["BASELINE"]
+    },
+    {
+      "path": "src/main/java/demo/pricing/CouponPolicy.java",
+      "oldPath": "src/main/java/demo/legacy/LegacyCoupon.java",
+      "type": "RENAMED",
+      "layers": ["STAGED"],
+      "expectedSourceSides": ["BASELINE", "WORKTREE"]
+    },
+    {
+      "path": "src/main/java/demo/pricing/DiscountRule.java",
+      "type": "MODIFIED",
+      "layers": ["STAGED", "UNSTAGED"],
+      "expectedSourceSides": ["BASELINE", "WORKTREE"],
+      "expectedBaselineSnippetContains": "MAX_PERCENT = 20;",
+      "expectedWorktreeSnippetContains": "MAX_PERCENT = 15;"
+    },
+    {
+      "path": "src/main/java/demo/pricing/PriceService.java",
+      "type": "MODIFIED",
+      "layers": ["COMMITTED"],
+      "expectedSourceSides": ["BASELINE", "WORKTREE"],
+      "expectedWorktreeSnippetContains": "MAX_DISCOUNT_CENTS = 5000"
+    },
+    {
+      "path": "src/main/java/demo/pricing/PromotionBanner.java",
+      "type": "ADDED",
+      "layers": ["UNTRACKED"],
+      "expectedSourceSides": ["WORKTREE"]
+    },
+    {
+      "path": "src/main/java/demo/pricing/TaxRounding.java",
+      "type": "NO_NET_CHANGE",
+      "layers": ["COMMITTED", "UNSTAGED"],
+      "expectedSourceSides": []
+    },
+    {
+      "path": "src/main/resources/application.properties",
+      "type": "MODIFIED",
+      "layers": ["UNSTAGED"],
+      "expectedSourceSides": ["BASELINE", "WORKTREE"],
+      "expectedBaselineSnippetContains": "pricing.maxDiscountPercent=20",
+      "expectedWorktreeSnippetContains": "pricing.maxDiscountPercent=15"
+    },
+    {
+      "path": "src/main/resources/external-link",
+      "type": "SKIPPED",
+      "layers": ["UNTRACKED"],
+      "skipReason": "SYMLINK",
+      "expectedSourceSides": []
+    },
+    {
+      "path": "src/main/resources/logo.bin",
+      "type": "SKIPPED",
+      "layers": ["UNTRACKED"],
+      "skipReason": "BINARY",
+      "expectedSourceSides": []
+    },
+    {
+      "path": "target",
+      "type": "SKIPPED",
+      "layers": ["UNTRACKED"],
+      "skipReason": "EXCLUDED",
+      "expectedSourceSides": []
+    }
+  ],
+  "expectedImpacts": [
+    {
+      "path": "src/main/java/demo/order/CouponCheckout.java",
+      "triggeringChangePaths": ["src/main/java/demo/pricing/CouponPolicy.java"],
+      "mechanism": "explicit import",
+      "referencedType": "demo.legacy.LegacyCoupon",
+      "expectedStartLine": 3
+    },
+    {
+      "path": "src/main/java/demo/order/OrderService.java",
+      "triggeringChangePaths": ["src/main/java/demo/pricing/PriceService.java"],
+      "mechanism": "explicit import",
+      "referencedType": "demo.pricing.PriceService",
+      "expectedStartLine": 3
+    },
+    {
+      "path": "src/main/java/demo/pricing/InvoiceCalculator.java",
+      "triggeringChangePaths": ["src/main/java/demo/pricing/PriceService.java"],
+      "mechanism": "same-package reference",
+      "referencedType": "demo.pricing.PriceService",
+      "expectedStartLine": 4
+    },
+    {
+      "path": "src/test/java/demo/pricing/PriceServiceTest.java",
+      "triggeringChangePaths": ["src/main/java/demo/pricing/PriceService.java"],
+      "mechanism": "same-package reference",
+      "referencedType": "demo.pricing.PriceService",
+      "expectedStartLine": 5
+    }
+  ],
+  "expectedLocalSensitiveExcludedCounts": {
+    "ENV_FILE": 1,
+    "SECRET_CONTENT": 1
+  },
+  "negativeAssertions": {
+    "forbiddenWireSubstrings": [
+      ".env",
+      "local-provider.properties",
+      "DEVCHECK_FIXTURE_ONLY",
+      "provider.api_key",
+      "OutsideOnly.java",
+      ".git/"
+    ],
+    "nonImpactedJavaFiles": [
+      "src/main/java/demo/order/TaxConsumer.java",
+      "src/main/java/demo/pricing/PriceService.java",
+      "src/main/java/demo/pricing/TaxRounding.java"
+    ],
+    "configFilesWithoutFakeJavaImpacts": [
+      "src/main/resources/application.properties"
+    ],
+    "cleanBaselineExpectedCounts": {
+      "changes": 0,
+      "impacts": 0,
+      "sources": 0,
+      "localSensitiveExcludedTotal": 0
+    }
+  }
+}

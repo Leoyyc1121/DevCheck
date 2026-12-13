@@ -13,7 +13,7 @@ DevCheck 面向交付 Java/Maven 项目的开发者。用户录入验收条件�
 
 ## M2 分工
 
-[M1 已通过](evidence/M1/acceptance.md)。以下三个工作包可并行领取。`part1` 负责复核 #4，并在三项合并后组织同一版本的[集成验收](docs/tasks.md#m2)。
+[M1 已通过](evidence/M1/acceptance.md)。以下三个工作包可独立开发，[DEV-006 已通过独立复测](evidence/M2/DEV-006/verification.md#pr-14-修正复核)。`part1` 负责复核 #4，并在三项合并后组织同一版本的[集成验收](docs/tasks.md#m2)。
 
 | Issue | 实施 / 复核 | 交接结果 |
 | --- | --- | --- |
