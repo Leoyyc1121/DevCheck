@@ -2183,7 +2183,7 @@
           }
         }
       },
-      "ChangeFact": {
+      "StoredChangeFact": {
         "type": "object",
         "additionalProperties": false,
         "required": [
@@ -2238,7 +2238,7 @@
               "SYMLINK",
               "UNREADABLE"
             ],
-            "description": "Mandatory when type is SKIPPED; must be omitted on non-SKIPPED change facts."
+            "description": "Required for SKIPPED on new writes. Legacy 0.2 records have no skipReason."
           },
           "sourceRefs": {
             "type": "array",
@@ -2247,7 +2247,15 @@
               "minLength": 1
             }
           }
-        },
+        }
+      },
+      "ChangeFact": {
+        "description": "New 0.3 fact. SKIPPED requires a reason.",
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/StoredChangeFact"
+          }
+        ],
         "oneOf": [
           {
             "properties": {
@@ -2282,6 +2290,79 @@
             }
           }
         ]
+      },
+      "LegacyChangeFields": {
+        "description": "Only the original 0.2 shape may omit skipReason on SKIPPED. Do not mix legacy omissions with 0.3 fields.",
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "suggestionStatus"
+              ]
+            },
+            {
+              "required": [
+                "suggestionReason"
+              ]
+            }
+          ]
+        },
+        "properties": {
+          "changes": {
+            "type": "array",
+            "items": {
+              "not": {
+                "required": [
+                  "skipReason"
+                ]
+              }
+            }
+          },
+          "impacts": {
+            "type": "array",
+            "items": {
+              "not": {
+                "required": [
+                  "changeIds"
+                ]
+              }
+            }
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "not": {
+                "required": [
+                  "side"
+                ]
+              }
+            }
+          },
+          "suggestedChecks": {
+            "type": "array",
+            "items": {
+              "not": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "reason"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "changeIds"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "possibleImpactIds"
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        }
       },
       "Impact": {
         "type": "object",
@@ -2352,7 +2433,7 @@
           "changes": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/ChangeFact"
+              "$ref": "#/components/schemas/StoredChangeFact"
             }
           },
           "impacts": {
@@ -2374,7 +2455,22 @@
             },
             "description": "Immutable AC revisions selected for change analysis."
           }
-        }
+        },
+        "anyOf": [
+          {
+            "properties": {
+              "changes": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangeFact"
+                }
+              }
+            }
+          },
+          {
+            "$ref": "#/components/schemas/LegacyChangeFields"
+          }
+        ]
       },
       "Suggestion": {
         "type": "object",
@@ -2462,7 +2558,7 @@
           "changes": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/ChangeFact"
+              "$ref": "#/components/schemas/StoredChangeFact"
             }
           },
           "impacts": {
@@ -2490,7 +2586,22 @@
               "$ref": "#/components/schemas/SourceChunk"
             }
           }
-        }
+        },
+        "anyOf": [
+          {
+            "properties": {
+              "changes": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChangeFact"
+                }
+              }
+            }
+          },
+          {
+            "$ref": "#/components/schemas/LegacyChangeFields"
+          }
+        ]
       }
     }
   }

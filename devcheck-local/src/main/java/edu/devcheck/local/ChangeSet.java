@@ -5,6 +5,7 @@ import com.fasterxml.jackson.core.util.DefaultPrettyPrinter;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import edu.devcheck.contracts.ContentHashes;
 
 import java.io.IOException;
@@ -17,7 +18,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
-import java.util.stream.Collectors;
 
 /**
  * Immutable local Git analysis result comparing a pinned {@code baselineCommitSha} to the worktree.
@@ -132,19 +132,7 @@ public record ChangeSet(
     }
 
     public String deterministicIdempotencyKey(List<DiffFacts.CriterionRef> criteria) {
-        String criteriaKey = (criteria == null || criteria.isEmpty())
-                ? ""
-                : criteria.stream()
-                        .sorted(Comparator.comparing(DiffFacts.CriterionRef::acId)
-                                .thenComparingInt(DiffFacts.CriterionRef::revision))
-                        .map(c -> c.acId() + "@" + c.revision())
-                        .collect(Collectors.joining(","));
-        String changeFingerprint = changes.stream()
-                .map(c -> c.changeId() + ":" + c.type() + ":" + c.path())
-                .collect(Collectors.joining("|"));
-        return "chgjob-" + ContentHashes.utf8(
-                baselineCommitSha + "\0" + workingTreeSnapshotId + "\0" + criteriaKey + "\0" + changeFingerprint)
-                .substring(0, 24);
+        return toChangeJob(null, criteria).idempotencyKey();
     }
 
     public DiffFacts.ChangeJobPayload toChangeJob() {
@@ -158,17 +146,17 @@ public record ChangeSet(
                         .sorted(Comparator.comparing(DiffFacts.CriterionRef::acId)
                                 .thenComparingInt(DiffFacts.CriterionRef::revision))
                         .toList();
-        String key = (idempotencyKey == null || idempotencyKey.isBlank())
-                ? deterministicIdempotencyKey(sortedCriteria)
-                : idempotencyKey;
-        return new DiffFacts.ChangeJobPayload(
-                baselineCommitSha,
-                workingTreeSnapshotId,
-                key,
-                changes,
-                impacts,
-                sources,
-                sortedCriteria);
+        String key = idempotencyKey;
+        if (key == null || key.isBlank()) {
+            // Hash exactly the serialized request fields, excluding the key itself and local-only state.
+            var unsigned = new DiffFacts.ChangeJobPayload(baselineCommitSha, workingTreeSnapshotId,
+                    "unsigned", changes, impacts, sources, sortedCriteria);
+            ObjectNode fields = MAPPER.valueToTree(unsigned);
+            fields.remove("idempotencyKey");
+            key = "chgjob-" + ContentHashes.utf8(fields.toString()).substring(0, 24);
+        }
+        return new DiffFacts.ChangeJobPayload(baselineCommitSha, workingTreeSnapshotId, key,
+                changes, impacts, sources, sortedCriteria);
     }
 
     public JsonNode toChangeJobJson() throws IOException {

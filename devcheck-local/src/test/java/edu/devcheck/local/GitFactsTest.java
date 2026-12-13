@@ -45,6 +45,83 @@ class GitFactsTest {
     @TempDir
     Path tempDir;
 
+    private Path initSmallRepo(boolean autoCrlf) throws Exception {
+        Path root = Files.createDirectory(tempDir.resolve("small project"));
+        execGit(root, "init", "-b", "main");
+        execGit(root, "config", "core.autocrlf", Boolean.toString(autoCrlf));
+        execGit(root, "config", "commit.gpgsign", "false");
+        Files.writeString(root.resolve("pom.xml"), "<project><artifactId>test</artifactId></project>\n");
+        execGit(root, "add", ".");
+        execGit(root, "commit", "-m", "single module");
+        return root;
+    }
+
+    @Test
+    void cleanCheckoutAndRealEditRespectGitEolRules() throws Exception {
+        Path root = initSmallRepo(true);
+        Path file = root.resolve("Item.java");
+        Files.writeString(file, "class Item {\n}\n");
+        execGit(root, "add", ".");
+        execGit(root, "commit", "-m", "source");
+        Files.writeString(file, "class Item {\r\n}\r\n");
+        execGit(root, "add", "--renormalize", ".");
+        execGit(root, "diff", "--exit-code", "HEAD");
+        GitAnalyzer analyzer = new GitAnalyzer();
+        assertTrue(analyzer.compareToWorktree(root, "main").changes().isEmpty(),
+                "A clean CRLF checkout must not invent unstaged changes");
+
+        Files.writeString(file, "class Item {\r\n    int count;\r\n}\r\n");
+        var changed = analyzer.compareToWorktree(root, "main").activeNetChanges();
+        assertEquals(1, changed.size());
+        assertEquals(List.of(DiffFacts.Layer.UNSTAGED), changed.getFirst().layers());
+        execGit(root, "add", "Item.java");
+        assertEquals(List.of(DiffFacts.Layer.STAGED),
+                analyzer.compareToWorktree(root, "main").activeNetChanges().getFirst().layers());
+        Files.writeString(file, "class Item {\r\n}\r\n");
+        var restored = analyzer.compareToWorktree(root, "main").changes().getFirst();
+        assertEquals(DiffFacts.ChangeType.NO_NET_CHANGE, restored.type());
+        assertEquals(List.of(DiffFacts.Layer.STAGED, DiffFacts.Layer.UNSTAGED), restored.layers());
+    }
+
+    @Test
+    void attributesOverrideAutoCrlfInBothDirections() throws Exception {
+        Path root = initSmallRepo(false);
+        Files.writeString(root.resolve(".gitattributes"), "*.java text eol=crlf\n*.txt -text\n");
+        Files.writeString(root.resolve("Normalize.java"), "class Normalize {}\n");
+        Files.writeString(root.resolve("Raw.txt"), "literal\n");
+        execGit(root, "add", ".");
+        execGit(root, "commit", "-m", "attributes");
+        Files.writeString(root.resolve("Normalize.java"), "class Normalize {}\r\n");
+        Files.writeString(root.resolve("Raw.txt"), "literal\r\n");
+        var analyzer = new GitAnalyzer();
+        for (String setting : List.of("false", "true")) {
+            execGit(root, "config", "core.autocrlf", setting);
+            assertEquals(List.of("Raw.txt"), analyzer.compareToWorktree(root, "main")
+                    .activeNetChanges().stream().map(DiffFacts.ChangeFact::path).toList());
+        }
+    }
+
+    @Test
+    void stagingAnUnchangedFileChangesTheRequestKeyButRetriesAreStable() throws Exception {
+        Path root = initSmallRepo(false);
+        Files.writeString(root.resolve("Fee.java"), "class Fee {}\n");
+        GitAnalyzer analyzer = new GitAnalyzer();
+        var untracked = analyzer.compareToWorktree(root, "main").toChangeJob();
+        execGit(root, "add", "Fee.java");
+        ChangeSet after = analyzer.compareToWorktree(root, "main");
+        var staged = after.toChangeJob();
+        assertEquals(untracked.workingTreeSnapshotId(), staged.workingTreeSnapshotId());
+        assertEquals(List.of(DiffFacts.Layer.UNTRACKED), untracked.changes().getFirst().layers());
+        assertEquals(List.of(DiffFacts.Layer.STAGED), staged.changes().getFirst().layers());
+        assertNotEquals(untracked.idempotencyKey(), staged.idempotencyKey());
+        assertEquals(staged, analyzer.compareToWorktree(root, "main").toChangeJob());
+        var a = new DiffFacts.CriterionRef("AC-A", 1);
+        var b = new DiffFacts.CriterionRef("AC-B", 1);
+        assertEquals(after.toChangeJob(null, List.of(a, b)), after.toChangeJob(null, List.of(b, a)));
+        assertNotEquals(staged.idempotencyKey(), after.deterministicIdempotencyKey(List.of(a)));
+        assertEquals("explicit", after.toChangeJob("explicit", List.of()).idempotencyKey());
+    }
+
     @Test
     void reconstructsFixturesDeterministicallyMatchesOracleCommittedJsonAndOpenApi03() throws Exception {
         // Guard: repository fixtures/git/ must never contain nested .git directories

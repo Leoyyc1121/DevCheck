@@ -76,11 +76,11 @@ class ChangeContract03Test {
         assertEquals(enumNames(DevCheckStates.SourceSide.class),
                 schemaEnumValues(schemas.path("SourceChunk").path("properties").path("side")));
         assertEquals(enumNames(DevCheckStates.ChangeType.class),
-                schemaEnumValues(schemas.path("ChangeFact").path("properties").path("type")));
+                schemaEnumValues(schemas.path("StoredChangeFact").path("properties").path("type")));
         assertEquals(enumNames(DevCheckStates.ChangeLayer.class),
-                schemaEnumValues(schemas.path("ChangeFact").path("properties").path("layers").path("items")));
+                schemaEnumValues(schemas.path("StoredChangeFact").path("properties").path("layers").path("items")));
         assertEquals(enumNames(DevCheckStates.SkipReason.class),
-                schemaEnumValues(schemas.path("ChangeFact").path("properties").path("skipReason")));
+                schemaEnumValues(schemas.path("StoredChangeFact").path("properties").path("skipReason")));
         assertEquals(enumNames(DevCheckStates.SuggestionStatus.class),
                 schemaEnumValues(schemas.path("ChangeReport").path("properties").path("suggestionStatus")));
 
@@ -88,7 +88,9 @@ class ChangeContract03Test {
         assertEquals(Set.of("sourceId", "path", "startLine", "text"),
                 requiredFields("SourceChunk"));
         assertEquals(Set.of("changeId", "path", "type", "layers", "sourceRefs"),
-                requiredFields("ChangeFact"));
+                requiredFields("StoredChangeFact"));
+        assertEquals("#/components/schemas/StoredChangeFact",
+                schemas.path("ChangeFact").path("allOf").path(0).path("$ref").asText());
         assertEquals(Set.of("impactId", "path", "reason", "sourceRefs"),
                 requiredFields("Impact"));
         assertEquals(Set.of("baselineCommitSha", "workingTreeSnapshotId", "idempotencyKey",
@@ -332,6 +334,41 @@ class ChangeContract03Test {
                 }
                 """);
         assertDoesNotThrow(() -> validateNamedSchema(snapshot02, "SnapshotInput"));
+    }
+
+    @Test
+    void historicalSkippedFactsRemainReadableWithoutWeakeningNewPayloads() throws Exception {
+        ObjectNode legacy = (ObjectNode) JSON.readTree("""
+                {
+                  "baselineCommitSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                  "workingTreeSnapshotId": "tree-02",
+                  "idempotencyKey": "legacy-skipped",
+                  "changes": [{
+                    "changeId": "c-skip", "path": "icon.bin", "type": "SKIPPED",
+                    "layers": ["UNTRACKED"], "sourceRefs": []
+                  }],
+                  "impacts": [], "sources": []
+                }
+                """);
+        validateNamedSchema(legacy, "ChangeJob");
+        validateChangeJobIntegrity(legacy);
+        ObjectNode history = legacy.deepCopy();
+        history.remove(List.of("idempotencyKey", "sources"));
+        history.put("reportId", "old-report");
+        history.putArray("suggestedChecks");
+        validateNamedSchema(history, "ChangeReport");
+        validateChangeReportIntegrity(history);
+
+        history.put("suggestionStatus", "NOT_REQUESTED");
+        assertThrows(ContractValidationException.class, () -> validateNamedSchema(history, "ChangeReport"));
+        legacy.withArray("sources").addObject().put("sourceId", "src").put("path", "A.java")
+                .put("startLine", 1).put("text", "class A {}").put("side", "WORKTREE");
+        assertThrows(ContractValidationException.class, () -> validateNamedSchema(legacy, "ChangeJob"));
+        for (ObjectNode body : List.of(legacy, history)) {
+            ((ObjectNode) body.path("changes").get(0)).put("skipReason", "BINARY");
+        }
+        validateNamedSchema(legacy, "ChangeJob");
+        validateNamedSchema(history, "ChangeReport");
     }
 
     @Test

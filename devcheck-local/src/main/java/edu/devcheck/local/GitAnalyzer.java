@@ -181,6 +181,7 @@ public final class GitAnalyzer {
         Map<String, String> worktreeTexts = new TreeMap<>();
 
         walkWorktree(root, baselineTree, headTree, indexTree, gitIgnoredEntries, sensitiveByPath, diskEntries);
+        applyGitEolRules(root, diskEntries, baselineTree, indexTree);
 
         // Populate initial worktreeManifest and worktreeTexts from valid in-scope disk text entries
         for (Map.Entry<String, DiskEntry> entry : diskEntries.entrySet()) {
@@ -959,6 +960,66 @@ public final class GitAnalyzer {
             return false;
         }
         return a.kindCategory() == b.kindCategory() && a.sha().equals(b.sha());
+    }
+
+    /**
+     * Compare the clean Git blob, but keep the bytes, SHA-256 manifest and evidence as read.
+     * Let Git resolve attributes (including nested .gitattributes) without invoking clean filters.
+     * Query only regular CRLF candidates, with literal pathspecs and bounded command lines.
+     */
+    private static void applyGitEolRules(Path root, Map<String, DiskEntry> disk,
+                                         Map<String, GitObj> baseline, Map<String, GitObj> index)
+            throws IOException, InterruptedException {
+        List<String> paths = disk.values().stream()
+                .filter(d -> d.kind() == EntryKind.TEXT && d.text().contains("\r\n"))
+                .map(DiskEntry::path)
+                .filter(p -> baseline.containsKey(p) || index.containsKey(p))
+                .toList();
+        if (paths.isEmpty()) {
+            return;
+        }
+        String config = new String(gitBytes(root, "config", "--default", "false", "--get", "core.autocrlf"),
+                StandardCharsets.UTF_8).strip().toLowerCase(Locale.ROOT);
+        boolean autoCrlf = Set.of("", "true", "yes", "on", "1", "input").contains(config);
+        int next = 0;
+        while (next < paths.size()) {
+            List<String> args = new ArrayList<>(List.of("--literal-pathspecs", "ls-files", "--eol",
+                    "-z", "--cached", "--others", "--exclude-standard", "--"));
+            int length = 0;
+            do {
+                String path = paths.get(next++);
+                args.add(path);
+                length += path.length() + 3;
+            } while (next < paths.size() && length + paths.get(next).length() < 16000);
+            for (String record : splitNullRecords(gitBytes(root, args.toArray(String[]::new)))) {
+                int tab = record.indexOf('\t');
+                if (tab < 0) {
+                    throw new GitAnalysisException("INVALID_INPUT", "无法读取 Git 换行属性");
+                }
+                String path = record.substring(tab + 1);
+                DiskEntry entry = disk.get(path);
+                if (entry == null || entry.kind() != EntryKind.TEXT) {
+                    continue;
+                }
+                // Format: i/<index> w/<worktree> attr/<effective attributes> TAB path.
+                String[] info = record.substring(0, tab).strip().split("\\s+", 3);
+                if (info.length != 3 || !info[2].startsWith("attr/")) {
+                    throw new GitAnalysisException("INVALID_INPUT", "Git 换行属性格式不受支持");
+                }
+                String attr = info[2].substring("attr/".length());
+                if (attr.equals("-text") || (attr.isEmpty() && !autoCrlf)) {
+                    continue;
+                }
+                // Auto conversion preserves binary-like data and blobs already indexed with CRLF.
+                boolean auto = attr.isEmpty() || attr.startsWith("text=auto");
+                if (auto && (info[1].equals("w/-text") || info[0].equals("i/crlf") || info[0].equals("i/mixed"))) {
+                    continue;
+                }
+                byte[] clean = entry.text().replace("\r\n", "\n").getBytes(StandardCharsets.UTF_8);
+                disk.put(path, DiskEntry.text(path, computeGitBlobSha1(clean), entry.sha256(),
+                        entry.text(), entry.byteLength()));
+            }
+        }
     }
 
     private static boolean sameGitAndDisk(GitObj git, DiskEntry disk) {
