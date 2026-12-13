@@ -24,7 +24,7 @@
 
 ## 发布与领取
 
-基座已推送到公开的 [GitHub 仓库](https://github.com/Leoyyc1121/DevCheck)。11 个实施任务已挂入 [M1–M5](https://github.com/Leoyyc1121/DevCheck/milestones)。M1 的 DEV-002 已合并，DEV-003 可独立实施。后续任务标记为 `waiting-for-milestone`。
+基座已推送到公开的 [GitHub 仓库](https://github.com/Leoyyc1121/DevCheck)。11 个实施任务已挂入 [M1–M5](https://github.com/Leoyyc1121/DevCheck/milestones)。M1 的 DEV-002 已合并，DEV-003 已完成独立技术检查，等待 part2 复核。后续任务标记为 `waiting-for-milestone`。
 
 1. 仓库负责人进入 [Settings → Collaborators](https://github.com/Leoyyc1121/DevCheck/settings/access)，用 **Add people** 邀请组员。组员接受邀请后，可领取 Issue 和推送工作分支。
 2. 组员打开 [可领取的 Issue](https://github.com/Leoyyc1121/DevCheck/issues?q=is%3Aissue%20is%3Aopen%20label%3Aready)，按自己的 `part1`–`part4` 标签筛选，在 **Assignees** 选自己，再从 `main` 创建 `feature/dev-xxx-short-name` 分支。
@@ -233,7 +233,7 @@ M2的AI、证据工作包可各自注册处理器和复用仓储；不需要补�
 
 **完成桌面验收工作流与本地受控执行能力**
 
-- 状态：OPEN（计划，未实施/未验收）
+- 状态：IN_REVIEW（独立技术检查通过，等待 part2 人工复核和 M1 阶段验收）
 - 执行者：领取成员，可使用 AI 实施与验证
 - 实施人：`part1`。复核人：`part2`。
 - Milestone：M1
@@ -264,19 +264,19 @@ devcheck-desktop/ 的项目/AC/草稿/映射/运行/验收界面与HTTP客户端
 
 ### 完成条件
 
-- [ ] JavaFX导入合法Maven项目，拒绝非法目录；AC编辑、选文件、上传清单、版本/过期提示、草稿预览、映射确认、批准/取消、执行与三态展示界面齐备。
-- [ ] 项目根/符号链接/排除项受控，不上传.git、target、.env等；明确源码/测试套件hash及前后核对。
-- [ ] 用已标注的固定测试草稿走通人工审核后写入；只写合法测试目录，覆盖需单独确认，过期批准与越界路径拒绝。
-- [ ] 实际运行Maven并采集当次原始XML、stdout/stderr、退出码与hash；超时终止进程树；不采纳模型命令，不复用旧报告。
-- [ ] AC到精确testcase key的映射有人工确认入口；后台请求不冻结JavaFX；错误/取消不继续启动新进程。
-- [ ] 本Issue可用契约替身完成桌面调用验证，不声称真实AI/判定已完成；生产环境未就绪功能明确不可用，M2关口再接真实处理器。
-- [ ] 实现本地Git仓库识别与基准SHA解析的接口边界；提供M2 Git引擎可直接调用的文件访问/快照/范围对象。
+- [x] JavaFX导入合法Maven项目，拒绝非法目录；AC编辑、选文件、上传清单、版本/过期提示、草稿预览、映射确认、批准/取消、执行与三态展示界面齐备。
+- [x] 项目根/符号链接/排除项受控，不上传.git、target、.env等；明确源码/测试套件hash及前后核对。
+- [x] 用已标注的固定测试草稿走通人工审核后写入的界面流程（自动化点击确认，人工实审待记录）；只写合法测试目录，覆盖需单独确认，过期批准与越界路径拒绝。
+- [x] 实际运行Maven并采集当次原始XML、stdout/stderr、退出码与hash；超时终止进程树；不采纳模型命令，不复用旧报告。
+- [x] AC到精确testcase key的映射有人工确认入口；后台请求不冻结JavaFX；错误/取消不继续启动新进程。
+- [x] 本Issue可用契约替身完成桌面调用验证，不声称真实AI/判定已完成；生产环境未就绪功能明确不可用，M2关口再接真实处理器。
+- [x] 实现本地Git仓库识别与基准SHA解析的接口边界；提供M2 Git引擎可直接调用的文件访问/快照/范围对象。
 
 ### 独立检查方式
 
 .\mvnw.cmd -pl devcheck-desktop,devcheck-local -am test；独立demo真实Maven运行；契约替身驱动UI各状态与副作用检查。
 
-上述为未来实施检查，当前未运行。使用前阶段已交付替身的检查要注明；这些替身证明契约与错误处理，不代替Milestone的真实产品集成/效果验收。不得依赖本阶段另一个Issue的尚未产出内容才能完成本包的独立检查。
+上述检查已执行，记录见[独立验证](../evidence/M1/DEV-003/verification.md)。使用前阶段已交付替身的检查要注明；这些替身证明契约与错误处理，不代替Milestone的真实产品集成/效果验收。不得依赖本阶段另一个Issue的尚未产出内容才能完成本包的独立检查。
 
 ### 交付给后续阶段
 
@@ -292,13 +292,11 @@ M2已有完整调用界面、人工审核/映射、真实本地执行与报告�
 
 ### 真实完成记录
 
-- 实际改动：未开始
-- 实际检查与结果：未运行
-- entryGate与输入检查：未验收
-- AC满足情况：未验收
-- 真实commit/PR：未产生
-- 人工复核与Milestone接受：未进行
-- 遗留问题：待记录
+- 交付物见 [桌面端](../devcheck-desktop)、[本地模块](../devcheck-local)、[独立 demo](../demo)。固定草稿与 OpenAPI 样例使用同一份可编译测试，HTTP 字段与服务端行为保持不变。
+- 开工前核对了发布前基座、已合并的 DEV-002、跨模块契约 0.2、Issue #2 及 11 项 AC。桌面端独立检查可使用固定样例。
+- [实施提交 d8a42d3](https://github.com/Leoyyc1121/DevCheck/commit/d8a42d37771be17058a1936bacca6226a421b1b1) · [Git 补丁](../evidence/M1/DEV-003/d8a42d3.patch) · [测试与 AC 对照](../evidence/M1/DEV-003/verification.md) · [AI 摘要](decisions.md#issue-dev-003)。
+- 14 项独立测试、2 项固定样例图形测试及 2 项真实后端检查均通过。demo 真实执行 Maven，XML 逐份核验 SHA-256。真实服务验证了项目、条件、快照、映射与冲突。未注册的两个处理器返回 HTTP 503。
+- `part2` 复核时请实际阅读固定草稿，手动验证拒绝、覆盖确认及运行，核对当次 XML 与摘要后在 PR 记录结论。阶段负责人合并后按 M1 清单核验同一候选版本。模型和三态判定在 DEV-004、DEV-005 接入后验证。
 
 ## DEV-004
 

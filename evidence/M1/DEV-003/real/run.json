@@ -1,0 +1,24 @@
+{
+  "runId" : "f7fd7ab3-3e9e-44ca-b7e2-d78c806de1c7",
+  "snapshotId" : "snap-06ea9e11-063d-4a37-9c85-195fca147d01",
+  "testSuiteHash" : "9dfd25aa760846307e72e3c9246348ecc815d8b05a565467b72db933bb967fa6",
+  "sourceHashBefore" : "946d3d10a89390070190256c55dc7ffbc6c3119dccbfc5ca772ccd7c2fd0abb1",
+  "sourceHashAfter" : "946d3d10a89390070190256c55dc7ffbc6c3119dccbfc5ca772ccd7c2fd0abb1",
+  "testHashBefore" : "9dfd25aa760846307e72e3c9246348ecc815d8b05a565467b72db933bb967fa6",
+  "testHashAfter" : "9dfd25aa760846307e72e3c9246348ecc815d8b05a565467b72db933bb967fa6",
+  "complete" : true,
+  "exitCode" : 0,
+  "runStatus" : "FINISHED",
+  "criteria" : [ {
+    "acId" : "AC-PRICE-01",
+    "revision" : 2,
+    "mappingVersion" : 2
+  } ],
+  "reports" : [ {
+    "path" : "target/surefire-reports/TEST-demo.ZeroTest.xml",
+    "sha256" : "41c1ea353b6fb3b9712fd88a0b39e2a442a068f6992d5f62e81c0c0acfff0b5e",
+    "xml" : "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<testsuite xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xsi:noNamespaceSchemaLocation=\"https://maven.apache.org/surefire/maven-surefire-plugin/xsd/surefire-test-report.xsd\" version=\"3.0.2\" name=\"demo.ZeroTest\" time=\"0.09\" tests=\"1\" errors=\"0\" skipped=\"0\" failures=\"0\">\n  <testcase name=\"acceptsZero\" classname=\"demo.ZeroTest\" time=\"0.044\"/>\n</testsuite>"
+  } ],
+  "startedAt" : "2026-12-13T05:50:19.544569400Z",
+  "endedAt" : "2026-12-13T05:50:28.597403600Z"
+}

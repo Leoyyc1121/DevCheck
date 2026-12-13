@@ -1,0 +1,57 @@
+=== Launch profile (window opened and closed) | exit 0 ===
+[INFO] BUILD SUCCESS
+[INFO] Finished at: 2026-12-13T13:48:00+08:00
+
+=== DEV-003 independent | exit 0 ===
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.164 s -- in edu.devcheck.contracts.ContentHashesTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.777 s -- in edu.devcheck.contracts.ContractSmokeTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 53.69 s -- in edu.devcheck.local.WorkspaceTest
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.350 s -- in edu.devcheck.desktop.ApiTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+[INFO] Finished at: 2026-12-13T13:50:28+08:00
+
+=== JavaFX - FIXTURE | exit 0 ===
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 28.74 s -- in edu.devcheck.desktop.WorkbenchIT
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+[INFO] Finished at: 2026-12-13T13:49:26+08:00
+
+=== WildFly start | exit 0 ===
+DevCheck WildFly 35 + PostgreSQL 16 started: http://127.0.0.1:8080 (testHandlers=false)
+[INFO] BUILD SUCCESS
+[INFO] Finished at: 2026-12-13T13:49:53+08:00
+
+=== JavaFX / REST - REAL | exit 0 ===
+REAL stale mapping HTTP 409
+REAL revision=2, mapping=2, history=2, sourceHash matched, handlers unavailable
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 22.82 s -- in edu.devcheck.desktop.WorkbenchIT
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+[INFO] Finished at: 2026-12-13T13:50:30+08:00
+
+=== WildFly stop | exit 0 ===
+DevCheck WildFly 35 stopped (withDb=false, purgeDb=false)
+[INFO] BUILD SUCCESS
+[INFO] Finished at: 2026-12-13T13:50:43+08:00
+
+=== Full reactor verify | exit 0 ===
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.181 s -- in edu.devcheck.contracts.ContentHashesTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.162 s -- in edu.devcheck.contracts.ContractSmokeTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 11.00 s -- in edu.devcheck.server.BoundedJobAndAtomicRollbackTest
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.206 s -- in edu.devcheck.server.OpenApiAndDtoValidationTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.625 s -- in edu.devcheck.server.VersionedStorageAndRestContractTest
+[INFO] Tests run: 14, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.372 s -- in edu.devcheck.it.env.DevCheckRuntimeHarnessTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.374 s -- in edu.devcheck.it.env.WildFlyConfigPatcherTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.455 s -- in edu.devcheck.it.support.OpenApiContractValidatorTest
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 53.07 s -- in edu.devcheck.local.WorkspaceTest
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.619 s -- in edu.devcheck.desktop.ApiTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+[INFO] Finished at: 2026-12-13T13:52:27+08:00
