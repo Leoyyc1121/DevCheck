@@ -1,0 +1,269 @@
+commit b56cf6338779d6636535f9e1a1382b6f692909e6
+Author: DevCheck maintainer <author@example.invalid>
+AuthorDate: Sun Dec 13 17:16:28 2026 +0800
+Commit: DevCheck maintainer <author@example.invalid>
+CommitDate: Sun Dec 13 17:16:28 2026 +0800
+
+    Check model catalog access separately from generation and recognize gateway key errors
+---
+ .../main/java/edu/devcheck/desktop/ModelProbe.java | 65 +++++++++++++++++++---
+ .../main/java/edu/devcheck/desktop/Workbench.java  | 29 ++++++----
+ .../java/edu/devcheck/desktop/ModelProbeTest.java  | 60 ++++++++++++++++++++
+ .../java/edu/devcheck/desktop/WorkbenchIT.java     |  2 +
+ 4 files changed, 136 insertions(+), 20 deletions(-)
+
+diff --git a/devcheck-desktop/src/main/java/edu/devcheck/desktop/ModelProbe.java b/devcheck-desktop/src/main/java/edu/devcheck/desktop/ModelProbe.java
+index f879fa7..99089bb 100644
+--- a/devcheck-desktop/src/main/java/edu/devcheck/desktop/ModelProbe.java
++++ b/devcheck-desktop/src/main/java/edu/devcheck/desktop/ModelProbe.java
+@@ -18,11 +18,22 @@ final class ModelProbe {
+     static HttpRequest request(String base, String model, String key) throws IOException {
+         if (model.isBlank() || !model.matches("[\\p{L}\\p{N}._:/@+-]{1,160}") || model.startsWith("sk-"))
+             throw new IllegalArgumentException("请填写模型 ID，不要在此处输入密钥");
++        var payload = Map.of("model", model, "max_tokens", 16, "stream", false,
++                "messages", List.of(Map.of("role","user","content","回复 OK")));
++        return authorized(base,key,"/chat/completions").header("Content-Type","application/json")
++                .POST(HttpRequest.BodyPublishers.ofByteArray(JSON.writeValueAsBytes(payload))).build();
++    }
++
++    static HttpRequest catalog(String base,String key) {
++        return authorized(base,key,"/models").GET().build();
++    }
++
++    private static HttpRequest.Builder authorized(String base,String key,String path) {
+         if (!key.matches("[!-~]{8,2048}") || key.contains("*"))
+             throw new IllegalArgumentException("请粘贴完整的有效密钥，不要复制带星号的摘要");
+         URI endpoint;
+         try {
+-            endpoint = URI.create(base.strip().replaceFirst("/+$", "") + "/chat/completions");
++            endpoint = URI.create(base.strip().replaceFirst("/+$", "") + path);
+             if (!"https".equalsIgnoreCase(endpoint.getScheme()) || endpoint.getHost()==null
+                     || endpoint.getRawUserInfo()!=null || endpoint.getRawQuery()!=null
+                     || endpoint.getRawFragment()!=null || endpoint.getPort()>65535)
+@@ -30,13 +41,32 @@ final class ModelProbe {
+         } catch (IllegalArgumentException bad) {
+             throw new IllegalArgumentException("请填写受信任的 HTTPS 接口地址，不含账号、参数或片段");
+         }
+-        var payload = Map.of("model", model, "max_tokens", 16, "stream", false,
+-                "messages", List.of(Map.of("role","user","content","回复 OK")));
+         return HttpRequest.newBuilder(endpoint).timeout(Duration.ofSeconds(30))
+-                .header("Content-Type","application/json").header("Accept","application/json")
++                .header("Accept","application/json")
+                 .header("User-Agent","DevCheck/0.1")
+-                .header("Authorization","Bearer "+key)
+-                .POST(HttpRequest.BodyPublishers.ofByteArray(JSON.writeValueAsBytes(payload))).build();
++                .header("Authorization","Bearer "+key);
++    }
++
++    static String catalogResult(int status,byte[] body,String model) {
++        if (status==404 || status==405) return "HTTP "+status+" · 该网关未提供模型列表，请查看服务使用说明";
++        if (status!=200) return result(status,body);
++        try {
++            var root = JSON.readTree(body);
++            var models = root==null ? null : root.path("data");
++            if (models!=null && models.isArray()) {
++                boolean caseMismatch=false;
++                for (var item:models) {
++                    var id=item.path("id");
++                    if (!id.isTextual() || id.asText().isBlank()) continue;
++                    if (id.asText().equals(model)) return "HTTP 200 · 列表包含当前模型。尚未验证生成权限";
++                    if (id.asText().equalsIgnoreCase(model)) caseMismatch=true;
++                }
++                if (caseMismatch) return "HTTP 200 · 模型 ID 大小写不符，请从模型卡片复制";
++                if (model.isBlank()) return "HTTP 200 · 已读取模型列表，请填写模型 ID 后比对";
++                return "HTTP 200 · 返回的列表未包含当前模型，请核对 ID 和套餐授权";
++            }
++        } catch (IOException ignored) { /* no gateway text in the UI */ }
++        return "HTTP 200 · 模型列表格式无法识别，请检查服务使用说明";
+     }
+ 
+     // Never echo a server message, URL, input key or HTML. Only local, fixed hints are returned.
+@@ -49,16 +79,31 @@ final class ModelProbe {
+                     +data.at("/error/type").asText("")+" "+data.at("/error/message").asText("")+" "
+                     +data.path("message").asText("")+" "+data.path("code").asText(""))
+                     .toLowerCase(java.util.Locale.ROOT);
++            if (why.contains("密钥不能为空") || why.contains("未提供密钥") || why.contains("missing api key")
++                    || why.contains("missing authorization") || why.contains("未提供令牌"))
++                return "服务提示未收到密钥，请核对网关的认证方式和转发设置";
+             if (why.contains("expired") || why.contains("过期"))
+                 return "服务提示已过期，请核对当前套餐和密钥有效期";
+             if (why.contains("quota") || why.contains("余额") || why.contains("额度") || why.contains("积分"))
+                 return "服务提示额度问题，请检查套餐余额和密钥子限额";
+             if (why.matches("(?s).*\\bip\\b.*") || why.contains("ip地址") || why.contains("白名单") || why.contains("校园网"))
+                 return "服务提示网络访问限制，请核对校园网要求和密钥的 IP 设置";
++            if (why.contains("密钥") || why.contains("api key") || why.contains("apikey") || why.contains("api_key")
++                    || why.contains("令牌") || why.contains("invalid token")) {
++                if (why.contains("无效") || why.contains("错误") || why.contains("不存在")
++                        || why.contains("不正确") || why.contains("invalid") || why.contains("not found"))
++                    return "服务提示密钥无效，请从已启用的密钥条目复制完整值";
++                if (why.contains("禁用") || why.contains("停用") || why.contains("disabled"))
++                    return "服务提示密钥已停用，请在平台核对密钥状态";
++            }
+             if (why.contains("model") || why.contains("模型"))
+                 return "服务提示模型访问受限，请核对模型 ID 和套餐授权范围";
+-            if (why.contains("invalid_api_key") || why.contains("invalid token") || why.contains("无效的令牌"))
+-                return "服务提示密钥无效，请使用新启用的 Key";
++            if (why.contains("套餐") || why.contains("订阅") || why.contains("subscription"))
++                return "服务提示套餐问题，请核对套餐有效期和可用范围";
++            if (why.contains("用户") || why.contains("账号") || why.contains("账户") || why.contains("account"))
++                return "服务提示账号受限，请检查校内账号的 API 使用权限";
++            if (why.contains("密钥") || why.contains("api key") || why.contains("令牌"))
++                return "服务提示密钥相关问题，请核对密钥与授权范围";
+         } catch (IOException malformed) {
+             String start = new String(body,0,Math.min(256,body.length),java.nio.charset.StandardCharsets.UTF_8)
+                     .stripLeading().toLowerCase(java.util.Locale.ROOT);
+@@ -87,11 +132,13 @@ final class ModelProbe {
+         };
+     }
+ 
+-    static String run(HttpRequest request) {
++    static String run(HttpRequest request, String model) {
+         try (var client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8))
+                 .followRedirects(HttpClient.Redirect.NEVER).build()) {
+             var response = client.send(request, HttpResponse.BodyHandlers.ofInputStream());
+             try (var body = response.body()) {
++                if (request.method().equals("GET"))
++                    return catalogResult(response.statusCode(),body.readNBytes(524288),model);
+                 return result(response.statusCode(), body.readNBytes(65536));
+             }
+         } catch (InterruptedException interrupted) {
+diff --git a/devcheck-desktop/src/main/java/edu/devcheck/desktop/Workbench.java b/devcheck-desktop/src/main/java/edu/devcheck/desktop/Workbench.java
+index 0d5eb49..bc5a1c2 100644
+--- a/devcheck-desktop/src/main/java/edu/devcheck/desktop/Workbench.java
++++ b/devcheck-desktop/src/main/java/edu/devcheck/desktop/Workbench.java
+@@ -252,18 +252,23 @@ public final class Workbench extends Application {
+         base.textProperty().addListener((v,before,after)->{ key.clear(); reset.run(); });
+         model.textProperty().addListener(o->reset.run());
+         key.textProperty().addListener(o->reset.run());
+-        test.setOnAction(event -> {
++        var catalog = button("modelCatalog","检查模型列表",false,()->{});
++        Consumer<Boolean> check = listOnly -> {
+             try {
+-                var req = ModelProbe.request(base.getText(),model.getText().strip(),key.getText().strip());
+-                if (!confirm("向 "+req.uri().getHost()+" 发送一次连接测试？",
+-                        req.uri()+"\n模型  "+model.getText().strip()+"\n仅发送 API Key 和「回复 OK」，最多生成 16 个 token。"
+-                        +"\n请确认这是你信任的服务地址。不会发送源码或测试报告。")) return;
++                String selected=model.getText().strip();
++                var req = listOnly ? ModelProbe.catalog(base.getText(),key.getText().strip())
++                        : ModelProbe.request(base.getText(),selected,key.getText().strip());
++                String description = listOnly
++                        ? "仅用 API Key 查询模型列表，在本机比对模型 ID。不会请求生成文本。"
++                        : "模型  "+selected+"\n仅发送 API Key 和「回复 OK」，最多生成 16 个 token。";
++                if (!confirm("向 "+req.uri().getHost()+(listOnly?" 查询模型列表？":" 发送一次连接测试？"),
++                        req.uri()+"\n"+description+"\n请确认这是你信任的服务地址。不会发送源码或测试报告。")) return;
+                 status.setText("正在连接…");
+-                task("正在测试模型连接…",false,()->ModelProbe.run(req),result->{
++                task(listOnly?"正在读取模型列表…":"正在测试模型连接…",false,()->ModelProbe.run(req,selected),result->{
+                     status.setText(result);
+                     boolean success=ModelProbe.OK.equals(result);
+-                    test.setDisable(success);
+-                    message(result,!success);
++                    if (success) test.setDisable(true);
++                    message(result,!success && !(listOnly && result.startsWith("HTTP 200")));
+                     if(req.uri().equals(java.net.URI.create(ModelProbe.BASE+"/chat/completions")))
+                         System.out.println(success ? "DevCheck model check: Tongji HTTP 200, chat response received"
+                                 : "DevCheck model check: "+result);
+@@ -271,14 +276,16 @@ public final class Workbench extends Application {
+             } catch (IllegalArgumentException bad) {
+                 status.setText(bad.getMessage());
+             } catch (IOException invalid) { status.setText("请检查模型设置"); }
+-        });
++        };
++        catalog.setOnAction(event->check.accept(true));
++        test.setOnAction(event->check.accept(false));
+         return card("OpenAI 兼容服务",label("接口地址  ·  Base URL","sub"),base,
+                 label("模型 ID  ·  Chat Completions","sub"),model,
+                 label("API Key  ·  退出后清除","sub"),key,
+                 label("修改地址会清空密钥。只在你确认后发出测试请求，密钥不写入文件或项目。"
+                         +"此处仅验证连接，草稿生成与验收解释由 M2 接入。","sub"),
+-                row(test,button("clearModelKey","清除密钥",false,key::clear),status,spacer(),
+-                        button("backToProject","返回项目",false,()->show(0))));
++                row(catalog,test,button("clearModelKey","清除密钥",false,key::clear),spacer(),
++                        button("backToProject","返回项目",false,()->show(0))),status);
+     }
+ 
+     private void show(int index) { show(index,true); }
+diff --git a/devcheck-desktop/src/test/java/edu/devcheck/desktop/ModelProbeTest.java b/devcheck-desktop/src/test/java/edu/devcheck/desktop/ModelProbeTest.java
+index 8ef0a33..8b9b6ed 100644
+--- a/devcheck-desktop/src/test/java/edu/devcheck/desktop/ModelProbeTest.java
++++ b/devcheck-desktop/src/test/java/edu/devcheck/desktop/ModelProbeTest.java
+@@ -29,6 +29,66 @@ class ModelProbeTest {
+         }
+         assertTrue(ModelProbe.result(403,"<html>gateway</html>".getBytes(StandardCharsets.UTF_8)).contains("网页"));
+     }
++    @Test void catalogIsReadOnlyAndComparesIdsLocally() {
++        var request=ModelProbe.catalog(ModelProbe.BASE+"/","fake-session");
++        assertEquals(ModelProbe.BASE+"/models",request.uri().toString());
++        assertEquals("GET",request.method());
++        assertTrue(request.bodyPublisher().isEmpty());
++        assertEquals("Bearer fake-session",request.headers().firstValue("Authorization").orElseThrow());
++        var body="{\"data\":[{\"id\":\"Test-1\"}]}".getBytes(StandardCharsets.UTF_8);
++        assertTrue(ModelProbe.catalogResult(200,body,"Test-1").contains("列表包含当前模型"));
++        assertTrue(ModelProbe.catalogResult(200,body,"test-1").contains("大小写"));
++        assertTrue(ModelProbe.catalogResult(200,body,"other").contains("未包含"));
++        assertFalse(ModelProbe.catalogResult(200,body,"other").contains("Test-1"));
++        assertTrue(ModelProbe.catalogResult(405,body,"other").contains("未提供模型列表"));
++        assertThrows(IllegalArgumentException.class,()->ModelProbe.catalog("http://localhost","fake-session"));
++        assertThrows(IllegalArgumentException.class,()->ModelProbe.catalog(ModelProbe.BASE,""));
++    }
++
++    @Test void classifiesCampusErrorsWithoutShowingTheOriginal() {
++        for (var row : new String[][]{{"API密钥不能为空","未收到密钥"},{"API密钥不正确","密钥无效"},
++                {"API密钥不存在","密钥无效"},{"API密钥已禁用","已停用"},{"套餐不可用","套餐问题"}}) {
++            byte[] b=("{\"error\":{\"code\":403,\"message\":\""+row[0]+" sensitive\"}}")
++                    .getBytes(StandardCharsets.UTF_8);
++            var hint=ModelProbe.catalogResult(403,b,"test");
++            assertTrue(hint.contains(row[1]),hint);
++            assertFalse(hint.contains("sensitive"));
++        }
++    }
++
++    @Test void httpClientDeliversBearerButDoesNotFollowRedirects() throws Exception {
++        var local = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1",0),0);
++        var observed=new java.util.concurrent.ConcurrentLinkedQueue<String>();
++        local.createContext("/", exchange -> {
++            try (exchange) {
++                observed.add(exchange.getRequestMethod()+" "+exchange.getRequestURI().getPath()+" "
++                        +exchange.getRequestHeaders().getFirst("Authorization"));
++                if(exchange.getRequestURI().getPath().endsWith("/models")) {
++                    exchange.getResponseHeaders().set("Location","/unexpected");
++                    exchange.sendResponseHeaders(302,-1);
++                } else {
++                    byte[] sample="{\"choices\":[{\"message\":{\"content\":\"OK\"}}]}".getBytes(StandardCharsets.UTF_8);
++                    exchange.sendResponseHeaders(200,sample.length);
++                    exchange.getResponseBody().write(sample);
++                }
++            }
++        });
++        local.start();
++        try {
++            for (var req : new java.net.http.HttpRequest[]{
++                    ModelProbe.catalog("https://example.org/v1","fake-session"),
++                    ModelProbe.request("https://example.org/v1","sample","fake-session")}) {
++                var localUri=java.net.URI.create("http://127.0.0.1:"+local.getAddress().getPort()+req.uri().getPath());
++                var copy=java.net.http.HttpRequest.newBuilder(req,(name,value)->true).uri(localUri).build();
++                String status=ModelProbe.run(copy,"sample");
++                if(copy.method().equals("GET")) assertTrue(status.contains("302"));
++                else assertEquals(ModelProbe.OK,status);
++            }
++            assertEquals(java.util.List.of("GET /v1/models Bearer fake-session","POST /v1/chat/completions Bearer fake-session"),
++                    java.util.List.copyOf(observed));
++        } finally { local.stop(0); }
++    }
++
+     @Test void onlyReturnsControlledStatusText() {
+         var sample = "{\"choices\":[{\"message\":{\"content\":\"fake-private-data\"}}]}".getBytes(StandardCharsets.UTF_8);
+         assertEquals(ModelProbe.OK,ModelProbe.result(200,sample));
+diff --git a/devcheck-desktop/src/test/java/edu/devcheck/desktop/WorkbenchIT.java b/devcheck-desktop/src/test/java/edu/devcheck/desktop/WorkbenchIT.java
+index e0080e2..0b386c2 100644
+--- a/devcheck-desktop/src/test/java/edu/devcheck/desktop/WorkbenchIT.java
++++ b/devcheck-desktop/src/test/java/edu/devcheck/desktop/WorkbenchIT.java
+@@ -148,6 +148,8 @@ class WorkbenchIT {
+         });
+         shot("model-settings");
+         input("modelKey","test-fixture");
++        click("modelCatalog"); answer(false); waitIdle();
++        assertEquals("尚未测试",text("modelStatus"));
+         click("modelTest"); answer(false); waitIdle();
+         assertEquals("尚未测试",text("modelStatus"));
+         input("modelBase","https://example.org/v1");

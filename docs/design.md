@@ -105,7 +105,7 @@ JPA 乐观版本处理冲突，结果写入与审计同一事务；单 PostgreSQ
 
 ## 客户端模型连接检查
 
-项目负责人在 M1 集成时要求通过客户端输入个人 API Key。[模型设置](../devcheck-desktop/src/main/java/edu/devcheck/desktop/ModelProbe.java) 仅在用户核准目标后向 HTTPS Chat Completions 接口提交固定短消息。更改地址会清空原密钥。禁止把授权头、响应正文、密钥或用户名写入诊断和提交材料。
+项目负责人在 M1 集成时要求通过客户端输入个人 API Key。[模型设置](../devcheck-desktop/src/main/java/edu/devcheck/desktop/ModelProbe.java) 仅在用户核准目标后发起所选的 HTTPS 请求。列表检查使用 GET /models，在客户端比对 ID。生成检查使用 POST /chat/completions，仅提交固定短消息。两个操作均需单独确认，不自动重试。更改地址会清空原密钥。禁止把授权头、响应正文、密钥或用户名写入诊断和提交材料。
 
 这一入口只用于验证账户和网络。DEV-004 接入实际业务时仍按后端 SPI 与环境密钥约定执行，禁止把客户端密钥写入项目 DTO、数据库或 Maven 子进程。若未来需要后端使用个人密钥，须先明确授权范围和会话生命周期，在双方接口中另行设计。
 

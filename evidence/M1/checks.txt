@@ -167,3 +167,29 @@ postverify exit=0
 [INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.083 s -- in edu.devcheck.desktop.ModelProbeTest
 [INFO] BUILD SUCCESS
 [INFO] Finished at: 2026-12-13T17:04:15+08:00
+
+[b56cf63 catalog diagnostics]
+Owner screenshot after 59e6f0d: Chat Completions HTTP 403, cause unknown.
+GET /v1/models without credentials: HTTP 403, key required (control only).
+Loopback with synthetic credentials: expected Bearer header received for both GET and POST, redirect not followed.
+[catalog-tests exit=0]
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.779 s -- in edu.devcheck.desktop.ApiTest
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.133 s -- in edu.devcheck.desktop.ModelProbeTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.157 s -- in edu.devcheck.desktop.WorkbenchIT
+[INFO] BUILD SUCCESS
+[INFO] Finished at: 2026-12-13T17:15:58+08:00
+[catalog-verify exit=0]
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.078 s -- in edu.devcheck.contracts.ContentHashesTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.984 s -- in edu.devcheck.contracts.ContractSmokeTest
+[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 10.22 s -- in edu.devcheck.server.BoundedJobAndAtomicRollbackTest
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.208 s -- in edu.devcheck.server.OpenApiAndDtoValidationTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.587 s -- in edu.devcheck.server.VersionedStorageAndRestContractTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.313 s -- in edu.devcheck.it.env.DevCheckLauncherTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.102 s -- in edu.devcheck.it.env.DevCheckRuntimeHarnessTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.266 s -- in edu.devcheck.it.env.WildFlyConfigPatcherTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.091 s -- in edu.devcheck.it.support.OpenApiContractValidatorTest
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 40.99 s -- in edu.devcheck.local.WorkspaceTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.667 s -- in edu.devcheck.desktop.ApiTest
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.101 s -- in edu.devcheck.desktop.ModelProbeTest
+[INFO] BUILD SUCCESS
+[INFO] Finished at: 2026-12-13T17:18:08+08:00
