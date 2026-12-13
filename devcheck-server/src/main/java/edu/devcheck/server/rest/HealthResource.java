@@ -34,6 +34,18 @@ public class HealthResource {
     }
 
     @GET
+    @Path("/model-proof")
+    public Response proof(@jakarta.ws.rs.QueryParam("challenge") String challenge) {
+        try {
+            var session = new edu.devcheck.contracts.ModelSession(
+                    System.getenv(edu.devcheck.contracts.ModelSession.ENV));
+            return RestSupport.json(200, java.util.Map.of("proof",session.proof(challenge)));
+        } catch (Exception unavailable) {
+            return Response.status(403).build();
+        }
+    }
+
+    @GET
     @Path("/live")
     public Response live() {
         return RestSupport.json(200, new HealthDto("UP", ServerConfig.serverMode()));

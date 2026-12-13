@@ -3,6 +3,7 @@ package edu.devcheck.desktop;
 import com.fasterxml.jackson.databind.*;
 import edu.devcheck.local.*;
 import edu.devcheck.contracts.ContentHashes;
+import edu.devcheck.contracts.ModelSession;
 import java.io.IOException;
 import java.net.*;
 import java.net.http.*;
@@ -29,11 +30,43 @@ final class Api {
         return StreamSupport.stream(array.spliterator(),false).toList();
     }
     JsonNode request(String path, Object body, String scenario) throws IOException, InterruptedException {
+        return request(path,body,scenario,null);
+    }
+    static final class Consent {
+        private final String key;
+        private final BooleanSupplier valid;
+        Consent(String key, BooleanSupplier valid) { this.key=key; this.valid=valid; }
+    }
+    JsonNode request(String path,Object body,String scenario,Consent consent) throws IOException, InterruptedException {
         var builder = HttpRequest.newBuilder(URI.create(endpoint + path)).timeout(Duration.ofSeconds(45))
                 .header("Accept","application/json");
         if (body != null) {
             String payload = JSON.writeValueAsString(body);
             Workspace.checkPublicText(payload);
+            if (consent!=null) {
+                if (fixture || !path.matches("/projects/[^/]+/(draft-jobs|runs)"))
+                    throw new IOException("此请求不允许模型授权");
+                builder.header("X-DevCheck-Model-Profile","deepseek-flash");
+                if (consent.key==null) {
+                    builder.header("X-DevCheck-Model-Mode","backend");
+                } else {
+                    String secret=System.getenv(ModelSession.ENV);
+                    if (secret==null || !endpoint.equals("http://127.0.0.1:8080/api"))
+                        throw new IOException("会话模式需要一键启动的本机后端");
+                    String challenge=ModelSession.nonce();
+                    String proof=request("/health/model-proof?challenge="+challenge,null,"").path("proof").asText();
+                    try {
+                        var session=new ModelSession(secret);
+                        if (!session.proof(challenge).equals(proof)) throw new java.security.GeneralSecurityException();
+                        String binding=URLDecoder.decode(path.substring("/projects/".length()),StandardCharsets.UTF_8)+":"+payload;
+                        builder.header("X-DevCheck-Model-Mode","session")
+                                .header("X-DevCheck-Model-Key",session.seal(binding,consent.key));
+                    } catch (Exception mismatch) {
+                        throw new IOException("本机后端身份验证失败");
+                    }
+                }
+                if (!consent.valid.getAsBoolean()) throw new IOException("模型授权已取消");
+            }
             builder.header("Content-Type","application/json").POST(HttpRequest.BodyPublishers.ofString(payload));
         }
         if (fixture && !scenario.isBlank()) builder.header("X-DevCheck-Fixture",scenario);
@@ -126,11 +159,14 @@ final class Api {
         post(state.base()+"/snapshots", Map.of("manifest",manifest,"chunks",preview.chunks()));
     }
     JsonNode draft(State state,String ac,BooleanSupplier cancelled,String scenario) throws Exception {
+        return draft(state,ac,cancelled,scenario,null);
+    }
+    JsonNode draft(State state,String ac,BooleanSupplier cancelled,String scenario,Consent consent) throws Exception {
         var ref = state.ref(ac);
         state.context();
         if (ref.revision()==0) throw new IOException("请先保存验收条件");
-        var job = post(state.base()+"/draft-jobs",Map.of("acId",ac,"revision",ref.revision(),
-                "snapshotId",state.sid(),"idempotencyKey",UUID.randomUUID().toString()));
+        var job = request(state.base()+"/draft-jobs",Map.of("acId",ac,"revision",ref.revision(),
+                "snapshotId",state.sid(),"idempotencyKey",UUID.randomUUID().toString()),"",consent);
         long deadline = System.nanoTime()+Duration.ofSeconds(65).toNanos();
         while (!cancelled.getAsBoolean() && System.nanoTime()<deadline) {
             var status = request("/jobs/"+id(job.path("jobId").asText()),null,scenario);

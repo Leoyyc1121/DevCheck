@@ -11,6 +11,7 @@
 
     <modules>
         <module>devcheck-contracts</module>
+        <module>devcheck-ai</module>
         <module>devcheck-server</module>
         <module>devcheck-it</module>
         <module>devcheck-local</module>

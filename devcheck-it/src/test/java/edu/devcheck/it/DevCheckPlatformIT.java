@@ -71,7 +71,7 @@ class DevCheckPlatformIT {
         harness = new DevCheckRuntimeHarness();
         harness.ensurePostgresReady();
         // Boot WildFly 35 in default production mode (NO test handlers registered)
-        harness.startWildFly(Map.of());
+        harness.startWildFly(Map.of("devcheck.draft.disabled","true"));
         http = new ItHttpClient(harness.baseUrl());
         db = new PostgresInspector(harness);
     }
@@ -721,7 +721,7 @@ class DevCheckPlatformIT {
 
         // Completely stop WildFly 35 and boot a fresh WildFly JVM in default production mode
         // against the same PostgreSQL 16 instance.
-        harness.restartWildFly(Map.of());
+        harness.restartWildFly(Map.of("devcheck.draft.disabled","true"));
 
         // Confirm fresh production JVM is live & ready, and test handlers are no longer active (503 guard restored)
         JsonNode ready = http.get("/api/health/ready", "/api/health/ready", 200);

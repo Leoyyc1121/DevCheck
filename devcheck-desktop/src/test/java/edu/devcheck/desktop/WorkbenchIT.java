@@ -189,11 +189,32 @@ class WorkbenchIT {
         click("snapshot"); answer(true); waitIdle();
         assertFalse(text("notice").contains("HTTP"),text("notice"));
         step("nextDraft");
-        step("generate");
-        if (REAL) {
+        if (REAL && Boolean.getBoolean("dc.draft.registered")) {
+            click("nav6");
+            if (Boolean.getBoolean("dc.draft.session")) {
+                input("modelBase","https://api.deepseek.com");
+                input("modelId","deepseek-flash");
+                input("modelKey","synthetic-ui-marker");
+                select("access",1);
+            } else {
+                select("access",2);
+            }
+            click("nav2");
+            click("generate"); answer(false); waitIdle();
+            assertFalse(Files.exists(dir.resolve(TEST)));
+            click("generate"); answer(true);
+            waitFor(()->((Label)find("jobStatus")).getText().contains("0 / 2"));
+            assertTrue(text("draftInfo").contains("REVIEW_REQUIRED"),text("notice"));
+            step("reject");
+            assertFalse(Files.exists(dir.resolve(TEST)));
+        } else if (REAL) {
+            click("nav6"); select("access",2); click("nav2");
+            click("generate"); answer(true);
+            waitFor(()->((Label)find("jobStatus")).getText().contains("0 / 2"));
             assertTrue(text("notice").contains("NOT_IMPLEMENTED"),text("notice"));
             shot("unavailable");
         } else {
+            step("generate");
             assertTrue(fx(()->((TextArea)find("code")).getText().contains("rejectsNegative")),text("notice"));
             shot("review");
             step("reject");
@@ -245,7 +266,7 @@ class WorkbenchIT {
             assertEquals(saved.hash(),result.run().sourceHashBefore());
             assertEquals(2,api.get(saved.base()+"/mappings/history?acId=AC-PRICE-01&revision=2").size());
             assertEquals(1,api.get(saved.base()+"/criteria/AC-PRICE-01?revision=1").path("revision").asInt());
-            System.out.println("REAL revision=2, mapping=2, history=2, sourceHash matched, handlers unavailable");
+            System.out.println("REAL revision=2, mapping=2, history=2, sourceHash matched, run handler unavailable");
         } else {
             int n=0;
             for (String status:List.of("VERIFIED","FAILED","NEEDS_EVIDENCE")) {

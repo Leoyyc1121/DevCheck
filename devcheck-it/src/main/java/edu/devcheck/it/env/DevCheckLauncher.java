@@ -30,7 +30,7 @@ public final class DevCheckLauncher {
             if (listening(8080)) {
                 requireReal(URI.create(BASE));
                 System.out.println("[DevCheck 2/3] Reusing existing REAL server. It will stay running.");
-                desktop(root);
+                desktop(root,null);
                 return;
             }
             if (listening(19990)) {
@@ -45,10 +45,14 @@ public final class DevCheckLauncher {
                 try (harness) {
                     harness.verifyPostgresOrThrow();
                     System.out.println("[DevCheck 2/3] PostgreSQL ready. Starting WildFly...");
+                    byte[] random = new byte[32];
+                    new java.security.SecureRandom().nextBytes(random);
+                    String secret = Base64.getUrlEncoder().withoutPadding().encodeToString(random);
                     harness.startWildFly(Map.of(), Map.of("DEV_CHECK_MODE","REAL",
+                            "DEV_CHECK_SESSION_SECRET",secret,
                             "DEV_CHECK_TEST_HANDLERS","disabled"), true, false);
                     requireReal(URI.create(BASE));
-                    desktop(root);
+                    desktop(root,secret);
                 }
             }
             System.out.println("DevCheck session closed. Database data retained.");
@@ -79,7 +83,7 @@ public final class DevCheckLauncher {
                 + "Check the existing service and its database. No process was stopped.");
     }
 
-    private static void desktop(Path root) throws IOException, InterruptedException {
+    private static void desktop(Path root,String secret) throws IOException, InterruptedException {
         System.out.println("[DevCheck 3/3] Opening JavaFX. Close the desktop to end this session.");
         List<String> args = new ArrayList<>(WINDOWS
                 ? List.of("cmd.exe","/d","/c","mvnw.cmd") : List.of("sh","./mvnw"));
@@ -87,6 +91,8 @@ public final class DevCheckLauncher {
         var command = new ProcessBuilder(args).directory(root.toFile()).inheritIO();
         var env = command.environment();
         env.keySet().removeIf(k -> k.startsWith("DEV_CHECK_DB_") || k.equals("POSTGRES_PASSWORD"));
+        env.keySet().removeIf(k -> k.startsWith("DEV_CHECK_MODEL_") || k.equals("DEV_CHECK_SESSION_SECRET"));
+        if (secret!=null) env.put("DEV_CHECK_SESSION_SECRET",secret);
         env.put("DEV_CHECK_AUTO_CONNECT","true");
         env.put("JAVA_HOME",System.getProperty("java.home"));
         int rc = command.start().waitFor();

@@ -44,6 +44,17 @@ class ApiTest {
         Files.writeString(dir.resolve("pom.xml"),"<!-- change -->",StandardOpenOption.APPEND);
         assertFalse(saved.reportCurrent(report,ws));
     }
+    @Test void neverAttachModelConsentToOtherRequests() {
+        var client = new Api(18080,false);
+        var consent = new Api.Consent("synthetic-marker",()->true);
+        var body = java.util.Map.of("revision",1);
+        String path = "/projects/p/draft-jobs";
+        assertThrows(IOException.class,()->client.request(path,body,"",consent));
+        assertThrows(IOException.class,()->new Api(18080,true).request(path,body,"",consent));
+        assertThrows(IOException.class,()->client.request("/projects",body,"",consent));
+        assertThrows(IOException.class,()->client.request(path,body,"",new Api.Consent(null,()->false)));
+    }
+
     @Test void noFixtureOrPrivateErrorsInRealMode() throws Exception {
         var server=HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);
         server.createContext("/api/fake",e->{

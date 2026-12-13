@@ -234,18 +234,51 @@ public final class Workbench extends Application {
         pages.add(modelPage());
     }
 
+    private final ComboBox<String> access = combo("access");
+    private final CheckBox explain = new CheckBox("上传运行报告时申请模型解释");
+    private final PasswordField sessionKey = new PasswordField();
+    private final TextField providerBase = input("modelBase","HTTPS Base URL");
+    private final TextField providerModel = input("modelId","模型 ID");
+    private volatile long consentRevision;
+
+    private Consent authorize(String purpose,String scope) throws IOException {
+        int option=access.getSelectionModel().getSelectedIndex();
+        if (option<1) throw new IOException("请在模型设置选择本次授权方式");
+        long revision=consentRevision;
+        String key=null;
+        if (option==1) {
+            if (!providerBase.getText().strip().equals("https://api.deepseek.com")
+                    || !providerModel.getText().strip().equals("deepseek-flash") || sessionKey.getText().isBlank())
+                throw new IOException("会话授权需要 https://api.deepseek.com、deepseek-flash 和本次会话密钥");
+            key=sessionKey.getText().strip();
+        }
+        if (!confirm("授权本次"+purpose+"？可能消耗模型额度",
+                "https://api.deepseek.com · deepseek-flash · "+access.getValue()+"\n"+scope))
+            throw new IOException("已取消授权");
+        return new Consent(key,()->revision==consentRevision);
+    }
+
+    @Override public void stop() {
+        sessionKey.clear();
+        consentRevision++;
+    }
+
     private Node modelPage() {
-        var base = input("modelBase","HTTPS Base URL");
+        var base = providerBase;
         base.setText(ModelProbe.BASE);
-        var model = input("modelId","从模型卡片复制模型 ID");
+        var model = providerModel;
         model.setText(ModelProbe.DEFAULT_MODEL);
-        var key = new PasswordField();
+        var key = sessionKey;
+        access.getItems().addAll("未授权","本次使用客户端密钥","本次使用后端配置");
+        access.getSelectionModel().selectFirst();
+        access.valueProperty().addListener(o->consentRevision++);
         key.setId("modelKey");
         key.setPromptText("粘贴有效的 API Key，仅本次会话可用");
         var status = label("尚未测试","note");
         status.setId("modelStatus");
         var test = button("modelTest","测试连接",true,()->{});
         Runnable reset = () -> {
+            consentRevision++;
             status.setText("尚未测试");
             test.setDisable(false);
         };
@@ -283,7 +316,8 @@ public final class Workbench extends Application {
                 label("模型 ID  ·  Chat Completions","sub"),model,
                 label("API Key  ·  退出后清除","sub"),key,
                 label("修改地址会清空密钥。只在你确认后发出测试请求，密钥不写入文件或项目。"
-                        +"此处仅验证连接，草稿生成与验收解释由 M2 接入。","sub"),
+                        +"业务调用仅支持 deepseek-flash。连接测试与业务授权相互独立。","sub"),
+                row(access,explain),
                 row(catalog,test,button("clearModelKey","清除密钥",false,key::clear),spacer(),
                         button("backToProject","返回项目",false,()->show(0))),status);
     }
@@ -518,12 +552,19 @@ public final class Workbench extends Application {
             case 2 -> "timeout";
             default -> "";
         };
+        Consent consent;
+        try {
+            var ac=before.ac(selected);
+            consent=serviceAtStart.fixture ? null : authorize("生成 JUnit 5 草稿",
+                    selected+" · r"+ac.path("revision").asInt()+" · "+before.sid()+"\n"
+                    +ac.path("text").asText()+"\n发送以下文件的已选片段\n"+ac.path("selectedPaths"));
+        } catch (IOException e) { warn(e); return; }
         pending.put(token,stopped);
         pendingStatus();
         message("正在为 "+selected+" 请求草稿…",false);
         Thread.startVirtualThread(()->{
             try {
-                JsonNode result=requestDraft(serviceAtStart,before,disk,selected,stopped,sample);
+                JsonNode result=requestDraft(serviceAtStart,before,disk,selected,stopped,sample,consent);
                 Platform.runLater(()->{
                     if (!finishDraft(token)) return;
                     if (!busy && Objects.equals(conditions.getValue(),selected)) displayDraft(result);
@@ -550,7 +591,7 @@ public final class Workbench extends Application {
         message("已取消本机等待",false);
     }
     private static JsonNode requestDraft(Api client,State state,Workspace ws,String selected,
-                                          AtomicBoolean stopped,String sample) throws Exception {
+                                          AtomicBoolean stopped,String sample,Consent consent) throws Exception {
         var fresh=client.load(state.project());
         if (!state.context().equals(fresh.context()) || !ws.snapshot(Workspace.Scope.SOURCE).hash().equals(state.hash()))
             throw new IOException("SNAPSHOT_CONFLICT · 请刷新并重新上传快照");
@@ -559,7 +600,7 @@ public final class Workbench extends Application {
         if (paths.isEmpty() || items(state.ac(selected).path("selectedPaths")).stream().anyMatch(p->!paths.contains(p.asText())))
             throw new IOException("请先上传包含所选源码的快照");
         if (stopped.get()) throw new IOException("CANCELLED");
-        return client.draft(state,selected,stopped::get,sample);
+        return client.draft(state,selected,stopped::get,sample,consent);
     }
     void displayDraft(JsonNode item) {
         draft=item;
@@ -656,11 +697,16 @@ public final class Workbench extends Application {
         if (run.runStatus().equals("CANCELLED")) { message("已取消的运行不能上传",true); return; }
         String preview=JSON.valueToTree(run).toPrettyString();
         if (!confirm("上传当次 XML 与运行元数据？请检查个人信息",preview)) { message("未上传",false); return; }
+        Consent consent;
+        try {
+            consent=client.fixture || !explain.isSelected() ? null : authorize("解释验收结果",
+                    "逐条发送验收条件 ID、快照 ID、运行 ID、判定、原因码和证据 ID。");
+        } catch (IOException e) { warn(e); return; }
         task("上传运行证据…",()->{
             var now=client.load(state.project());
             if (!now.sid().equals(run.snapshotId()) || !now.context().criteria().equals(run.criteria()))
                 throw new IOException("SNAPSHOT_CONFLICT · 映射或条件已变更");
-            var data=client.post(state.base()+"/runs",run);
+            var data=client.request(state.base()+"/runs",run,"",consent);
             return render(data,now);
         },cards->{ showResults(cards); message("已返回本次报告",false); });
     }
