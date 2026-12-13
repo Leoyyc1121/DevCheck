@@ -42,6 +42,12 @@ AC 的硬边界是人工批准本机写入/执行、实际报告与源码/测试
 - 核验：发布清单只含 DEV-002 至 DEV-012。DEV-002 可按真实数据库配置开发，DEV-003 可按固定替身独立开发。
 - 相关交流：[发布前工作](#发布前工作)。设计与契约基线见本地提交 `3c7acbb` 和 [变更补丁](../evidence/pre-release/3c7acbb.patch)。
 
+### M1 验收后的计划复核
+
+2026-12-13，负责人要求先说明剩余 Issue 的问题，听取建议后同意优化。Codex 对照主线代码、四份文档和 GitHub 分工，发现 M2 两项工作集中在 part4，部分 M1 用例固定期待接口不可用，M3 的前后端样本和 M4 评估题集缺少明确交付人。保留 9 个工作包，将 [DEV-006](tasks.md#dev-006) 调为 part2 实施、part3 复核，part1 负责 M2 集成。补充[授权与判定规则](design.md#后续实施约定)、Git 样本交接、测试与部署检查。DEV-007 在 M3 交付冻结题集，DEV-011 在 M4 按首答与重复实验分别统计。
+
+本次[计划提交](https://github.com/Leoyyc1121/DevCheck/commit/e48364d)及[补丁](../evidence/M2/e48364d.patch)只涉及 README、规格、设计与工作包。已校验 28 条 AC 的编号、文档链接和分工，`git diff --cached --check` 与 `git apply --reverse --check evidence/M2/e48364d.patch` 均通过。同步后逐项读取 GitHub #3 至 #11 和 [M2 至 M5](tasks.md#milestone-验收)，正文与预期一致。仅 #5 的实施标签调整，原领取状态和阶段归属保留。未调用模型、运行产品测试或验收后续功能。各 Issue 的实施摘要留待实际开发时填写。
+
 ## Implementation
 
 **实现**
