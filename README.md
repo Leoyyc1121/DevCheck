@@ -53,7 +53,7 @@ Windows 启动器由[源码](devcheck-desktop/windows/DevCheck.cs)在本机编�
 - 「本次使用客户端密钥」要求一键启动器新建本机后端。接口填写 `https://api.deepseek.com`，模型填写 `deepseek-flash`。复用已运行的后端时无法转交客户端密钥。
 - 「本次使用后端配置」要求服务端预先设置 `DEV_CHECK_MODEL_PROFILE=deepseek-flash` 和 `DEV_CHECK_MODEL_KEY`。客户端不发送个人密钥。
 
-草稿保留 `REVIEW_REQUIRED`，检查代码和目标路径后再决定是否写入。当前[测试记录](evidence/M2/DEV-004/verification.md)覆盖本机 HTTP 替身，真实模型待验收。
+草稿保留 `REVIEW_REQUIRED`，检查代码和目标路径后再决定是否写入。[测试记录](evidence/M2/DEV-004/verification.md)包含本机 HTTP 替身回归、两种授权方式的真实 DeepSeek 草稿生成和固定判定解释。与验收引擎的联调由 M2 单独验证。
 
 ### 服务、端口与数据
 
