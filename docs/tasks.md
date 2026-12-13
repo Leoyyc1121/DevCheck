@@ -309,7 +309,7 @@ M2已有完整调用界面、人工审核/映射、真实本地执行与报告�
 
 **完成真实模型接入、测试草稿与合规解释**
 
-- 状态：IN PROGRESS（草稿 PR #15，真实供应商验收待完成）
+- 状态：已合并，真实 DeepSeek 独立验证通过，待 M2 集成验收
 - 执行者：领取成员，可使用 AI 实施与验证
 - 实施人：`part3`。复核人：`part4`。
 - Milestone：M2
@@ -382,8 +382,8 @@ DEV-007 可复用模型授权、真实和 Fake 客户端、输出校验及有界
 ### 真实完成记录
 
 - [实现 05998b6](../evidence/M2/DEV-004/05998b6.patch) 已接入模型客户端、单次授权、草稿与受限解释。M1 输入和交接已核对。
-- [验证记录](../evidence/M2/DEV-004/verification.md) 记录了 50 项常规测试、9 项集成测试及独立图形回归。模型使用 HTTP 替身。
-- [PR #15](https://github.com/Leoyyc1121/DevCheck/pull/15) 等待真实 DeepSeek 验证、part4 复核和 M2 集成验收。
+- [验证记录](../evidence/M2/DEV-004/verification.md) 记录了 50 项常规测试、9 项集成测试及独立图形回归。另用真实 DeepSeek 验证了两种授权的草稿生成和固定判定解释。
+- [PR #15](https://github.com/Leoyyc1121/DevCheck/pull/15) 已合并，Issue #3 已关闭。part4 人工复核和 M2 集成验收待完成。
 
 ## DEV-005
 

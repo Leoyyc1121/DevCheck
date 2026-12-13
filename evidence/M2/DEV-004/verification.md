@@ -1,8 +1,8 @@
 # DEV-004 验证记录
 
-2026-12-13 · [草稿 PR #15](https://github.com/Leoyyc1121/DevCheck/pull/15) · [实现 05998b6](05998b6.patch) · [输出摘要](checks.txt)
+2026-12-13 · [已合并 PR #15](https://github.com/Leoyyc1121/DevCheck/pull/15) · [实现 05998b6](05998b6.patch) · [输出摘要](checks.txt)
 
-在 macOS arm64、OpenJDK 21.0.12.1、WildFly 35.0.1.Final、独立 PostgreSQL 16.16 上验证。使用专用测试数据库。模型请求仅到本机 HTTP 替身，测试标记由测试代码生成。未向外部模型发送数据。
+在 macOS arm64、OpenJDK 21.0.12.1、WildFly 35.0.1.Final、独立 PostgreSQL 16.16 上验证。使用专用测试数据库。本节自动化测试的模型请求仅到本机 HTTP 替身，测试标记由测试代码生成。下方单独记录真实模型验证。
 
 ## 后端、契约和桌面单测
 
@@ -39,8 +39,22 @@
 
 四轮均 BUILD SUCCESS。图形测试复用了同一组用例，单独计数。后两轮用临时测试启动程序连接本机模型替身，WildFly 的 devcheck.test.modelPort 指向替身端口，响应根据请求中的 acId、snapshotId、sourceId 构造。模型替身不接收个人密钥。自动化的后端复现入口为 DraftFlowIT。
 
-## 待验收
+## 真实 DeepSeek 验证
 
-- 使用授权的 DeepSeek 额度，在一键启动的桌面端和独立后端配置上分别生成真实草稿。记录脱敏后的作业、修订、快照、来源、摘要和拒绝写入结果，核对异常路径和 Maven 子进程隔离。
+2026-12-13 21:51（北京时间），在 PR #15 合并时的版本 `39e54a9` 上运行一次性本机测试，使用 JavaFX 工作台、DevCheckRuntimeHarness 拉起的 WildFly 及独立 PostgreSQL 16。正式运行关闭测试处理器和 HTTP 替身，使用官方 `api.deepseek.com` 的 `deepseek-flash`。一次性测试命令 `bash "$T/run.sh" live` 返回 `LIVE_PASS`，退出码为 0。临时脚本已清理。复验时可按照 [README 的模型设置](../../../README.md#模型设置) 分别选择两种授权方式，在 demo 副本上使用下述条件。
+
+两次草稿使用示例 `demo/src/main/java/demo/Price.java`，验收条件为 AC-PRICE-01 第 1 版，检查负价格抛出 IllegalArgumentException。快照为 `snap-ad6dba95-02bb-4726-a5aa-ad50bb52f88c`。
+
+| 授权方式 | 作业 | 状态 | 草稿 SHA-256 |
+|---|---|---|---|
+| JavaFX 桌面会话 | job-draft-99eb6f24-8d9d-4b91-a4e9-1c6e8fda8e3e | REVIEW_REQUIRED | 65c0e91e60bd6fd3466d099d2a571efbe92432e62c64abe5d33c1b08af2cc925 |
+| 临时后端环境配置 | job-draft-9a3791a5-24c8-4d66-bbcd-960e9b85f0bc | REVIEW_REQUIRED | 1909fd0eb627e16287dbc93cfc7707d695e04142a842a1e91a80ed4b4fbeca73 |
+
+两次均核对单一来源引用、草稿摘要及代码中是否包含 `Price`、`assertThrows` 和 `IllegalArgumentException`。桌面先取消授权，再确认生成并拒绝写入。示例目录文件清单和摘要未变，未编译或执行模型草稿。第三次真实调用使用固定 FAILED 判定和 ev1 证据，解释通过一致性验证。另以本地构造的矛盾回答验证回退。
+
+检查两次运行的作业、草稿、审计表及 WildFly server.log、console.log，未发现本次密钥。临时数据库、服务进程、表单和测试目录均已清理。未向 Maven 传递真实密钥。GitHub Issue #3 已于 21:51:56 关闭。
+
+## 阶段待验收
+
 - DEV-005 交付后验证真实运行报告、解释回退及跨模块行为。当前仅在固定 Facts 验证解释，允许的文案限于与判定一致的中英文句子。
 - part4 人工复核及 M2 集成验收均待完成。
