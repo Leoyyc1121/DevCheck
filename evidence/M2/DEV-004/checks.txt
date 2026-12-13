@@ -1,0 +1,38 @@
+2026-12-13 macOS arm64 | ./mvnw -B -ntp verify -Pintegration
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.027 s -- in edu.devcheck.contracts.ContentHashesTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.269 s -- in edu.devcheck.contracts.ContractSmokeTest
+[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.247 s -- in edu.devcheck.ai.ModelTasksTest
+[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.221 s -- in edu.devcheck.server.BoundedJobAndAtomicRollbackTest
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.039 s -- in edu.devcheck.server.OpenApiAndDtoValidationTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.432 s -- in edu.devcheck.server.VersionedStorageAndRestContractTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.052 s -- in edu.devcheck.it.env.DevCheckRuntimeHarnessTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.201 s -- in edu.devcheck.it.env.DevCheckLauncherTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.041 s -- in edu.devcheck.it.env.WildFlyConfigPatcherTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.023 s -- in edu.devcheck.it.support.OpenApiContractValidatorTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 8.612 s -- in edu.devcheck.it.DraftFlowIT
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 17.39 s -- in edu.devcheck.it.DevCheckPlatformIT
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 6.827 s -- in edu.devcheck.local.WorkspaceTest
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.247 s -- in edu.devcheck.desktop.ModelProbeTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.037 s -- in edu.devcheck.desktop.ApiTest
+[INFO] BUILD SUCCESS
+[INFO] Finished at: 2026-12-13T20:19:25+08:00
+Exit: 0
+WorkbenchIT / gui-fix
+UI reject => 已拒绝本次草稿 · 未写入、未运行
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 8.730 s -- in edu.devcheck.desktop.WorkbenchIT
+[INFO] BUILD SUCCESS
+[INFO] Finished at: 2026-12-13T20:17:56+08:00
+WorkbenchIT / gui-off
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 7.174 s -- in edu.devcheck.desktop.WorkbenchIT
+[INFO] BUILD SUCCESS
+[INFO] Finished at: 2026-12-13T20:16:16+08:00
+WorkbenchIT / gui
+UI reject => 已拒绝本次草稿 · 未写入、未运行
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 8.942 s -- in edu.devcheck.desktop.WorkbenchIT
+[INFO] BUILD SUCCESS
+[INFO] Finished at: 2026-12-13T20:15:48+08:00
+WorkbenchIT / session-gui
+UI reject => 已拒绝本次草稿 · 未写入、未运行
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 7.383 s -- in edu.devcheck.desktop.WorkbenchIT
+[INFO] BUILD SUCCESS
+[INFO] Finished at: 2026-12-13T20:18:36+08:00
