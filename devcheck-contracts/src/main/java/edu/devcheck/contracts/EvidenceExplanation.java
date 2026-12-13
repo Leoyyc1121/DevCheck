@@ -9,6 +9,11 @@ import static edu.devcheck.contracts.DevCheckStates.AcceptanceStatus;
 public interface EvidenceExplanation {
     Explanation explain(Facts facts);
 
+    /** Network providers also honor the shared cutoff for the entire run. */
+    default Explanation explain(Facts facts, java.time.Instant deadline) {
+        return java.time.Instant.now().isBefore(deadline) ? explain(facts) : null;
+    }
+
     record Facts(String acId, String snapshotId, String runId, AcceptanceStatus status,
                  List<String> reasonCodes, List<String> evidenceIds) {
         public Facts {

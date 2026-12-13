@@ -18,8 +18,13 @@ final class Api {
     static final ObjectMapper JSON = new ObjectMapper();
     private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(4)).build();
     private final String endpoint;
+    private final Duration uploadTimeout;
     final boolean fixture;
     Api(int port, boolean fixture) {
+        this(port, fixture, Duration.ofSeconds(45));
+    }
+    Api(int port, boolean fixture, Duration uploadTimeout) {
+        this.uploadTimeout = uploadTimeout;
         this.endpoint = "http://127.0.0.1:" + port + "/api";
         this.fixture = fixture;
     }
@@ -38,7 +43,8 @@ final class Api {
         Consent(String key, BooleanSupplier valid) { this.key=key; this.valid=valid; }
     }
     JsonNode request(String path,Object body,String scenario,Consent consent) throws IOException, InterruptedException {
-        var builder = HttpRequest.newBuilder(URI.create(endpoint + path)).timeout(Duration.ofSeconds(45))
+        Duration timeout = body!=null && path.endsWith("/runs") ? uploadTimeout : Duration.ofSeconds(45);
+        var builder = HttpRequest.newBuilder(URI.create(endpoint + path)).timeout(timeout)
                 .header("Accept","application/json");
         if (body != null) {
             String payload = JSON.writeValueAsString(body);
@@ -146,6 +152,27 @@ final class Api {
                     draft.path("draftHash").asText());
         }
     }
+    JsonNode submitRun(String base, edu.devcheck.local.MavenRunner.Run run, Consent consent)
+            throws IOException, InterruptedException {
+        try {
+            return request(base+"/runs",run,"",consent);
+        } catch (HttpTimeoutException timeout) {
+            if (fixture) throw timeout;
+            // The transaction may already have committed. Never replay consent or submit the upload twice.
+            String pending = "上传超时，暂未确认结果。请在验收报告中核对运行 " + run.runId();
+            JsonNode saved;
+            try {
+                saved = request(base+"/acceptance-reports?runId="+id(run.runId()),null,"");
+            } catch (IOException unavailable) {
+                throw new IOException(pending);
+            }
+            if (!saved.isArray() || saved.isEmpty()
+                    || items(saved).stream().anyMatch(r -> !run.runId().equals(r.path("runId").asText())
+                            || !run.snapshotId().equals(r.path("snapshotId").asText())))
+                throw new IOException(pending);
+            return saved;
+        }
+    }
     State load(String project) throws Exception {
         String base = path(project);
         var state = get(base);
@@ -179,7 +206,11 @@ final class Api {
                 }
                 case "RUNNING","QUEUED" -> Thread.sleep(450);
                 case "TIMEOUT" -> throw new IOException("MODEL_TIMEOUT");
-                default -> throw new IOException("草稿作业失败，请检查服务");
+                default -> {
+                    if ("INVALID_DRAFT".equals(status.at("/error/code").asText()))
+                        throw new IOException("INVALID_DRAFT · 草稿格式、引用或 JUnit 5 源码校验未通过，未写入文件");
+                    throw new IOException("草稿作业失败，请检查服务");
+                }
             }
         }
         throw new IOException(cancelled.getAsBoolean()?"CANCELLED":"MODEL_TIMEOUT");

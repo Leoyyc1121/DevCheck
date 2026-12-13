@@ -10,7 +10,7 @@ import java.nio.file.*;
 import java.time.Duration;
 import java.util.*;
 
-/** Desktop session owner. Runs via the existing dev-env Maven reactor on all supported hosts. */
+/** Desktop session owner. Runs in a standalone JVM after the credential-free build. */
 public final class DevCheckLauncher {
     static final boolean WINDOWS = System.getProperty("os.name").startsWith("Windows");
     private static final String BASE = "http://127.0.0.1:8080";
@@ -83,15 +83,22 @@ public final class DevCheckLauncher {
                 + "Check the existing service and its database. No process was stopped.");
     }
 
+    static void clearModelEnvironment(Map<String,String> env) {
+        env.keySet().removeIf(k -> k.toUpperCase(Locale.ROOT).startsWith("DEV_CHECK_MODEL_")
+                || k.equalsIgnoreCase("DEV_CHECK_SESSION_SECRET"));
+    }
+
     private static void desktop(Path root,String secret) throws IOException, InterruptedException {
         System.out.println("[DevCheck 3/3] Opening JavaFX. Close the desktop to end this session.");
-        List<String> args = new ArrayList<>(WINDOWS
-                ? List.of("cmd.exe","/d","/c","mvnw.cmd") : List.of("sh","./mvnw"));
-        args.addAll(List.of("-q","-B","-ntp","-pl","devcheck-desktop","-am","package","-Pdesktop","-DskipTests"));
-        var command = new ProcessBuilder(args).directory(root.toFile()).inheritIO();
+        var paths = Files.readAllLines(root.resolve("devcheck-desktop/target/desktop-launch.txt"));
+        if (paths.size()!=2 || paths.stream().anyMatch(String::isBlank))
+            throw new IOException("Desktop runtime paths unavailable. Restart via the DevCheck launcher.");
+        var java = Path.of(System.getProperty("java.home"), "bin", WINDOWS ? "java.exe" : "java");
+        var command = new ProcessBuilder(java.toString(), "-Ddc.maven.home=" + paths.get(0),
+                "-cp", paths.get(1), "edu.devcheck.desktop.Launcher").directory(root.toFile()).inheritIO();
         var env = command.environment();
-        env.keySet().removeIf(k -> k.startsWith("DEV_CHECK_DB_") || k.equals("POSTGRES_PASSWORD"));
-        env.keySet().removeIf(k -> k.startsWith("DEV_CHECK_MODEL_") || k.equals("DEV_CHECK_SESSION_SECRET"));
+        env.keySet().removeIf(k -> k.toUpperCase(Locale.ROOT).startsWith("DEV_CHECK_DB_") || k.equalsIgnoreCase("POSTGRES_PASSWORD"));
+        clearModelEnvironment(env);
         if (secret!=null) env.put("DEV_CHECK_SESSION_SECRET",secret);
         env.put("DEV_CHECK_AUTO_CONNECT","true");
         env.put("JAVA_HOME",System.getProperty("java.home"));

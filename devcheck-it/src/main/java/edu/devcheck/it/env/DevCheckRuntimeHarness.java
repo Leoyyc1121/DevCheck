@@ -504,6 +504,7 @@ public final class DevCheckRuntimeHarness implements AutoCloseable {
     }
 
     private void runProcessOrThrow(ProcessBuilder pb, String description) {
+        DevCheckLauncher.clearModelEnvironment(pb.environment());
         try {
             Process proc = pb.start();
             String output = new String(proc.getInputStream().readAllBytes(), StandardCharsets.UTF_8);

@@ -126,7 +126,9 @@ final class LocalDatabase implements AutoCloseable {
     private static ProcessBuilder command(List<String> docker, String... args) {
         var list = new ArrayList<>(docker);
         list.addAll(List.of(args));
-        return new ProcessBuilder(list);
+        var command = new ProcessBuilder(list);
+        DevCheckLauncher.clearModelEnvironment(command.environment());
+        return command;
     }
 
     private static String run(List<String> docker, String password, int timeout, String... args)

@@ -378,6 +378,43 @@ class BoundedJobAndAtomicRollbackTest {
         }
     }
 
+    @Test
+    void tenCriteriaShareOneExplanationBudgetAndReplayKeepsCommittedResults() {
+        try (var stack = TestServerStack.create("budget_" + UUID.randomUUID())) {
+            var fixture = seedProjectWithCriterionAndSnapshot(stack);
+            String project = fixture.projectId();
+            var refs = new java.util.ArrayList<CriterionRefDto>();
+            refs.add(new CriterionRefDto("AC-01", 1));
+            for (int n=2; n<=10; n++) {
+                String ac = "AC-" + n;
+                stack.projectRepository.saveCriterion(project, new CriterionInputDto(
+                        ac, "Check price", 0, List.of("src/main/java/demo/Price.java")));
+                refs.add(new CriterionRefDto(ac, 1));
+            }
+            stack.handlerRegistry.enableScriptedTestHandlers();
+            var run = new TestRunDto("run-budget", fixture.snapshotId(), SHA_A, SHA_A, SHA_A, SHA_A, SHA_A,
+                    true, 0, "FINISHED", refs, List.of());
+            var start = Instant.now();
+            var calls = new AtomicInteger();
+            var repo = new edu.devcheck.server.repository.TestRunRepository(stack.txRunner,
+                    stack.acceptanceReportRepository, stack.auditEventRepository, stack.handlerRegistry) {
+                @Override protected Instant now() { return start.plusSeconds(5L * calls.get()); }
+            };
+            EvidenceExplanation provider = facts -> {
+                assertFalse(stack.txRunner.isCurrentThreadInTransaction());
+                calls.incrementAndGet();
+                return new EvidenceExplanation.Explanation("Enriched", facts.evidenceIds());
+            };
+            var reports = repo.submitRun(project, run, provider);
+            assertEquals(10, reports.size());
+            assertEquals(5, calls.get());
+            assertEquals(4, reports.stream().filter(r -> "Enriched".equals(r.explanation())).count());
+            assertTrue(reports.stream().allMatch(r -> r.status().equals("NEEDS_EVIDENCE") && !r.explanation().isBlank()));
+            assertEquals(10, repo.submitRun(project, run, provider).size());
+            assertEquals(5, calls.get());
+        }
+    }
+
     private static TestRunDto reviewedRun(Fixture fixture, String runId, int version) {
         return new TestRunDto(runId, fixture.snapshotId(), SHA_A, SHA_A, SHA_A, SHA_A, SHA_A, true, 0,
                 "FINISHED", List.of(new CriterionRefDto("AC-01", 1, version)), List.of());

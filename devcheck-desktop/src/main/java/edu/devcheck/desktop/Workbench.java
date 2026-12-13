@@ -706,7 +706,7 @@ public final class Workbench extends Application {
             var now=client.load(state.project());
             if (!now.sid().equals(run.snapshotId()) || !now.context().criteria().equals(run.criteria()))
                 throw new IOException("SNAPSHOT_CONFLICT · 映射或条件已变更");
-            var data=client.request(state.base()+"/runs",run,"",consent);
+            var data=client.submitRun(state.base(),run,consent);
             return render(data,now);
         },cards->{ showResults(cards); message("已返回本次报告",false); });
     }
