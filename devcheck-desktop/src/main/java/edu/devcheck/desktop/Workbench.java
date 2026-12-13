@@ -17,9 +17,9 @@ import java.util.function.Consumer;
 import static edu.devcheck.desktop.Api.*;
 
 public final class Workbench extends Application {
-    private final String[] names = {"连接项目","需求与快照","审核草稿","测试映射","本地运行","验收报告"};
+    private final String[] names = {"连接项目","需求与快照","审核草稿","测试映射","本地运行","验收报告","模型设置"};
     private final String[] cues = {"连接本机服务，选择一个受信任的 Maven 项目。","录入可验证的条件，只上传你确认过的内容。",
-            "逐行检查测试代码、写入目标和来源。","指定每条条件必须通过的测试方法。","在本机执行固定的 Maven test 命令。","对照当次证据与当前文件，查看逐条结论。"};
+            "逐行检查测试代码、写入目标和来源。","指定每条条件必须通过的测试方法。","在本机执行固定的 Maven test 命令。","对照当次证据与当前文件，查看逐条结论。","使用自己的账号测试模型服务，无需先连接项目。"};
     private final List<Button> nav = new ArrayList<>();
     private final List<Node> pages = new ArrayList<>();
     private final BorderPane root = new BorderPane();
@@ -124,7 +124,7 @@ public final class Workbench extends Application {
         side.getChildren().add(label("WORKFLOW","eyebrow"));
         for (int i=0;i<names.length;i++) {
             int index=i;
-            Button link = button("nav"+i,"0"+(i+1)+"     "+names[i],false,()->show(index));
+            Button link = button("nav"+i,i==6?"⚙     模型设置":"0"+(i+1)+"     "+names[i],false,()->show(index));
             link.setMaxWidth(Double.MAX_VALUE);
             link.getStyleClass().setAll("button","nav");
             nav.add(link);
@@ -164,6 +164,7 @@ public final class Workbench extends Application {
         show(0);
         stage.show();
         if (autoConnect()) {
+            System.out.println("DevCheck desktop ready");
             Platform.runLater(this::connect);
         }
     }
@@ -230,11 +231,58 @@ public final class Workbench extends Application {
         results.setId("results");
         pages.add(card("逐条验收结果",row(scenario,button("reports","查询最新与历史",true,this::reports)),
                 label("通过仅表示对应的映射测试已通过。旧版本和缺失元数据的报告仅供追溯。","sub"),results));
+        pages.add(modelPage());
+    }
+
+    private Node modelPage() {
+        var base = input("modelBase","HTTPS Base URL");
+        base.setText(ModelProbe.BASE);
+        var model = input("modelId","从模型卡片复制模型 ID");
+        model.setText(ModelProbe.DEFAULT_MODEL);
+        var key = new PasswordField();
+        key.setId("modelKey");
+        key.setPromptText("粘贴有效的 API Key，仅本次会话可用");
+        var status = label("尚未测试","note");
+        status.setId("modelStatus");
+        var test = button("modelTest","测试连接",true,()->{});
+        Runnable reset = () -> {
+            status.setText("尚未测试");
+            test.setDisable(false);
+        };
+        base.textProperty().addListener((v,before,after)->{ key.clear(); reset.run(); });
+        model.textProperty().addListener(o->reset.run());
+        key.textProperty().addListener(o->reset.run());
+        test.setOnAction(event -> {
+            try {
+                var req = ModelProbe.request(base.getText(),model.getText().strip(),key.getText().strip());
+                if (!confirm("向 "+req.uri().getHost()+" 发送一次连接测试？",
+                        req.uri()+"\n模型  "+model.getText().strip()+"\n仅发送 API Key 和「回复 OK」，最多生成 16 个 token。"
+                        +"\n请确认这是你信任的服务地址。不会发送源码或测试报告。")) return;
+                status.setText("正在连接…");
+                task("正在测试模型连接…",false,()->ModelProbe.run(req),result->{
+                    status.setText(result);
+                    boolean success=ModelProbe.OK.equals(result);
+                    test.setDisable(success);
+                    message(result,!success);
+                    if(success && req.uri().getHost().equalsIgnoreCase("agi.tongji.edu.cn"))
+                        System.out.println("DevCheck model check: Tongji HTTP 200, chat response received");
+                });
+            } catch (IllegalArgumentException bad) {
+                status.setText(bad.getMessage());
+            } catch (IOException invalid) { status.setText("请检查模型设置"); }
+        });
+        return card("OpenAI 兼容服务",label("接口地址  ·  Base URL","sub"),base,
+                label("模型 ID  ·  Chat Completions","sub"),model,
+                label("API Key  ·  退出后清除","sub"),key,
+                label("修改地址会清空密钥。只在你确认后发出测试请求，密钥不写入文件或项目。"
+                        +"此处仅验证连接，草稿生成与验收解释由 M2 接入。","sub"),
+                row(test,button("clearModelKey","清除密钥",false,key::clear),status,spacer(),
+                        button("backToProject","返回项目",false,()->show(0))));
     }
 
     private void show(int index) { show(index,true); }
     private void show(int index,boolean query) {
-        if (index>0 && state==null) { message("请先创建或恢复项目",true); return; }
+        if (index>0 && index!=6 && state==null) { message("请先创建或恢复项目",true); return; }
         page=index;
         title.setText(names[index]);
         hint.setText(cues[index]);
@@ -244,7 +292,8 @@ public final class Workbench extends Application {
         }
         content.getChildren().setAll(pages.get(index));
         if (index==5 && query && !busy) reports();
-        if (index!=5 && !busy && state!=null) message("当前项目 · "+state.info().path("project").path("name").asText(),false);
+        if(index==6) message("密钥仅在本次客户端会话中使用",false);
+        else if (index!=5 && !busy && state!=null) message("当前项目 · "+state.info().path("project").path("name").asText(),false);
     }
     private void setBusy(boolean value,boolean cancellable) {
         busy=value;

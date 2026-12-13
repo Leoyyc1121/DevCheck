@@ -135,6 +135,28 @@ class WorkbenchIT {
     @AfterEach void close() throws Exception {
         fx(()->{ if (stage!=null) stage.hide(); return null; });
     }
+    @Test void modelOptionsRequireExplicitConfirmation() throws Exception {
+        fx(()->{
+            stage=new Stage();
+            app=new Workbench();
+            app.start(stage);
+            ((Button)find("nav6")).fire();
+            assertInstanceOf(PasswordField.class,find("modelKey"));
+            assertEquals(ModelProbe.BASE,((TextField)find("modelBase")).getText());
+            assertEquals(ModelProbe.DEFAULT_MODEL,((TextField)find("modelId")).getText());
+            return null;
+        });
+        shot("model-settings");
+        input("modelKey","test-fixture");
+        click("modelTest"); answer(false); waitIdle();
+        assertEquals("尚未测试",text("modelStatus"));
+        input("modelBase","https://example.org/v1");
+        assertTrue(fx(()->((PasswordField)find("modelKey")).getText().isEmpty()));
+        input("modelKey","test-fixture");
+        step("clearModelKey");
+        assertTrue(fx(()->((PasswordField)find("modelKey")).getText().isEmpty()));
+        step("backToProject");
+    }
     @Test void workflow() throws Exception {
         launch(new MavenRunner());
         input("name","DevCheck integration");
