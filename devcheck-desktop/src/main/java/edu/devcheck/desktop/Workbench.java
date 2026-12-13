@@ -264,8 +264,9 @@ public final class Workbench extends Application {
                     boolean success=ModelProbe.OK.equals(result);
                     test.setDisable(success);
                     message(result,!success);
-                    if(success && req.uri().getHost().equalsIgnoreCase("agi.tongji.edu.cn"))
-                        System.out.println("DevCheck model check: Tongji HTTP 200, chat response received");
+                    if(req.uri().equals(java.net.URI.create(ModelProbe.BASE+"/chat/completions")))
+                        System.out.println(success ? "DevCheck model check: Tongji HTTP 200, chat response received"
+                                : "DevCheck model check: "+result);
                 });
             } catch (IllegalArgumentException bad) {
                 status.setText(bad.getMessage());

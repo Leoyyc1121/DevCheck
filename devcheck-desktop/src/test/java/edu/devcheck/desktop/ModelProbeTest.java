@@ -19,6 +19,16 @@ class ModelProbeTest {
         assertThrows(IllegalArgumentException.class,()->ModelProbe.request(ModelProbe.BASE,"","test-fixture"));
         assertThrows(IllegalArgumentException.class,()->ModelProbe.request(ModelProbe.BASE,"m","masked*****"));
     }
+    @Test void forbiddenUsesFixedHintsAndNeverEchoesErrors() {
+        for (var row : new String[][]{{"model denied","模型访问"},{"token expired","过期"},{"IP not allowed","网络访问"},
+                {"insufficient_quota","额度"},{"invalid_api_key","密钥无效"},{"forbidden","原因未明确"}}) {
+            String response="{\"error\":{\"message\":\""+row[0]+" private-value\"}}";
+            String hint=ModelProbe.result(403,response.getBytes(StandardCharsets.UTF_8));
+            assertTrue(hint.contains(row[1]),hint);
+            assertFalse(hint.contains("private-value"));
+        }
+        assertTrue(ModelProbe.result(403,"<html>gateway</html>".getBytes(StandardCharsets.UTF_8)).contains("网页"));
+    }
     @Test void onlyReturnsControlledStatusText() {
         var sample = "{\"choices\":[{\"message\":{\"content\":\"fake-private-data\"}}]}".getBytes(StandardCharsets.UTF_8);
         assertEquals(ModelProbe.OK,ModelProbe.result(200,sample));
