@@ -1,0 +1,151 @@
+package edu.devcheck.desktop;
+
+import com.fasterxml.jackson.databind.*;
+import edu.devcheck.local.*;
+import edu.devcheck.contracts.ContentHashes;
+import java.io.IOException;
+import java.net.*;
+import java.net.http.*;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.*;
+import java.util.function.BooleanSupplier;
+import java.util.stream.StreamSupport;
+
+/** Wire adapter. The client never depends on persistence classes or executes model-supplied instructions. */
+final class Api {
+    static final ObjectMapper JSON = new ObjectMapper();
+    private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(4)).build();
+    private final String endpoint;
+    final boolean fixture;
+    Api(int port, boolean fixture) {
+        this.endpoint = "http://127.0.0.1:" + port + "/api";
+        this.fixture = fixture;
+    }
+    static String id(String value) {
+        return URLEncoder.encode(value, StandardCharsets.UTF_8).replace("+","%20");
+    }
+    static List<JsonNode> items(JsonNode array) {
+        return StreamSupport.stream(array.spliterator(),false).toList();
+    }
+    JsonNode request(String path, Object body, String scenario) throws IOException, InterruptedException {
+        var builder = HttpRequest.newBuilder(URI.create(endpoint + path)).timeout(Duration.ofSeconds(45))
+                .header("Accept","application/json");
+        if (body != null) {
+            String payload = JSON.writeValueAsString(body);
+            Workspace.checkPublicText(payload);
+            builder.header("Content-Type","application/json").POST(HttpRequest.BodyPublishers.ofString(payload));
+        }
+        if (fixture && !scenario.isBlank()) builder.header("X-DevCheck-Fixture",scenario);
+        var response = HTTP.send(builder.build(),HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        boolean marked = response.headers().firstValue("X-DevCheck-Mode").orElse("").equals("FIXTURE");
+        if (marked != fixture) throw new IOException("服务模式不匹配，请重新连接");
+        JsonNode data;
+        try { data = JSON.readTree(response.body()); }
+        catch (IOException e) { throw new IOException("服务响应格式错误"); }
+        if (data == null || data.isMissingNode()) throw new IOException("服务未返回数据");
+        if (response.statusCode()/100 != 2) {
+            String code = data.path("code").asText("");
+            if (!code.matches("[A-Z_]{2,40}")) code = "HTTP_ERROR";
+            throw new IOException(code + " · HTTP " + response.statusCode() + switch (code) {
+                case "NOT_IMPLEMENTED" -> " · 当前后端未接入此处理器";
+                case "SNAPSHOT_CONFLICT" -> " · 版本冲突，请刷新后重新确认";
+                default -> " · 请求未完成";
+            });
+        }
+        return data;
+    }
+    JsonNode get(String path) throws Exception { return request(path,null,""); }
+    JsonNode post(String path,Object body) throws Exception { return request(path,body,""); }
+    JsonNode projects() throws Exception {
+        var health = get("/health/ready");
+        if (!health.path("status").asText().equals("UP")
+                || !health.path("mode").asText().equals(fixture?"FIXTURE":"REAL"))
+            throw new IOException("服务尚未就绪或模式不符");
+        return get("/projects");
+    }
+    static String path(String project) { return "/projects/" + id(project); }
+
+    record State(String project, JsonNode info, JsonNode mappings, JsonNode drafts, JsonNode snapshot) {
+        String base() { return path(project); }
+        String sid() { return info.path("latestSnapshotId").asText(""); }
+        JsonNode ac(String ac) {
+            return items(info.path("criteria")).stream().filter(c -> c.path("acId").asText().equals(ac))
+                    .findFirst().orElse(JSON.nullNode());
+        }
+        JsonNode mapping(String ac) {
+            return items(mappings).stream().filter(m -> m.path("acId").asText().equals(ac)
+                    && m.path("revision").asInt() == ac(ac).path("revision").asInt()).findFirst().orElse(JSON.nullNode());
+        }
+        Review.Ref ref(String ac) {
+            return new Review.Ref(ac,ac(ac).path("revision").asInt(),mapping(ac).path("mappingVersion").asInt());
+        }
+        String hash() {
+            Map<String,String> files = new TreeMap<>();
+            for (var entry : snapshot.path("manifest")) files.put(entry.path("path").asText(),entry.path("sha256").asText());
+            return ContentHashes.manifest(files);
+        }
+        Review.Context context() throws IOException {
+            if (sid().isBlank() || !sid().equals(snapshot.path("snapshotId").asText()))
+                throw new IOException("请先上传快照");
+            return new Review.Context(project,sid(),hash(),items(info.path("criteria")).stream()
+                    .map(c -> ref(c.path("acId").asText())).sorted(Comparator.comparing(Review.Ref::acId)).toList());
+        }
+        boolean current(JsonNode item) {
+            var ref = ref(item.path("acId").asText());
+            return ref.revision()>0 && ref.revision()==item.path("revision").asInt()
+                    && sid().equals(item.path("snapshotId").asText());
+        }
+        boolean reportCurrent(JsonNode item, Workspace local) throws IOException {
+            return current(item) && ref(item.path("acId").asText()).mappingVersion()==item.path("mappingVersion").asInt(-1)
+                    && local.snapshot(Workspace.Scope.SOURCE).hash().equals(hash())
+                    && local.snapshot(Workspace.Scope.TEST).hash().equals(item.path("testSuiteHash").asText());
+        }
+        Review.Draft checkedDraft(JsonNode draft) throws IOException {
+            if (!current(draft) || !"REVIEW_REQUIRED".equals(draft.path("status").asText()))
+                throw new IOException("草稿已过期或状态不符");
+            Set<String> ids = new HashSet<>();
+            for (var chunk : snapshot.path("chunks")) ids.add(chunk.path("sourceId").asText());
+            if (!draft.path("sourceRefs").isArray() || draft.path("sourceRefs").isEmpty()
+                    || items(draft.path("sourceRefs")).stream().anyMatch(n -> !ids.contains(n.asText())))
+                throw new IOException("INVALID_DRAFT · 来源未包含在快照中");
+            return new Review.Draft(draft.path("relativeTestPath").asText(),draft.path("code").asText(),
+                    draft.path("draftHash").asText());
+        }
+    }
+    State load(String project) throws Exception {
+        String base = path(project);
+        var state = get(base);
+        String sid = state.path("latestSnapshotId").asText("");
+        return new State(project,state,get(base+"/mappings"),get(base+"/drafts"),
+                sid.isBlank() ? JSON.nullNode() : get(base+"/snapshots/"+id(sid)));
+    }
+    void snapshot(State state, Workspace.Selection preview) throws Exception {
+        var manifest = preview.manifest().files().entrySet().stream()
+                .map(e -> Map.of("path",e.getKey(),"sha256",e.getValue())).toList();
+        post(state.base()+"/snapshots", Map.of("manifest",manifest,"chunks",preview.chunks()));
+    }
+    JsonNode draft(State state,String ac,BooleanSupplier cancelled,String scenario) throws Exception {
+        var ref = state.ref(ac);
+        state.context();
+        if (ref.revision()==0) throw new IOException("请先保存验收条件");
+        var job = post(state.base()+"/draft-jobs",Map.of("acId",ac,"revision",ref.revision(),
+                "snapshotId",state.sid(),"idempotencyKey",UUID.randomUUID().toString()));
+        long deadline = System.nanoTime()+Duration.ofSeconds(65).toNanos();
+        while (!cancelled.getAsBoolean() && System.nanoTime()<deadline) {
+            var status = request("/jobs/"+id(job.path("jobId").asText()),null,scenario);
+            switch (status.path("status").asText()) {
+                case "SUCCEEDED" -> {
+                    var draft = status.path("draft");
+                    if (!draft.path("acId").asText().equals(ac)) throw new IOException("INVALID_DRAFT");
+                    state.checkedDraft(draft);
+                    return draft;
+                }
+                case "RUNNING","QUEUED" -> Thread.sleep(450);
+                case "TIMEOUT" -> throw new IOException("MODEL_TIMEOUT");
+                default -> throw new IOException("草稿作业失败，请检查服务");
+            }
+        }
+        throw new IOException(cancelled.getAsBoolean()?"CANCELLED":"MODEL_TIMEOUT");
+    }
+}

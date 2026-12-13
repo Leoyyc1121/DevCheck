@@ -13,6 +13,8 @@
         <module>devcheck-contracts</module>
         <module>devcheck-server</module>
         <module>devcheck-it</module>
+        <module>devcheck-local</module>
+        <module>devcheck-desktop</module>
     </modules>
 
     <properties>

@@ -2,3 +2,4 @@
 mvnw text eol=lf
 mvnw.cmd text eol=crlf
 devcheck-it/scripts/dev-env.sh text eol=lf
+demo/** text eol=lf
