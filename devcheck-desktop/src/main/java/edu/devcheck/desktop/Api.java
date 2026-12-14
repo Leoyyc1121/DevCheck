@@ -90,9 +90,9 @@ final class Api {
         }
         if (fixture && !scenario.isBlank()) builder.header("X-DevCheck-Fixture",scenario);
         var response = HTTP.send(builder.build(),HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-        var marker = response.headers().firstValue("X-DevCheck-Mode")
-                .orElse(path.equals("/health/ready") || fixture ? "" : "REAL");
-        if (!marker.equals(fixture ? "FIXTURE" : "REAL")) throw new IOException("服务模式不匹配，请重新连接");
+        var modes=response.headers().allValues("X-DevCheck-Mode");
+        if (!modes.equals(List.of(fixture ? "FIXTURE" : "REAL")))
+            throw new IOException("服务模式缺失或不匹配，请重新连接");
         JsonNode data;
         try { data = JSON.readTree(response.body()); }
         catch (IOException e) { throw new IOException("服务响应格式错误"); }
@@ -203,11 +203,8 @@ final class Api {
                 .map(e -> Map.of("path",e.getKey(),"sha256",e.getValue())).toList();
         post(state.base()+"/snapshots", Map.of("manifest",manifest,"chunks",preview.chunks()));
     }
-    JsonNode changeHistory(String base, String sample) throws Exception {
-        JsonNode list=request(base+"/change-reports",null,sample);
-        if (!list.isArray()) throw new IOException("变更历史格式错误");
-        for (var report:list) ChangeReport.checkShape(report);
-        return list;
+    ChangeReport.History changeHistory(String base,String sample) throws Exception {
+        return ChangeReport.history(request(base+"/change-reports",null,sample));
     }
 
     JsonNode analyzeChanges(String base, JsonNode payload, Consent consent,

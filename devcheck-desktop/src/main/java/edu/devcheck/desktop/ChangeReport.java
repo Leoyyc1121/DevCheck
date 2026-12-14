@@ -22,6 +22,22 @@ final class ChangeReport {
         return Set.of("ADDED","MODIFIED","DELETED","RENAMED").contains(change.path("type").asText());
     }
 
+    record History(List<JsonNode> reports,int rejected) {}
+
+    static History history(JsonNode list) throws IOException {
+        if (!list.isArray()) throw new IOException("变更历史格式错误");
+        List<JsonNode> reports=new ArrayList<>();
+        for (var report:list) {
+            try {
+                checkShape(report);
+                reports.add(report);
+            } catch (IOException damaged) {
+                // A bad reference invalidates this report, not its neighbours.
+            }
+        }
+        return new History(List.copyOf(reports),list.size()-reports.size());
+    }
+
     static void checkShape(JsonNode report) throws IOException {
         if (report.path("reportId").asText().isBlank() || !report.path("suggestedChecks").isArray()
                 || !report.path("baselineCommitSha").asText().matches("[a-f0-9]{40}")

@@ -34,6 +34,7 @@ class ApiTest {
                                 .startsWith("x-devcheck-model-"))) leaked.set(true);
                 String id = gets.incrementAndGet()==1 ? "run-42" : "other";
                 byte[] data = JSON.writeValueAsBytes(java.util.List.of(java.util.Map.of("runId",id,"snapshotId","s")));
+                e.getResponseHeaders().set("X-DevCheck-Mode","REAL");
                 e.sendResponseHeaders(200,data.length);
                 e.getResponseBody().write(data);
             }
@@ -108,6 +109,7 @@ class ApiTest {
         });
         server.createContext("/api/error",e->{
             byte[] body="{\"code\":\"INVALID_INPUT\",\"message\":\"Authorization: private-demo\"}".getBytes();
+            e.getResponseHeaders().set("X-DevCheck-Mode","REAL");
             e.sendResponseHeaders(400,body.length);
             e.getResponseBody().write(body);
             e.close();
@@ -119,6 +121,28 @@ class ApiTest {
             var error=assertThrows(IOException.class,()->api.get("/error"));
             assertFalse(error.getMessage().contains("private-demo"));
             assertTrue(error.getMessage().contains("INVALID_INPUT"));
+        } finally { server.stop(0); }
+    }
+
+    @Test void requireOneRealModeOnEverySuccessfulResponse() throws Exception {
+        var server=HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);
+        server.createContext("/api/",e->{
+            try(e) {
+                if (e.getRequestURI().getPath().endsWith("/ambiguous")) {
+                    e.getResponseHeaders().add("X-DevCheck-Mode","REAL");
+                    e.getResponseHeaders().add("X-DevCheck-Mode","FIXTURE");
+                }
+                e.sendResponseHeaders(200,2);
+                e.getResponseBody().write("[]".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            }
+        });
+        server.start();
+        try {
+            var api=new Api(server.getAddress().getPort(),false);
+            for (var path:java.util.List.of("/projects","/jobs/j","/projects/p/change-reports","/ambiguous")) {
+                var error=assertThrows(IOException.class,()->api.get(path),path);
+                assertTrue(error.getMessage().contains("模式"),error.getMessage());
+            }
         } finally { server.stop(0); }
     }
 }

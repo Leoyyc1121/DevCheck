@@ -35,6 +35,8 @@ final class ChangePane {
     private final VBox body=new VBox(10), result=new VBox();
     private Session session;
     private Comparison preview;
+    private JsonNode archived;
+    private int rejected;
     private List<JsonNode> records=List.of();
     private AtomicBoolean ticket;
     private Thread worker;
@@ -122,7 +124,10 @@ final class ChangePane {
     }
 
     void onShown() {
-        if (initialized || session==null || ticket!=null) return;
+        if (session==null || ticket!=null) return;
+        // Another page may have written a test or changed the project since the last view.
+        if (archived!=null) { open(archived); return; }
+        if (initialized) return;
         var current=session;
         if (!current.git()) {
             indicate("当前目录不是 Git 仓库根目录，仍可查阅历史",true);
@@ -197,6 +202,8 @@ final class ChangePane {
     }
 
     private void clearHistory() {
+        archived=null;
+        rejected=0;
         records=List.of();
         history.setValue(null);
         history.getItems().clear();
@@ -212,17 +219,21 @@ final class ChangePane {
         };
         preview=null;
         clearHistory();
-        run("正在读取变更历史…",this::history,()->items(current.api().changeHistory(current.state().base(),name)),list->{
-            records=list;
-            history.getItems().setAll(list.stream().map(r->r.path("reportId").asText()+"  ·  "
+        run("正在读取变更历史…",this::history,()->current.api().changeHistory(current.state().base(),name),list->{
+            records=list.reports();
+            rejected=list.rejected();
+            history.getItems().setAll(records.stream().map(r->r.path("reportId").asText()+"  ·  "
                     +r.path("baselineCommitSha").asText().substring(0,10)).toList());
-            if (list.isEmpty()) indicate("暂无变更报告，请先完成一次分析",false);
-            else history.getSelectionModel().selectFirst();
+            if (records.isEmpty()) {
+                if (rejected>0) indicate("无法核对 "+rejected+" 份报告的版本或引用，未显示这些报告",true);
+                else indicate("暂无变更报告，请先完成一次分析",false);
+            } else history.getSelectionModel().selectFirst();
         });
     }
 
     private void open(JsonNode report) {
         var current=session;
+        archived=report;
         result.getChildren().clear();
         run("核对历史快照与当前版本…",()->open(report),()->inspect(current,report),this::display);
     }
@@ -239,6 +250,7 @@ final class ChangePane {
     private void display(Archive archive) {
         preview=null;
         JsonNode report=archive.report();
+        archived=report;
         String tag=session.api().fixture?"固定样例":"归档报告";
         result.getChildren().setAll(new ChangeColumns(report,tag,archive.freshness()));
         String detail=switch (report.path("suggestionStatus").asText()) {
@@ -247,7 +259,8 @@ final class ChangePane {
             case "AVAILABLE" -> ChangeReport.validSuggestions(report)?"验证建议仅供参考":"建议缺少有效依据";
             default -> "旧版 · 缺失的来源无法定位";
         };
-        indicate(report.path("reportId").asText()+" · "+detail,false);
+        String skipped=rejected==0?"":" · 已跳过 "+rejected+" 份版本或引用无效的报告";
+        indicate(report.path("reportId").asText()+" · "+detail+skipped,rejected>0);
     }
 
     private void indicate(String text,boolean error) {

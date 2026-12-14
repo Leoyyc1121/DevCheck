@@ -425,6 +425,10 @@ class WorkbenchIT {
         // Change a real file. History must still show the archived L3 import and original snapshot.
         Path changed=built.repoRoot().resolve("src/main/java/demo/order/CouponCheckout.java");
         Files.writeString(changed,"// CURRENT FILE CHANGED\n");
+        step("nav1");
+        step("nav7");
+        changeIdle();
+        assertTrue(text("changeVersion").contains("工作区已变更"),text("changeVersion"));
         change("loadChanges");
         assertTrue(text("changeVersion").contains("工作区已变更"),text("changeVersion"));
         assertEquals(1,count("checks"));
@@ -521,7 +525,7 @@ class WorkbenchIT {
                         try { release.await(30,TimeUnit.SECONDS); }
                         catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); }
                     }
-                    data=List.of(Map.of("reportId","report-"+id,"baselineCommitSha","a".repeat(40),
+                    data=List.of(Map.of("reportId","broken"),Map.of("reportId","report-"+id,"baselineCommitSha","a".repeat(40),
                             "workingTreeSnapshotId","tree-"+id,"changes",List.of(),"impacts",List.of(),"suggestedChecks",List.of()));
                     order.add(id);
                 }
@@ -574,6 +578,8 @@ class WorkbenchIT {
             assertEquals(List.of("B","A"),order);
             assertTrue(text("changeStatus").contains("report-B"));
             assertTrue(text("changeHashes").contains("tree-B"));
+            assertTrue(text("changeStatus").contains("已跳过 1 份"),text("changeStatus"));
+            assertEquals(1,fx(()->((ComboBox<?>)find("changeHistory")).getItems().size()));
             System.out.println("HTTP test peer order B,A / final report-B / project A state cleared");
             step("nav6"); input("modelKey","synthetic"); step("nav0"); select("service",1);
             step("nav6"); assertTrue(fx(()->((PasswordField)find("modelKey")).getText().isEmpty()));
@@ -586,5 +592,86 @@ class WorkbenchIT {
         assertTrue(text("notice").contains("不可用"),text("notice"));
         assertEquals("http://"+target,fx(()->((TextField)find("backendUrl")).getText()));
         assertFalse(exposed.get());
+    }
+
+    @org.junit.jupiter.api.condition.DisabledIfSystemProperty(named="dc.real",matches="true")
+    @Test void externalChangeSubmissionRequiresFreshApproval() throws Exception {
+        // Exercise the production UI route against an isolated HTTP peer, without a provider or key.
+        var repo=GitFixtureBuilder.buildCleanBaselineRepo(dir);
+        Files.writeString(repo.repoRoot().resolve("src/main/java/demo/pricing/PriceService.java"),
+                "\n// integration edit\n",StandardOpenOption.APPEND);
+        var peer=com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1",0),0);
+        var sent=new CopyOnWriteArrayList<com.fasterxml.jackson.databind.JsonNode>();
+        var revision=new java.util.concurrent.atomic.AtomicInteger(1);
+        var unexpected=new CopyOnWriteArrayList<String>();
+        peer.createContext("/api/",e->{
+            try (e) {
+                var headers=e.getRequestHeaders();
+                String path=e.getRequestURI().getPath();
+                boolean post=path.equals("/api/projects/p/change-jobs");
+                if (headers.containsKey("X-DevCheck-Model-Key") || headers.containsKey("X-DevCheck-Fixture")
+                        || !Objects.equals(post?"backend":null,headers.getFirst("X-DevCheck-Model-Mode")))
+                    unexpected.add(path);
+                Object response=switch (path) {
+                    case "/api/health/ready" -> Map.of("status","UP","mode","REAL");
+                    case "/api/projects" -> List.of(Map.of("projectId","p","name","Synthetic"));
+                    case "/api/projects/p" -> Map.of("project",Map.of("projectId","p","name","Synthetic"),
+                            "criteria",List.of(Map.of("acId","AC-1","revision",revision.get(),"text","review price")));
+                    case "/api/projects/p/change-jobs" -> {
+                        sent.add(Api.JSON.readTree(e.getRequestBody()));
+                        yield Map.of("jobId","j","kind","CHANGE","status","QUEUED");
+                    }
+                    case "/api/jobs/j" -> {
+                        com.fasterxml.jackson.databind.node.ObjectNode report=sent.getFirst().deepCopy();
+                        report.remove("idempotencyKey");
+                        report.put("reportId","verified-binding").put("suggestionStatus","UNAVAILABLE")
+                                .put("suggestionReason","Synthetic timeout").putArray("suggestedChecks");
+                        yield Map.of("jobId","j","kind","CHANGE","status","SUCCEEDED","changeReport",report);
+                    }
+                    default -> List.of();
+                };
+                byte[] bytes=Api.JSON.writeValueAsBytes(response);
+                e.getResponseHeaders().set("X-DevCheck-Mode","REAL");
+                e.sendResponseHeaders(post?202:200,bytes.length);
+                e.getResponseBody().write(bytes);
+            }
+        });
+        peer.start();
+        try {
+            fx(()->{ stage=new Stage(); app=new Workbench(); app.start(stage); return null; });
+            input("backendUrl","http://127.0.0.1:"+peer.getAddress().getPort());
+            input("directory",repo.repoRoot().toString());
+            step("connect"); step("restore"); step("nav6"); select("access",2); step("nav7");
+            changeIdle();
+            branch("main");
+            fx(()->{
+                var item=(CheckMenuItem)((MenuButton)find("changeCriteria")).getItems().getFirst();
+                item.setSelected(true);
+                item.fire();
+                return null;
+            });
+            change("compare");
+            assertFalse(fx(()->find("analyze").isDisabled()),text("changeStatus"));
+            click("analyze"); answer(true); answer(false);
+            assertTrue(text("changeStatus").contains("取消"),text("changeStatus"));
+            assertTrue(sent.isEmpty());
+            click("analyze"); answer(true);
+            revision.set(2);
+            answer(true); changeIdle();
+            assertTrue(text("changeStatus").contains("过期"),text("changeStatus"));
+            assertTrue(sent.isEmpty());
+            revision.set(1);
+            click("retryChange"); answer(true); answer(true); changeIdle();
+            assertEquals(1,sent.size(),text("changeStatus"));
+            var request=sent.getFirst();
+            assertEquals(repo.baselineCommitSha(),request.path("baselineCommitSha").asText());
+            assertEquals(Api.JSON.readTree("[{\"acId\":\"AC-1\",\"revision\":1}]"),request.path("criteria"));
+            assertTrue(text("changeStatus").contains("已降级"),text("changeStatus"));
+            assertTrue(text("changeVersion").contains("版本一致"));
+            assertTrue(count("facts")>0);
+            assertEquals(0,count("checks"));
+            assertTrue(unexpected.isEmpty(),unexpected.toString());
+            System.out.println("External HTTP peer: cancelled=0, stale=0, approved=1 POST; archived facts retained");
+        } finally { peer.stop(0); }
     }
 }

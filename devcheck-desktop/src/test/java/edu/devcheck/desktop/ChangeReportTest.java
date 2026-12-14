@@ -132,4 +132,31 @@ class ChangeReportTest {
             assertTrue(problems.isEmpty(),problems.toString());
         } finally { server.stop(0); }
     }
+
+    @Test void malformedHistoryEntryDoesNotHideOtherReports() throws Exception {
+        var server=HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);
+        var valid=sample();
+        valid.remove("idempotencyKey");
+        valid.put("reportId","retained").put("suggestionStatus","UNAVAILABLE").putArray("suggestedChecks");
+        var damaged=valid.deepCopy();
+        damaged.put("reportId","damaged");
+        ((ObjectNode)damaged.at("/impacts/0")).putArray("sourceRefs").add("unknown");
+        server.createContext("/api/projects/p/change-reports",e->{
+            try(e) {
+                byte[] bytes=JSON.writeValueAsBytes(List.of(damaged,valid));
+                e.getResponseHeaders().set("X-DevCheck-Mode","REAL");
+                e.sendResponseHeaders(200,bytes.length);
+                e.getResponseBody().write(bytes);
+            }
+        });
+        server.start();
+        try {
+            var history=new Api(server.getAddress().getPort(),false).changeHistory("/projects/p","");
+            assertEquals(1,history.rejected());
+            assertEquals(List.of(valid),history.reports());
+            var invalid=ChangeReport.history(JSON.createArrayNode().add(damaged));
+            assertEquals(1,invalid.rejected());
+            assertTrue(invalid.reports().isEmpty());
+        } finally { server.stop(0); }
+    }
 }
