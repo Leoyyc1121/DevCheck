@@ -1,0 +1,82 @@
+commit a9afc152e8e9d13c3b09b141c3001fc7d2cf433d
+Author:     project review <redacted>
+AuthorDate: Mon Dec 14 20:37:11 2026 +0800
+Commit:     project review <redacted>
+CommitDate: Mon Dec 14 20:37:11 2026 +0800
+
+    DEV-007 Include bounded citation examples grounded in the submitted facts
+
+diff --git a/devcheck-ai/src/main/java/edu/devcheck/ai/ChangeAdvice.java b/devcheck-ai/src/main/java/edu/devcheck/ai/ChangeAdvice.java
+index 34866d3..f66902f 100644
+--- a/devcheck-ai/src/main/java/edu/devcheck/ai/ChangeAdvice.java
++++ b/devcheck-ai/src/main/java/edu/devcheck/ai/ChangeAdvice.java
+@@ -42 +42,4 @@ public final class ChangeAdvice {
+-            Use conditional reasoning; static impact is uncertain. Do not invent files or tests.
++            When citationOptions is present, choose one entry per proposed check. Copy its three arrays exactly
++            into the check and add only text and reason. Focus on the cited code. No filenames outside the
++            selected changes and impacts. Keep each string on one line. Use conditional reasoning.
++            Static impact is uncertain. Do not invent files or tests.
+@@ -44,0 +48,25 @@ public final class ChangeAdvice {
++    // Provide a small set of valid joins as hints. Never repair a missing or invalid citation in a reply.
++    private record Citation(List<String> changeIds, List<String> possibleImpactIds, List<String> sourceRefs) {}
++
++    private static byte[] prompt(Input input) throws IOException {
++        byte[] original = JSON.writeValueAsBytes(input);
++        if (original.length > 64 * 1024) return original;
++        Map<String,Change> byId = new LinkedHashMap<>();
++        input.changes.forEach(c -> byId.put(c.changeId, c));
++        List<Citation> options = new ArrayList<>();
++        for (var edge : input.possibleImpacts) {
++            if (options.size() == 4) break;
++            var sources = new LinkedHashSet<>(edge.sourceRefs);
++            for (var id : edge.changeIds) sources.addAll(byId.get(id).sourceRefs);
++            options.add(new Citation(edge.changeIds, List.of(edge.impactId), List.copyOf(sources)));
++        }
++        for (var change : input.changes) {
++            if (options.size() == 8) break;
++            options.add(new Citation(List.of(change.changeId), List.of(), change.sourceRefs));
++        }
++        var data = JSON.readValue(original, com.fasterxml.jackson.databind.node.ObjectNode.class);
++        data.set("citationOptions", JSON.valueToTree(options));
++        byte[] enriched = JSON.writeValueAsBytes(data);
++        return enriched.length <= 64 * 1024 ? enriched : original;
++    }
++
+@@ -47 +75 @@ public final class ChangeAdvice {
+-            byte[] bytes = JSON.writeValueAsBytes(input);
++            byte[] bytes = prompt(input);
+diff --git a/devcheck-ai/src/test/java/edu/devcheck/ai/ChangeAdviceTest.java b/devcheck-ai/src/test/java/edu/devcheck/ai/ChangeAdviceTest.java
+index 990b8fc..74e9e83 100644
+--- a/devcheck-ai/src/test/java/edu/devcheck/ai/ChangeAdviceTest.java
++++ b/devcheck-ai/src/test/java/edu/devcheck/ai/ChangeAdviceTest.java
+@@ -31,0 +32,19 @@ class ChangeAdviceTest {
++    @Test void hintsAllowExactCitationCopyButDoNotSubstituteForValidation() throws Exception {
++        var json = new com.fasterxml.jackson.databind.ObjectMapper();
++        var tasks = new ModelTasks((instruction, data, deadline) -> {
++            var options = json.readTree(data).path("citationOptions");
++            assertEquals(3, options.size());
++            var option = (com.fasterxml.jackson.databind.node.ObjectNode) options.get(0);
++            assertEquals(json.readTree("[\"a\"]"), option.get("changeIds"));
++            assertEquals(json.readTree("[\"i\"]"), option.get("possibleImpactIds"));
++            assertEquals(json.readTree("[\"s2\",\"s1\"]"), option.get("sourceRefs"));
++            assertTrue(options.get(1).get("possibleImpactIds").isEmpty());
++            option.put("text","Check the limit.").put("reason","A may affect B.");
++            return json.createObjectNode().set("suggestedChecks", json.createArrayNode().add(option)).toString();
++        });
++        var result = tasks.advise(input("class A {}"), Instant.now().plusSeconds(30));
++        assertNull(result.unavailableReason());
++        assertEquals(List.of("s2","s1"), result.checks().getFirst().sourceRefs());
++        assertEquals("INVALID_SUGGESTION", model(VALID.replace("s2","s3")).unavailableReason());
++    }
++
+diff --git a/devcheck-it/src/test/java/edu/devcheck/it/ChangeFlowIT.java b/devcheck-it/src/test/java/edu/devcheck/it/ChangeFlowIT.java
+index 7c8f39c..7914e0c 100644
+--- a/devcheck-it/src/test/java/edu/devcheck/it/ChangeFlowIT.java
++++ b/devcheck-it/src/test/java/edu/devcheck/it/ChangeFlowIT.java
+@@ -123,0 +124,6 @@ class ChangeFlowIT {
++                var hint=received.get().at("/citationOptions/0");
++                assertEquals(impact.path("changeIds"),hint.get("changeIds"));
++                assertEquals(impact.get("impactId"),hint.at("/possibleImpactIds/0"));
++                var expectedRefs=JSON.createArrayNode().addAll((com.fasterxml.jackson.databind.node.ArrayNode)impact.get("sourceRefs"))
++                        .addAll((com.fasterxml.jackson.databind.node.ArrayNode)change.get("sourceRefs"));
++                assertEquals(expectedRefs,hint.get("sourceRefs"));

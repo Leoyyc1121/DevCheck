@@ -1,6 +1,6 @@
 # DevCheck | 软件交付前验收与变更助手
 
-DevCheck 面向交付 Java/Maven 项目的开发者。用户录入验收条件并选取源码，AI 起草 JUnit 5 测试，用户审核后在本机运行。软件根据真实测试报告判定通过、失败或缺少证据。「变更分析」可用本地 Git 比较分支、查看一跳可能影响和来源。建议服务和持久化历史将在 M3 与 DEV-007 联调。
+DevCheck 面向交付 Java/Maven 项目的开发者。用户录入验收条件并选取源码，AI 起草 JUnit 5 测试，用户审核后在本机运行。软件根据真实测试报告判定通过、失败或缺少证据。「变更分析」可用本地 Git 比较分支、查看一跳可能影响和来源。在真实后端中可授权生成变更建议并查询报告历史。模型超时或返回的建议不合规时，报告保留 Git 事实和降级原因。
 
 需求分析和设计由项目负责人完成。[M1 验收](evidence/M1/acceptance.md)和 [M2 验收](evidence/M2/acceptance.md)已通过。变更契约已扩展为 [0.3](docs/design.md#变更契约交接)，保留 0.2 历史兼容。
 
@@ -13,7 +13,7 @@ DevCheck 面向交付 Java/Maven 项目的开发者。用户录入验收条件�
 
 ## M3 分工
 
-两个任务可以并行开始。先读 [M2 交接](evidence/M2/acceptance.md#m3-交接)，再用[同一组 Git 事实与 HTTP 样例](fixtures/git/README.md#m3-同一批事实重放)分别验证。
+两项实现均已提交复核。集成验收沿用 [M2 交接](evidence/M2/acceptance.md#m3-交接)中的[同一组 Git 事实与 HTTP 样例](fixtures/git/README.md#m3-同一批事实重放)。进度与待办见 [M3 验收条件](docs/tasks.md#m3)。
 
 | Issue | 实施 / 复核 | 交付目标 |
 | --- | --- | --- |
@@ -32,7 +32,7 @@ DevCheck 面向交付 Java/Maven 项目的开发者。用户录入验收条件�
 | macOS | 双击 [Start-DevCheck.command](Start-DevCheck.command)，或在终端执行 `sh ./Start-DevCheck.command` |
 | Linux | 执行 `./Start-DevCheck.command`。从 ZIP 解压后如丢失执行权限，用 `sh ./Start-DevCheck.command` |
 
-启动器会查找 JDK。如果未找到，设置 `JAVA_HOME` 指向 JDK 根目录。启动期间保留终端，等窗口右上角出现 **REAL · 127.0.0.1:8080** 或指定地址 和项目数量。点击「浏览目录」选择自己的单模块 Maven 项目，填写名称并点「创建并进入」。已有项目用「恢复项目」。不需要 demo 或样例服务。真实建议需要安装 DEV-007 处理器的后端。
+启动器会查找 JDK。如果未找到，设置 `JAVA_HOME` 指向 JDK 根目录。启动期间保留终端，等窗口右上角出现 **REAL · 127.0.0.1:8080** 或指定地址 和项目数量。点击「浏览目录」选择自己的单模块 Maven 项目，填写名称并点「创建并进入」。已有项目用「恢复项目」。不需要 demo 或样例服务。请使用含 DEV-007 的新版后端查询变更建议与历史。
 
 Windows 启动器由[源码](devcheck-desktop/windows/DevCheck.cs)在本机编译，需要 .NET Framework 4.x 的 C# 编译器。EXE 与脚本共用同一套 JDK、数据库和项目配置，留在仓库根目录即可。可以发送快捷方式到桌面。下载源码后或启动器源码更新后重新生成，无需提交二进制文件。
 
@@ -65,7 +65,9 @@ Windows 启动器由[源码](devcheck-desktop/windows/DevCheck.cs)在本机编�
 3. 在 REAL 下点「提交分析」，检查地址、项目、条件和实际请求。存在净变化时还须单独授权模型。拒绝、超时或降级时保留可核对的事实。工作区或条件改变后，请重新比较。右栏仅供参考，不会执行建议或代替验收结果。
 4. 点「查询历史」并选择报告。按报告原始 SHA 复核版本。旧版缺少来源时显示无法定位，缺少侧别时不推测。取消只停止本机等待，已提交的作业请先查历史再决定是否重试。
 
-本分支可独立验证本地比较及 FIXTURE 重放。固定样例的「重放样例」只发送空对象，展示 DEV-006 的冻结响应，不会将本机 Git 差异发给样例服务。样例项目的条件与冻结报告不同，出现过期提示符合预期。详见 [DEV-008 实测与截图](evidence/M3/DEV-008/verification.md)。
+遇到 `INVALID_SUGGESTION` 时，服务已丢弃不合规的建议。可核对左栏事实、中栏影响和原始片段，查询历史不会重新调用模型。详见 [DEV-007 复核](evidence/M3/DEV-007/verification.md#pr-复核)。
+
+固定样例的「重放样例」只发送空对象，展示 DEV-006 的冻结响应，不会将本机 Git 差异发给样例服务。样例项目的条件与冻结报告不同，出现过期提示符合预期。详见 [DEV-008 实测与截图](evidence/M3/DEV-008/verification.md)。
 
 ### 使用已运行的后端
 

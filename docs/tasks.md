@@ -4,7 +4,7 @@
 
 ## 阶段开工规则
 
-[M1](../evidence/M1/acceptance.md) 和 [M2](../evidence/M2/acceptance.md) 已通过。M3 的 DEV-007 与 DEV-008 可以并行领取，实际状态以 GitHub 为准。后续阶段在上一阶段的代码、契约、真实联调与交接检查全部通过后开放。
+[M1](../evidence/M1/acceptance.md) 和 [M2](../evidence/M2/acceptance.md) 已通过。M3 的 DEV-007 和 DEV-008 已完成独立技术复核，待阶段集成验收。后续阶段在上一阶段的代码、契约、真实联调与交接检查全部通过后开放。
 
 同阶段没有Issue之间的启动或独立检查依赖。AI可在单个工作包内顺序实施多项子步骤，不再为每个小步骤建Issue。独立开发可用前阶段已交付的固定契约/测试替身；真实功能验收必须接入真实组件，不能用替身替代。
 
@@ -24,7 +24,7 @@
 
 ## 发布与领取
 
-基座已推送到公开的 [GitHub 仓库](https://github.com/Leoyyc1121/DevCheck)。11 个实施任务已挂入 [M1–M5](https://github.com/Leoyyc1121/DevCheck/milestones)。M1 的 DEV-002 和 DEV-003 均已合并。[M1 集成验收](../evidence/M1/acceptance.md)已通过。[M2 集成验收](../evidence/M2/acceptance.md)已通过。M3 的 [#6](https://github.com/Leoyyc1121/DevCheck/issues/6) 正在实施，[#7](https://github.com/Leoyyc1121/DevCheck/issues/7) 已完成独立检查和 PR 复核，M4 和 M5 等待各自的前一阶段验收。
+基座已推送到公开的 [GitHub 仓库](https://github.com/Leoyyc1121/DevCheck)。11 个实施任务已挂入 [M1–M5](https://github.com/Leoyyc1121/DevCheck/milestones)。M1 的 DEV-002 和 DEV-003 均已合并。[M1 集成验收](../evidence/M1/acceptance.md)已通过。[M2 集成验收](../evidence/M2/acceptance.md)已通过。M3 的 [#6](https://github.com/Leoyyc1121/DevCheck/issues/6) 和 [#7](https://github.com/Leoyyc1121/DevCheck/issues/7) 已完成独立检查和 PR 复核。M3 尚未放行，M4 和 M5 等待各自的前一阶段验收。
 
 1. 仓库负责人进入 [Settings → Collaborators](https://github.com/Leoyyc1121/DevCheck/settings/access)，用 **Add people** 邀请组员。组员接受邀请后，可领取 Issue 和推送工作分支。
 2. 组员打开 [可领取的 Issue](https://github.com/Leoyyc1121/DevCheck/issues?q=is%3Aissue%20is%3Aopen%20label%3Aready)，按自己的 `part1`–`part4` 标签筛选，在 **Assignees** 选自己，再从 `main` 创建 `feature/dev-xxx-short-name` 分支。
@@ -113,7 +113,7 @@ M1 验收记录保留当时的分工。自 M2 领取起，DEV-006 调整为 `par
 
 **完整变更报告与产品体验**
 
-工作包为 [DEV-007](#dev-007)、[DEV-008](#dev-008)。[M2 已通过](../evidence/M2/acceptance.md#m3-交接)，两个工作包可以并行开工。
+工作包为 [DEV-007](#dev-007)、[DEV-008](#dev-008)。[M2 已通过](../evidence/M2/acceptance.md#m3-交接)，独立结果见 [DEV-007 复核](../evidence/M3/DEV-007/verification.md#pr-复核)和 [DEV-008 复核](../evidence/M3/DEV-008/verification.md#pr-复核)。真实模型本次返回的建议未通过校验，集成时仍需验证有效建议并人工核对依据。
 
 - [ ] 将 M2 样本接到真实 Git、模型、REST、数据库和 JavaFX。验证四层变化、空差异、非法分支、来源导航、历史与重启。拒绝越界引用，建议服务故障时仍能读到事实和原因。
 - [ ] 验证两个流程中的过期、取消、重试、超时和切换项目。旧请求晚到不覆盖新项目。最小窗口可操作，指定非默认服务时不启动第二套后端。
@@ -559,7 +559,7 @@ M3的变更建议后端与桌面报告页可同时使用真实差异引擎、固
 
 **完成变更分析后端、来源约束与验证建议**
 
-- 状态：IN_PROGRESS（[草稿 PR #19](https://github.com/Leoyyc1121/DevCheck/pull/19)，后端独立检查通过，待真实模型冒烟和复核）
+- 状态：VERIFIED（[PR #19](https://github.com/Leoyyc1121/DevCheck/pull/19) 独立检查完成，真实模型验证到降级路径。有效建议、part4 人工复核和阶段放行待 M3 验收）
 - 执行者：`part3`（yuyu-yu-yu）
 - 实施人：`part3`。复核人：`part4`。
 - Milestone：M3
@@ -598,10 +598,11 @@ M2通过；真实Git差异/影响事实、ModelClient、作业/历史存储与�
 - [x] 只引用本次提供的change/impact/source IDs，未知或未发送ID拒绝；事实与推测分开，无证据不编造模块或已执行验证。
 - [x] 建议不转为自动命令/写文件，保留模型信息与原始事实，任务有超时/并发/幂等边界。
 - [x] 保存并查询不可变历史报告；客户端内容或分支变化后旧报告仍对应原SHA/快照。
-- [ ] 使用DEV-006真实fixture及HTTP调用完成独立服务测试，无需等待桌面报告页；模型注入使用已有Fake做负例，另有真实调用冒烟。
+- [x] 使用 DEV-006 样本和真实 HTTP 服务完成独立检查。替身覆盖有效建议及负例。真实冒烟仅调用 1 次，结果为 INVALID_SUGGESTION，验证了保留事实与空建议。
 - [x] 按 0.3 逐条验证 `changeIds`、`possibleImpactIds`、`reason`、`suggestedChecks` 和 `sourceRefs`，拒绝跨请求引用。结构合法但语义无依据的建议须留给人复核。
 - [x] 无净变化时不调模型。模型失效、非法响应或调用超时且作业仍有时限时保存原事实、空建议及原因。作业整体超时禁止晚写。服务重启后回查原 SHA、片段侧别、AC 版本和建议状态。
-- [ ] 补 `ChangeFlowIT` 及 `DevCheckPlatformIT` 的变更分支。M3 验收前由 part3 提交 `fixtures/ai-evaluation/manifest.json`，列明 10 题输入、独立预期、3 道重复题、评分规则和文件摘要，part4 复核后冻结供 DEV-011 使用。
+- [x] 补 `ChangeFlowIT` 及 `DevCheckPlatformIT` 的变更分支。part3 提交 `fixtures/ai-evaluation/manifest.json`，列明 10 题输入、独立预期、3 道重复题、评分规则和文件摘要。
+- [ ] M3 集成时由 part4 复核题集，冻结供 DEV-011 使用。另在获授权后用阶段候选版验证真实模型有效建议、来源及语义。
 
 ### 独立检查方式
 
@@ -631,9 +632,9 @@ M4已具备最终真实变更功能、来源验证与历史数据，效果评估
 
 ### 真实完成记录
 
-- M2 验收后从 `1519282` 开工。按 DEV-006 的固定请求接入服务端、授权、来源检查与历史存储。见[实现补丁](../evidence/M3/DEV-007/b1cb329.patch)和[草稿 PR #19](https://github.com/Leoyyc1121/DevCheck/pull/19)。
-- [验证记录](../evidence/M3/DEV-007/verification.md)包含 AC 对照、114 项常规测试和 13 项集成测试。真实 WildFly 和 PostgreSQL 已验证，模型使用本机 HTTP 替身。
-- 已交付 [10 题清单](../fixtures/ai-evaluation/manifest.json)和独立预期。待 part4 复核、真实变更建议冒烟及 M3 集成验收，暂未冻结题集。
+- M2 验收后从 `1519282` 开工。按 DEV-006 的固定请求接入服务端、授权、来源检查与历史存储。见[实现补丁](../evidence/M3/DEV-007/b1cb329.patch)和[PR #19](https://github.com/Leoyyc1121/DevCheck/pull/19)。
+- [初版验证](../evidence/M3/DEV-007/verification.md)通过 114 项常规测试和 13 项集成测试。合入 DEV-008 后，[PR 复核](../evidence/M3/DEV-007/verification.md#pr-复核)修正来源错配与假结论，最终通过 119 项常规测试和 13 项集成测试。JavaFX 实测能从真实服务读取降级报告，也能定位本地模型替身给出的建议来源。
+- 已交付 [10 题清单](../fixtures/ai-evaluation/manifest.json)和独立预期。经代码和独立预期交叉核对，10 题的 38 组结果一致。尚未由 part4 冻结。
 
 ## DEV-008
 
