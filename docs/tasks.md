@@ -470,7 +470,7 @@ M3/M4已能获得不可被模型覆盖的真实AC状态、证据与历史；M2�
 - AC满足情况：`AC-04`、`AC-10`、`AC-11`、`AC-12`、`AC-13`、`AC-22` 的 DEV-005 部分全部实测通过（详见验证记录判定用例对照表）；`AC-22` 的完整桌面闭环列入 M2/M3 关口。
 - 真实commit/PR：实现提交 [2787fec](https://github.com/Leoyyc1121/DevCheck/commit/2787fecb896f594cdc03f7c074b06a60a2cd123e)（[补丁](../evidence/M2/DEV-005/2787fec.patch)），分支 `feature/dev-005-evidence-engine` 向 `main` 开 PR 并写 `Closes #4`，PR 编号合并前回填。
 - 人工复核与Milestone接受：待 `part1` 复核；M2 集成验收另行组织。
-- 遗留问题：`WorkbenchIT` 的 `/runs` 分支需在 Windows 桌面环境执行；Windows 原生复验与 Compose 数据库复测分别由实施人和 M2 关口完成。
+- 遗留问题：`WorkbenchIT` 的 `/runs` 分支需在 Windows 桌面环境执行；Windows 原生复验已完成（Windows 11 + Temurin 21.0.13，contracts/core/ai/server 测试组退出码 0），Compose 数据库复测由 M2 关口完成。
 
 ## DEV-006
 

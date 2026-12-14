@@ -29,6 +29,7 @@ Linux x64（隔离工作环境）、Temurin JDK 21.0.13.1+2、Maven Wrapper 3.9.
 2. `mvnw -B -ntp -pl devcheck-server test -Dtest='OpenApiAndDtoValidationTest,VersionedStorageAndRestContractTest,BoundedJobAndAtomicRollbackTest,RunEvidenceFlowTest'` → 退出码 0，23 项通过（Bounded 7、OpenApi 5、RunEvidenceFlow 7、Versioned 4），覆盖全部服务端测试类。
 3. `mvnw -B -ntp -pl devcheck-it -am verify -Pintegration -Dit.test=EvidenceFlowIT` → 退出码 0，3 项通过（49.5 s）：真实 Maven 运行 `demo` → 上传 → 真实 WildFly/PostgreSQL 判定。
 4. 回归确认：`-Dit.test=DevCheckPlatformIT` 8 项通过（82.4 s，含新增 `/runs` 确定性评价、隔离部署 503 守卫与重启后判定读回）；`-Dit.test=DraftFlowIT` 1 项通过（41.8 s）。
+5. Windows 原生复验（实施人本机，2026-12-14）：Windows 11 + Temurin 21.0.13.102 + Maven Wrapper，`.\mvnw.cmd -B -ntp -pl devcheck-core,devcheck-server -am test` → BUILD SUCCESS，退出码 0，1 分 28 秒；contracts、core、ai、server 全部 SUCCESS，server 23 项（失败/错误/跳过 0）。
 
 ## 判定用例对照
 
@@ -64,7 +65,7 @@ Linux x64（隔离工作环境）、Temurin JDK 21.0.13.1+2、Maven Wrapper 3.9.
 ## 未验证项
 
 - `WorkbenchIT` REAL 模式 `/runs` 分支未在本环境执行（需 Windows JavaFX 桌面；主分支此前证据见 [M1 桌面复核](../M1/DEV-003/verification.md)）。
-- Windows 原生复验（`.\mvnw.cmd` 零参数命令）待实施人在提交前于本机执行；本记录以 Linux 等价命令为准。
+- 集成测试（`EvidenceFlowIT`、`DevCheckPlatformIT`、`DraftFlowIT`）在 Linux 环境执行；Windows 原生复验覆盖 contracts/core/ai/server 测试组，IT 的 Windows 复跑列入 M2 关口。
 - 未使用 `deploy/compose.dev.yaml` 启动数据库（M2 关口/DEV-010 范围）。
 - 真实模型解释的真实性验证属 DEV-004/DEV-011；本包只保证解释失败不改变判定。
 

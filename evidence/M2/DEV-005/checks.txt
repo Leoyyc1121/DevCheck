@@ -36,7 +36,14 @@ DEV-005 独立检查输出摘要（2026-12-14, UTC+8）
             重启后隔离部署（devcheck.run.disabled）→ /runs 503 NOT_IMPLEMENTED, 历史判定可读回
     -Dit.test=DraftFlowIT       → 退出码 0, Tests run: 1, Failures: 0, Errors: 0, Skipped: 0 (41.83 s)
 
+[5] Windows 原生复验（实施人本机, 2026-12-14 13:53, Windows 11 + Temurin 21.0.13.102 + Maven Wrapper 3.9.11）
+    .\mvnw.cmd -B -ntp -pl devcheck-core,devcheck-server -am test
+    退出码 0 / BUILD SUCCESS / 总耗时 1:28 min
+    Reactor: contracts SUCCESS, devcheck-core SUCCESS, devcheck-ai SUCCESS, server SUCCESS
+    server: Tests run: 23, Failures: 0, Errors: 0, Skipped: 0
+
 说明:
 - 本环境未执行 WorkbenchIT（需 Windows JavaFX 桌面），已列入 verification.md 未验证项。
 - 数据库为独立 PostgreSQL 16.2 实例；Compose 容器化属 DEV-010 / M2 关口。
+- 集成测试（EvidenceFlowIT 等）在 Linux 环境执行；IT 的 Windows 复跑列入 M2 关口。
 - 日志导出时已去除路径与凭据；本文件为脱敏摘要。
