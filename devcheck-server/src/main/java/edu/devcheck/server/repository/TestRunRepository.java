@@ -24,11 +24,14 @@ import edu.devcheck.server.support.DevCheckJson;
 import edu.devcheck.server.support.HashingAndSanitizer;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
+import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -109,17 +112,8 @@ public class TestRunRepository {
                     throw DevCheckApiException.snapshotConflict(
                             "Run ID '" + input.runId() + "' already exists with conflicting payload");
                 }
-                List<AcceptanceReportDto> existing = em.createQuery(
-                                "SELECT r FROM AcceptanceReportEntity r WHERE r.projectId = :pid AND r.runId = :rid "
-                                        + "ORDER BY r.createdAt ASC, r.acId ASC, r.acRevision ASC",
-                                AcceptanceReportEntity.class)
-                        .setParameter("pid", projectId)
-                        .setParameter("rid", input.runId())
-                        .getResultList()
-                        .stream()
-                        .map(AcceptanceReportRepository::toAcceptanceReportDto)
-                        .toList();
-                return new ValidatedRunContext(existing, null, null, null, null);
+                var existing = replayReports(em, projectId, input);
+            return new ValidatedRunContext(existing, null, null, null, null);
             }
 
             SourceSnapshotEntity snapshot = em.find(SourceSnapshotEntity.class, input.snapshotId());
@@ -193,16 +187,7 @@ public class TestRunRepository {
                     throw DevCheckApiException.snapshotConflict(
                             "Run ID '" + input.runId() + "' already exists with conflicting payload");
                 }
-                return em.createQuery(
-                                "SELECT r FROM AcceptanceReportEntity r WHERE r.projectId = :pid AND r.runId = :rid "
-                                        + "ORDER BY r.createdAt ASC, r.acId ASC, r.acRevision ASC",
-                                AcceptanceReportEntity.class)
-                        .setParameter("pid", projectId)
-                        .setParameter("rid", input.runId())
-                        .getResultList()
-                        .stream()
-                        .map(AcceptanceReportRepository::toAcceptanceReportDto)
-                        .toList();
+                return replayReports(em, projectId, input);
             }
 
             // Evaluation happens outside the transaction. Recheck under the same project lock
@@ -285,6 +270,24 @@ public class TestRunRepository {
             });
         }
         return committed;
+    }
+
+    private static List<AcceptanceReportDto> replayReports(EntityManager em, String projectId, TestRunDto input) {
+        // Fingerprint equality guarantees the original order. Database timestamps can tie.
+        record CriterionKey(String acId, int revision) {}
+        var order = new HashMap<CriterionKey, Integer>();
+        int index = 0;
+        for (var ref : input.criteria()) {
+            order.put(new CriterionKey(ref.acId(), ref.revision()), index++);
+        }
+        return em.createQuery("SELECT r FROM AcceptanceReportEntity r WHERE r.projectId = :pid AND r.runId = :rid",
+                        AcceptanceReportEntity.class)
+                .setParameter("pid", projectId)
+                .setParameter("rid", input.runId())
+                .getResultList().stream()
+                .map(AcceptanceReportRepository::toAcceptanceReportDto)
+                .sorted(Comparator.comparingInt(r -> order.get(new CriterionKey(r.acId(), r.revision()))))
+                .toList();
     }
 
     private AcceptanceReportDto explainAfterCommit(String id, AcceptanceReportDto report,

@@ -211,6 +211,25 @@ class RunEvidenceFlowTest {
     }
 
     @Test
+    void replayPreservesRequestOrderEvenWhenAllDatabaseTimestampsTie() {
+        try (var stack = TestServerStack.create("replay_order_" + UUID.randomUUID())) {
+            var seed = seedProject(stack);
+            var request = run("run-order", seed.snapshotId(), 0, true,
+                    refs("AC-PASS", "AC-NONE", "AC-FAIL"), null, null,
+                    List.of(report("target/surefire-reports/TEST-demo.PriceTest.xml", reportXml(null, pass("ok")))));
+            var first = stack.testRunRepository.submitRun(seed.projectId(), request);
+            assertEquals(List.of("AC-PASS", "AC-NONE", "AC-FAIL"),
+                    first.stream().map(AcceptanceReportDto::acId).toList());
+            int changed = stack.txRunner.inNewTx(em -> em.createQuery(
+                    "UPDATE AcceptanceReportEntity r SET r.createdAt = :stamp WHERE r.runId = :rid")
+                    .setParameter("stamp", Instant.parse("2026-01-01T00:00:00Z"))
+                    .setParameter("rid", request.runId()).executeUpdate());
+            assertEquals(3, changed);
+            assertEquals(first, stack.testRunRepository.submitRun(seed.projectId(), request));
+        }
+    }
+
+    @Test
     void replayIsIdempotentAndConflictingReplayIs409() {
         try (TestServerStack stack = TestServerStack.create("evidence_idem_" + UUID.randomUUID())) {
             Seed seed = seedProject(stack);
