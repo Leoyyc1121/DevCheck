@@ -149,9 +149,9 @@ part2 的原始交付见 [44b462f](https://github.com/Leoyyc1121/DevCheck/commit
 
 ### Issue DEV-007
 
-状态：待开始。
+M2 通过后，part3 按分工领取 [DEV-007](tasks.md#dev-007)，委托 Codex 在后端接入既有 Git 样本、模型授权和作业存储。组员继续负责桌面和 Git 引擎。服务只发送有来源的净改动、相关影响与选定版本的需求。核对建议时同时检查实际发送范围和影响关系，模型失败时保留 Git 事实。
 
-开始后在本节填写 1–3 段摘要。 [工作包](tasks.md#dev-007)
+联调补测了请求内存在但未发送的来源、同一请求重放、AC 变更和服务重启。考虑到处理器按时返回后仍可能排队等数据库锁，写入前再次核对作业状态和截止时间。过期结果重复提交两次均未生成报告。[实现 b1cb329](../evidence/M3/DEV-007/b1cb329.patch) 的 [独立验证](../evidence/M3/DEV-007/verification.md)使用真实 WildFly、PostgreSQL 和本地 HTTP 模型替身。按授权范围保留[草稿 PR #19](https://github.com/Leoyyc1121/DevCheck/pull/19)，真实建议冒烟和 part4 对评估集的复核尚未进行。
 
 ### Issue DEV-008
 

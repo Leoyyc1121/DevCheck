@@ -1,0 +1,33 @@
+$ ./mvnw -B -ntp -pl devcheck-ai,devcheck-server -am test
+[INFO] Tests run: 12, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 33, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.028 s -- in edu.devcheck.ai.ChangeAdviceTest
+[INFO] Tests run: 12, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 4.035 s -- in edu.devcheck.server.BoundedJobAndAtomicRollbackTest
+[INFO] Tests run: 29, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+[INFO] Finished at: 2026-12-14T19:41:28+08:00
+exit 0
+
+$ ./mvnw -B -ntp -pl devcheck-it -am verify -Pintegration
+[INFO] Tests run: 12, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 33, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.020 s -- in edu.devcheck.ai.ChangeAdviceTest
+[INFO] Tests run: 12, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.734 s -- in edu.devcheck.server.BoundedJobAndAtomicRollbackTest
+[INFO] Tests run: 29, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 17, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.111 s -- in edu.devcheck.it.EvaluationManifestTest
+[INFO] Tests run: 11, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 20.39 s -- in edu.devcheck.it.DraftFlowIT
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 21.66 s -- in edu.devcheck.it.ChangeFlowIT
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 44.03 s -- in edu.devcheck.it.DevCheckPlatformIT
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 16.83 s -- in edu.devcheck.it.EvidenceFlowIT
+[INFO] Tests run: 13, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+[INFO] Finished at: 2026-12-14T19:45:15+08:00
+exit 0
+
+$ shasum -a 256 fixtures/ai-evaluation/manifest.json
+443025c77bc9393b91f882c14f4ba59e891d4f305fa5485992cc882a826fbf32  fixtures/ai-evaluation/manifest.json
+exit 0

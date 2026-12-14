@@ -559,8 +559,8 @@ M3的变更建议后端与桌面报告页可同时使用真实差异引擎、固
 
 **完成变更分析后端、来源约束与验证建议**
 
-- 状态：READY（M2 已通过，可领取，尚未实施）
-- 执行者：领取成员，可使用 AI 实施与验证
+- 状态：IN_PROGRESS（[草稿 PR #19](https://github.com/Leoyyc1121/DevCheck/pull/19)，后端独立检查通过，待真实模型冒烟和复核）
+- 执行者：`part3`（yuyu-yu-yu）
 - 实施人：`part3`。复核人：`part4`。
 - Milestone：M3
 - entryGate：M2完整验收通过
@@ -594,13 +594,13 @@ M2通过；真实Git差异/影响事实、ModelClient、作业/历史存储与�
 
 ### 完成条件
 
-- [ ] 接收固定baseline SHA、工作区快照、diff事实、影响关系和AC，生成改动说明/可能影响/验证建议。
-- [ ] 只引用本次提供的change/impact/source IDs，未知或未发送ID拒绝；事实与推测分开，无证据不编造模块或已执行验证。
-- [ ] 建议不转为自动命令/写文件，保留模型信息与原始事实，任务有超时/并发/幂等边界。
-- [ ] 保存并查询不可变历史报告；客户端内容或分支变化后旧报告仍对应原SHA/快照。
+- [x] 接收固定baseline SHA、工作区快照、diff事实、影响关系和AC，生成改动说明/可能影响/验证建议。
+- [x] 只引用本次提供的change/impact/source IDs，未知或未发送ID拒绝；事实与推测分开，无证据不编造模块或已执行验证。
+- [x] 建议不转为自动命令/写文件，保留模型信息与原始事实，任务有超时/并发/幂等边界。
+- [x] 保存并查询不可变历史报告；客户端内容或分支变化后旧报告仍对应原SHA/快照。
 - [ ] 使用DEV-006真实fixture及HTTP调用完成独立服务测试，无需等待桌面报告页；模型注入使用已有Fake做负例，另有真实调用冒烟。
-- [ ] 按 0.3 逐条验证 `changeIds`、`possibleImpactIds`、`reason`、`suggestedChecks` 和 `sourceRefs`，拒绝跨请求引用。结构合法但语义无依据的建议须留给人复核。
-- [ ] 无净变化时不调模型。模型失效、非法响应或调用超时且作业仍有时限时保存原事实、空建议及原因。作业整体超时禁止晚写。服务重启后回查原 SHA、片段侧别、AC 版本和建议状态。
+- [x] 按 0.3 逐条验证 `changeIds`、`possibleImpactIds`、`reason`、`suggestedChecks` 和 `sourceRefs`，拒绝跨请求引用。结构合法但语义无依据的建议须留给人复核。
+- [x] 无净变化时不调模型。模型失效、非法响应或调用超时且作业仍有时限时保存原事实、空建议及原因。作业整体超时禁止晚写。服务重启后回查原 SHA、片段侧别、AC 版本和建议状态。
 - [ ] 补 `ChangeFlowIT` 及 `DevCheckPlatformIT` 的变更分支。M3 验收前由 part3 提交 `fixtures/ai-evaluation/manifest.json`，列明 10 题输入、独立预期、3 道重复题、评分规则和文件摘要，part4 复核后冻结供 DEV-011 使用。
 
 ### 独立检查方式
@@ -631,13 +631,9 @@ M4已具备最终真实变更功能、来源验证与历史数据，效果评估
 
 ### 真实完成记录
 
-- 实际改动：未开始
-- 实际检查与结果：未运行
-- entryGate与输入检查：未验收
-- AC满足情况：未验收
-- 真实commit/PR：未产生
-- 人工复核与Milestone接受：未进行
-- 遗留问题：待记录
+- M2 验收后从 `1519282` 开工。按 DEV-006 的固定请求接入服务端、授权、来源检查与历史存储。见[实现补丁](../evidence/M3/DEV-007/b1cb329.patch)和[草稿 PR #19](https://github.com/Leoyyc1121/DevCheck/pull/19)。
+- [验证记录](../evidence/M3/DEV-007/verification.md)包含 AC 对照、114 项常规测试和 13 项集成测试。真实 WildFly 和 PostgreSQL 已验证，模型使用本机 HTTP 替身。
+- 已交付 [10 题清单](../fixtures/ai-evaluation/manifest.json)和独立预期。待 part4 复核、真实变更建议冒烟及 M3 集成验收，暂未冻结题集。
 
 ## DEV-008
 
