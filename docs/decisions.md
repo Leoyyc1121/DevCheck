@@ -121,11 +121,11 @@ AI 在更新后的版本重跑 39 项常规测试、8 项真实后端测试和 6
 
 ### Issue DEV-005
 
-M2 开工（`main` `9176128`，[M1 集成验收](../evidence/M1/acceptance.md)通过）后，`part4` 领取 [DEV-005](tasks.md#dev-005)（[Issue #4](https://github.com/Leoyyc1121/DevCheck/issues/4)），委托 AI 完成确定性测试证据解析与验收引擎。AI 新建 `devcheck-core` 模块（仅依赖共享契约），实现两个职责分离的类：`SurefireParser` 负责安全解析（禁 DOCTYPE/外部实体、拒绝坏 XML/越界路径/超限/摘要不符的报告，pass/failure/error/skipped 全覆盖并保留 testcase 原文），`EvidenceEngine` 按 [design.md 验收判定顺序](design.md#验收判定顺序) 先过整次运行的完整性闸门（快照/测试摘要冲突、非 `FINISHED`、不完整、编译失败、超时、无报告），再按人工确认的精确 testcase key 逐 AC 判定三态。`devcheck-server` 只追加生产适配器 `CoreRunEvaluationAdapter` 与注册，不改 `TestRunRepository` 已有的事务、幂等和“判定先落库、解释后调用”流程；模型解释失败或返回非法引用时保留确定性文案。
+2026-12-14，M1 通过后，`part4` 从 `9176128` 领取 [#4](https://github.com/Leoyyc1121/DevCheck/issues/4)。组员借助 AI 完成 [2787fec](../evidence/M2/DEV-005/2787fec.patch)。`devcheck-core` 仅依赖共享契约，负责解析 Surefire XML、匹配人工确认的精确用例键及判定三态。服务端通过 SPI 接入，模型只能在提交后解释。重复键无法单独证明结果，未映射的失败不推翻其他条件。组员完成 Linux 实测和 Windows 常规测试，保留了处理器未注册时的 503 回归。
 
-关键决定：重复 key（含跨报告一 pass 一 failure）一律 `NEEDS_EVIDENCE`，为此在 `EvidenceReason` 追加 `DUPLICATE_KEY`（仅追加枚举值，`reasonCodes` 为开放字符串数组，契约无破坏性变更）；非零退出码本身不决定任何 AC，未映射失败不能推翻已完整通过的 AC；仅当运行与套件时间戳都存在时以 ±10 分钟容差把明显早于本次运行的残留 XML 记为 `STALE`，残缺 failure 不判 FAILED；摘要被改或格式非法的上传按 400 `INVALID_INPUT` 拒绝，不写入任何运行/证据/报告行。默认生产部署注册确定性处理器后，M1 的 `/runs` 503 守卫改为按处理器隔离验证：新增 `devcheck.run.disabled` 仅用于隔离部署回归（`devcheck-test-handlers` 脚本模式行为保持不变），`DevCheckPlatformIT` 在重启段断言 503 且历史判定仍可读回。
+负责人要求审核 [PR #18](https://github.com/Leoyyc1121/DevCheck/pull/18)，修正不足后合并并保留成员贡献。复测发现旧版允许错误的源码清单、未经批准的测试套件和过期需求，10 分钟容差还会接受上一次运行的报告。AI 先复现反例，再追加 [fcf105c](../evidence/M2/DEV-005/fcf105c.patch)。服务端按已存清单重算摘要，在提交前再次核对版本。解析器核对计数和用例结果，时间容差收紧到 1 秒。故障与修复用同一测试、不同源码快照分别运行。
 
-实际产出与检查（2026-12-14，Linux、Temurin 21、WildFly 35.0.1.Final、PostgreSQL 16.2 独立实例）：`devcheck-core` 29 项（解析器 10、判定引擎 19）、`devcheck-server` 23 项（含新增 `RunEvidenceFlowTest` 7 项）、全仓 contracts 11 / local 17 通过；`EvidenceFlowIT` 3 项在真实 Maven + 真实 WildFly/PostgreSQL 上通过——同一次真实运行三态判定、同 runId 幂等重放与 409、故障→修复同一回归测试先失败后通过；`DevCheckPlatformIT` 8 项与 `DraftFlowIT` 1 项回归通过。`WorkbenchIT` 的 `/runs` 分支已更新为确定性判定断言，但需 Windows 桌面环境执行，列为未验证项；Windows 11 + Temurin 21.0.13 本机原生复验（contracts/core/ai/server 测试组，退出码 0）已补充。详见 [独立验证记录](../evidence/M2/DEV-005/verification.md)、[脱敏输出摘要](../evidence/M2/DEV-005/checks.txt)。实现提交 [2787fec](https://github.com/Leoyyc1121/DevCheck/commit/2787fecb896f594cdc03f7c074b06a60a2cd123e)，[补丁](../evidence/M2/DEV-005/2787fec.patch)；PR 关联 [Issue #4](https://github.com/Leoyyc1121/DevCheck/issues/4)。
+Windows 去重后通过 117 项常规测试、12 项后端集成及 3 项 JavaFX 测试。首次集成尝试中临时数据库停止，重建并维持 WSL 运行后复跑通过。混合运行同时得到三种判定，负价回归从失败变为通过，旧报告保持原值。详见[复核记录](../evidence/M2/DEV-005/verification.md#pr-18-修正复核)和[脱敏输出](../evidence/M2/DEV-005/checks.txt)。本次没有使用付费模型，没有代签成员复核。真实 AI 与桌面全流程由 M2 另验。
 
 ### Issue DEV-006
 

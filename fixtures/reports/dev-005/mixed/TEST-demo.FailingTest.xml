@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://maven.apache.org/surefire/maven-surefire-plugin/xsd/surefire-test-report.xsd" version="3.0.2" name="demo.FailingTest" time="0.105" tests="3" errors="1" skipped="1" failures="1">
+  <testcase name="plantedRegression" classname="demo.FailingTest" time="0.048">
+    <failure message="planted regression for the DEV-005 evidence flow" type="org.opentest4j.AssertionFailedError"><![CDATA[org.opentest4j.AssertionFailedError: planted regression for the DEV-005 evidence flow
+	at org.junit.jupiter.api.AssertionUtils.fail(AssertionUtils.java:38)
+	at org.junit.jupiter.api.Assertions.fail(Assertions.java:138)
+	at demo.FailingTest.plantedRegression(FailingTest.java:8)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:565)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1604)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1604)
+]]></failure>
+  </testcase>
+  <testcase name="notRun" classname="demo.FailingTest" time="0.0">
+    <skipped message="demo skip"/>
+  </testcase>
+  <testcase name="unexpectedError" classname="demo.FailingTest" time="0.003">
+    <error message="demo error" type="java.lang.IllegalStateException"><![CDATA[java.lang.IllegalStateException: demo error
+	at demo.FailingTest.unexpectedError(FailingTest.java:10)
+	at java.base/java.lang.reflect.Method.invoke(Method.java:565)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1604)
+	at java.base/java.util.ArrayList.forEach(ArrayList.java:1604)
+]]></error>
+  </testcase>
+</testsuite>

@@ -392,7 +392,7 @@ DEV-007 可复用模型授权、真实和 Fake 客户端、输出校验及有界
 
 **完成真实测试证据解析与确定性验收引擎**
 
-- 状态：IN_REVIEW（独立检查完成，待 PR 复核与 M2 集成验收）
+- 状态：VERIFIED（PR #18 独立技术复核通过，M2 集成验收待办）
 - 执行者：领取成员，可使用 AI 实施与验证
 - 实施人：`part4`。复核人：`part1`。
 - Milestone：M2
@@ -427,15 +427,15 @@ M1通过；真实Runner、报告存储、映射与桌面入口已存在；解释
 
 ### 完成条件
 
-- [ ] 安全解析当次Surefire XML，覆盖pass/failure/error/skipped；拒绝外部实体、过大/坏/空/残留报告。
-- [ ] 用人工确认的精确testcase集合映射AC；集合非空且完整运行、测试全部通过、源码/测试/AC版本匹配才为VERIFIED。
-- [ ] 按约定顺序区分无效运行、明确失败、证据不全和全部通过。旧快照不计为当前结论，历史保留原值和原因。
-- [ ] 实现原始报告上传后的服务端重算、持久化和报告查询。先提交确定性状态，再按固定接口给解释 Provider；缺失、超时或返回非法引用时提供确定性文案。保留相同 runId 的幂等结果，状态与证据不受模型回复影响。
-- [ ] 故障与修复demo由独立oracle确认：同一回归测试先失败后通过；针对单包的真实REST/DB/Runner检查可使用固定草稿及解释替身。
-- [ ] 完整真实AI→桌面→Maven→证据闭环列入M2集成关口，不把DEV-004作为本Issue开工或独立检查的前置。
-- [ ] 用同一次真实运行给出 VERIFIED、FAILED、NEEDS_EVIDENCE 三种结果，逐条附原 XML、映射版本、精确 key、证据 ID 和原因。无关失败不能推翻已完整通过的 AC。
-- [ ] 表驱动复测明确失败加缺项、重复 key、只跳过、相似名称、参数化测试、过期 XML、摘要被改及未完成运行。可信失败加缺项判 FAILED，重复 key 本身不能证明成败。
-- [ ] 补 `EvidenceFlowIT` 及 `DevCheckPlatformIT`、`WorkbenchIT` 的 `/runs` 分支。查库验证同 runId 同内容重放只取原报告，冲突 409，回滚无半条证据，解释异常不改状态、不重复调用。
+- [x] 安全解析当次Surefire XML，覆盖pass/failure/error/skipped；拒绝外部实体、过大/坏/空/残留报告。
+- [x] 用人工确认的精确testcase集合映射AC；集合非空且完整运行、测试全部通过、源码/测试/AC版本匹配才为VERIFIED。
+- [x] 按约定顺序区分无效运行、明确失败、证据不全和全部通过。旧快照不计为当前结论，历史保留原值和原因。
+- [x] 实现原始报告上传后的服务端重算、持久化和报告查询。先提交确定性状态，再按固定接口给解释 Provider；缺失、超时或返回非法引用时提供确定性文案。保留相同 runId 的幂等结果，状态与证据不受模型回复影响。
+- [x] 故障与修复demo由独立oracle确认：同一回归测试先失败后通过；针对单包的真实REST/DB/Runner检查可使用固定草稿及解释替身。
+- [ ] M2 集成关口另验真实 AI → 桌面 → Maven → 证据闭环。这项不作为 DEV-005 独立检查的前置。
+- [x] 用同一次真实运行给出 VERIFIED、FAILED、NEEDS_EVIDENCE 三种结果，逐条附原 XML、映射版本、精确 key、证据 ID 和原因。无关失败不能推翻已完整通过的 AC。
+- [x] 表驱动复测明确失败加缺项、重复 key、只跳过、相似名称、参数化测试、过期 XML、摘要被改及未完成运行。可信失败加缺项判 FAILED，重复 key 本身不能证明成败。
+- [x] 补 `EvidenceFlowIT` 及 `DevCheckPlatformIT`、`WorkbenchIT` 的 `/runs` 分支。查库验证同 runId 同内容重放只取原报告，冲突 409，回滚无半条证据，解释异常不改状态、不重复调用。
 
 ### 独立检查方式
 
@@ -468,9 +468,8 @@ M3/M4已能获得不可被模型覆盖的真实AC状态、证据与历史；M2�
 - 实际检查与结果：2026-12-14 在 Linux、Temurin 21、WildFly 35.0.1.Final、PostgreSQL 16.2（独立实例）实测：`devcheck-core` 29 项、`devcheck-server` 23 项、contracts 11 项、local 17 项全部通过；`EvidenceFlowIT` 3 项通过（真实 Maven 三态判定、幂等重放/409、故障→修复先失败后通过）；`DevCheckPlatformIT` 8 项、`DraftFlowIT` 1 项回归通过。见 [独立验证记录](../evidence/M2/DEV-005/verification.md)、[脱敏输出摘要](../evidence/M2/DEV-005/checks.txt)和 [AI 摘要](decisions.md#issue-dev-005)。
 - entryGate与输入检查：[M1 交接](../evidence/M1/acceptance.md#m2-交接)已通过（基线 `main` `9176128`），仓储、`RunEvaluationHandler`、`MavenRunner` 与真实 XML 样本均可用；本包不依赖 `DEV-004` 独立完成。
 - AC满足情况：`AC-04`、`AC-10`、`AC-11`、`AC-12`、`AC-13`、`AC-22` 的 DEV-005 部分全部实测通过（详见验证记录判定用例对照表）；`AC-22` 的完整桌面闭环列入 M2/M3 关口。
-- 真实commit/PR：实现提交 [2787fec](https://github.com/Leoyyc1121/DevCheck/commit/2787fecb896f594cdc03f7c074b06a60a2cd123e)（[补丁](../evidence/M2/DEV-005/2787fec.patch)），分支 `feature/dev-005-evidence-engine` 向 `main` 开 PR 并写 `Closes #4`，PR 编号合并前回填。
-- 人工复核与Milestone接受：待 `part1` 复核；M2 集成验收另行组织。
-- 遗留问题：`WorkbenchIT` 的 `/runs` 分支需在 Windows 桌面环境执行；Windows 原生复验已完成（Windows 11 + Temurin 21.0.13，contracts/core/ai/server 测试组退出码 0），Compose 数据库复测由 M2 关口完成。
+- [PR #18](https://github.com/Leoyyc1121/DevCheck/pull/18) 保留组员[实现 2787fec](../evidence/M2/DEV-005/2787fec.patch)及两次证据提交，追加[修正 fcf105c](../evidence/M2/DEV-005/fcf105c.patch)。[Windows 复核与 XML 对照](../evidence/M2/DEV-005/verification.md#pr-18-修正复核)记录 117 项常规、12 项集成、3 项 JavaFX 测试通过。
+- 项目负责人授权修正和合并。AI 协助的技术验证与成员本人复核分开记录。M2 的真实模型和桌面全流程验收另行组织。
 
 ## DEV-006
 

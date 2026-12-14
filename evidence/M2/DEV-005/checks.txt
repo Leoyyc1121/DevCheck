@@ -47,3 +47,66 @@ DEV-005 独立检查输出摘要（2026-12-14, UTC+8）
 - 数据库为独立 PostgreSQL 16.2 实例；Compose 容器化属 DEV-010 / M2 关口。
 - 集成测试（EvidenceFlowIT 等）在 Linux 环境执行；IT 的 Windows 复跑列入 M2 关口。
 - 日志导出时已去除路径与凭据；本文件为脱敏摘要。
+
+DEV-005 PR #18 · 2026-12-14 (UTC+8) · Windows · fcf105c
+Temurin 25.0.4.1 (release 21), Maven 3.9.11, WildFly 35.0.1.Final, PostgreSQL 16
+New regression tests on 96a56c2 before fixes (each command exit 1)
+[ERROR] edu.devcheck.core.EvidenceEngineTest.reportFromThePreviousMinuteIsNotCurrent -- Time elapsed: 0.007 s <<< FAILURE!
+[ERROR] edu.devcheck.core.EvidenceEngineTest.approvedSuiteMustMatchEvenWhenTheBeforeAndAfterHashesAgree -- Time elapsed: 0.003 s <<< FAILURE!
+[ERROR] edu.devcheck.core.SurefireParserTest.refusesContradictoryOrUnidentifiableCasesAndOutOfScopeReports -- Time elapsed: 0.003 s <<< FAILURE!
+[ERROR] edu.devcheck.server.RunEvidenceFlowTest.historyReplaysButNewSubmissionsRequireCurrentCriterionAndSnapshot -- Time elapsed: 0.394 s <<< FAILURE!
+[ERROR] edu.devcheck.server.RunEvidenceFlowTest.matchingBeforeAfterCannotDisguiseAnUnrelatedSourceManifest -- Time elapsed: 0.357 s <<< FAILURE!
+
+After fixes, by distinct class (117 regular, 12 integration, 3 GUI)
+Desktop reactor exit 0. First IT attempt lost its temporary WSL database after regular tests.
+IT rerun with a dedicated database and active docker wait process: BUILD SUCCESS, exit 0.
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.627 s -- in edu.devcheck.ai.ModelTasksTest
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.322 s -- in edu.devcheck.contracts.ChangeContract03Test
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.011 s -- in edu.devcheck.contracts.ContentHashesTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.806 s -- in edu.devcheck.contracts.ContractSmokeTest
+[INFO] Tests run: 22, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.570 s -- in edu.devcheck.core.EvidenceEngineTest
+[INFO] Tests run: 11, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.103 s -- in edu.devcheck.core.SurefireParserTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.154 s -- in edu.devcheck.desktop.ApiTest
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.101 s -- in edu.devcheck.desktop.ModelProbeTest
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 120.0 s -- in edu.devcheck.it.DevCheckPlatformIT
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 36.43 s -- in edu.devcheck.it.DraftFlowIT
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 48.06 s -- in edu.devcheck.it.EvidenceFlowIT
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.955 s -- in edu.devcheck.it.env.DevCheckLauncherTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.306 s -- in edu.devcheck.it.env.DevCheckRuntimeHarnessTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.265 s -- in edu.devcheck.it.env.WildFlyConfigPatcherTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.097 s -- in edu.devcheck.it.support.OpenApiContractValidatorTest
+[INFO] Tests run: 9, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 62.61 s -- in edu.devcheck.local.GitFactsTest
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 42.95 s -- in edu.devcheck.local.WorkspaceTest
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 9.982 s -- in edu.devcheck.server.BoundedJobAndAtomicRollbackTest
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.225 s -- in edu.devcheck.server.OpenApiAndDtoValidationTest
+[INFO] Tests run: 11, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.709 s -- in edu.devcheck.server.RunEvidenceFlowTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.002 s -- in edu.devcheck.server.VersionedStorageAndRestContractTest
+REAL revision=2, mapping=2, history=2, sourceHash matched, run evaluated deterministically
+[         3 tests found           ]
+[         0 tests skipped         ]
+[         3 tests started         ]
+[         0 tests aborted         ]
+[         3 tests successful      ]
+[         0 tests failed          ]
+GUI process exit 0
+
+DEV005-RUN fields: phase runId snapshotId sourceHash testSuiteHash MavenExit
+DEV005-FILE fields: phase reportPath sha256(raw original XML)
+DEV005-AC fields: phase acId mappingVersion testcaseKey status evidenceIds reasonCodes
+DEV005-FILE mixed target/surefire-reports/TEST-demo.FailingTest.xml 8103a57dbd1e56cdaa909f7621f9c5894b908b1304a686346821c173f6ca92bf
+DEV005-FILE mixed target/surefire-reports/TEST-demo.PriceTest.xml c5b16fe5189feaeb9f2c219a390326af53000c09e0e5aaa081953b670db67601
+DEV005-FILE mixed target/surefire-reports/TEST-demo.ZeroTest.xml 1a44b588e6946ad933e7a95f4959f724c8ef99649d10b948febef74f8bc77093
+DEV005-RUN mixed 37024191-eb06-4b59-80c6-edf93b90715e snap-7cc55e55-a252-4067-be8e-dd2f2964cf49 946d3d10a89390070190256c55dc7ffbc6c3119dccbfc5ca772ccd7c2fd0abb1 69664a2358a2a5dab54f1882c991fd96495e5b9521c192a2e0d02a5daf52bfd4 1
+DEV005-AC mixed AC-PASS 1 demo.PriceTest#rejectsNegative VERIFIED ["evidence-a25f3cc6-0803-498f-aa3d-e4ca7eebe37f"] []
+DEV005-AC mixed AC-FAIL 1 demo.FailingTest#plantedRegression FAILED ["evidence-34dadd5d-ad2f-4164-b97c-60474968687e"] ["TEST_FAILED"]
+DEV005-AC mixed AC-NONE 0 null NEEDS_EVIDENCE [] ["NO_MAPPING"]
+DEV005-AC mixed AC-ERROR 1 demo.FailingTest#unexpectedError FAILED ["evidence-dd2c88db-af6d-4cda-83f6-1cb2322725f7"] ["TEST_FAILED"]
+DEV005-AC mixed AC-SKIP 1 demo.FailingTest#notRun NEEDS_EVIDENCE ["evidence-c0224e30-6d90-4c9f-b9e5-d1a9537fda1e"] ["SKIPPED"]
+DEV005-FILE broken target/surefire-reports/TEST-demo.PriceTest.xml 7b48be1316d59cbc39b3cb4894ffe0de9642466a647e2a406ec4db9480a97a4e
+DEV005-FILE broken target/surefire-reports/TEST-demo.ZeroTest.xml 4b362a46098bf1d77b738e1246826c562d3b3907a5b0abf32976f4060fabab7b
+DEV005-RUN broken 12f7a4e2-0dd8-40c2-9ca6-8cf4cbfc86f0 snap-f9679a03-896f-453c-ae15-a112c2f95a71 cddf0829adfccecc9cdf130356eb77965faafdcf2058f837a97175285585aa1c 956ad05ad0bda3dc41262d840c5676dc65ff22cba40e27c1f1fb4dfa54100d45 1
+DEV005-AC broken AC-REG 1 demo.PriceTest#rejectsNegative FAILED ["evidence-5e6306b6-16db-4abf-8e47-8679b1f1c6da"] ["TEST_FAILED"]
+DEV005-FILE fixed target/surefire-reports/TEST-demo.PriceTest.xml 79036aaa8f06dc3a180785175aa9cdbcfae3cc1497cae3c5ab62030e59dbb5d2
+DEV005-FILE fixed target/surefire-reports/TEST-demo.ZeroTest.xml 64bfc219d08239a7997056aeb9592c7a6b299008b3e27060a539a808f0b91acb
+DEV005-RUN fixed f7180de6-f82d-4516-bca7-7d8c202a6897 snap-74605515-eaa5-40eb-96ca-eeee9209de0f 946d3d10a89390070190256c55dc7ffbc6c3119dccbfc5ca772ccd7c2fd0abb1 956ad05ad0bda3dc41262d840c5676dc65ff22cba40e27c1f1fb4dfa54100d45 0
+DEV005-AC fixed AC-REG 1 demo.PriceTest#rejectsNegative VERIFIED ["evidence-99c28ca6-35ae-4bef-b8d0-c5ddd909ba28"] []

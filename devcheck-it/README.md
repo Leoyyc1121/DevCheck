@@ -66,11 +66,15 @@ try (DevCheckRuntimeHarness harness = new DevCheckRuntimeHarness()) {
 }
 ~~~
 
+## 运行证据回归
+
+`EvidenceFlowIT` 使用独立的 WildFly 端口 18280 和管理端口 29991。它复制 demo 到 `target`，从实际文件生成快照，运行 Maven 并核对 REST 结果和 PostgreSQL 中的原始 XML。测试要求使用专用数据库。故障和修复版本分别提交快照，保持测试套件不变。复测命令与样本见 [DEV-005](../evidence/M2/DEV-005/verification.md)。
+
 ## 覆盖范围（`DevCheckPlatformIT`）
 
 1. **数据库迁移与健康检查**：校验 `V1__init_schema.sql` 的 11 张业务表、`V2__mapping_history.sql` 的映射版本与 `schema_migrations`；验证 `/api/health/live` 与 `/api/health/ready` 返回 `status: "UP", mode: "REAL"`（绝不返回 `FIXTURE`），以及数据库不可达时 `/api/health/ready` 返回 `503 DOWN`。
 2. **项目 CRUD 与严格 OpenAPI 校验**：创建/列表/详情查询、未知项目 `404 NOT_FOUND`、坏 JSON / 空白字段 / 未知额外字段（`additionalProperties: false`）返回 `400 INVALID_INPUT`，所有响应均对照 `/openapi.json` 实时校验 Schema。
 3. **AC-03 与 AC-04 版本不可变性**：`expectedRevision=0` 创建 rev 1、重复创建 `409 SNAPSHOT_CONFLICT`、空文本 `400`、`expectedRevision=1` 演进到 rev 2、过期版本更新 `409`、同时读取最新与 `?revision=1` 历史版本；不可变源码快照 `S1`/`S2` 独立保存不覆盖；按 `acId` 与 `revision` 保存和筛选人工确认映射。
-4. **M1 生产模式未实现处理器保护**：默认启动模式下 `POST /draft-jobs`、`POST /change-jobs`、`POST /runs` 均返回 `503 NOT_IMPLEMENTED`（绝不伪造替身成功响应），`GET /acceptance-reports` 与 `GET /change-reports` 真实查询 PostgreSQL。
+4. **按处理器验证部署**。默认生产部署的 `POST /runs` 重算证据并保存判定。测试中显式关闭草稿处理器，重启时另用 `devcheck.run.disabled=true` 验证缺少运行处理器返回 503。历史查询仍从 PostgreSQL 读取。未接入的变更处理器保留 503 保护。
 5. **AC-18 与 AC-19 有界异步作业、幂等与短事务原子回滚**：在显式开启 `-Ddevcheck.test.handlers=enabled` 的测试模式下验证异步 `202` 提交与 `/api/jobs/{jobId}` 轮询、并发与超时隔离（慢任务 `TIMEOUT`/`MODEL_TIMEOUT` 不阻塞正常任务 `SUCCEEDED`）、相同 `idempotencyKey` 同参数去重与异参数 `409 SNAPSHOT_CONFLICT`，以及故障注入下作业结果（`TestDraft`/`ChangeReport`）与 `AuditEvent` 在同一短事务内共同回滚（PostgreSQL 零残留记录）。
 6. **AC-17 服务重启恢复**：完整停止并重启 WildFly 进程连接同一 PostgreSQL，通过 REST 逐项读回项目、历史与当前 AC 版本、全部源码快照、映射以及历史作业与报告。

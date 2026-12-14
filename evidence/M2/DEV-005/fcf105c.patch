@@ -1,0 +1,509 @@
+commit fcf105cc6fd688f9f145cccdce167769be71bb67
+Author:     Leoyyc1121 <redacted>
+AuthorDate: Mon Dec 14 18:32:44 2026 +0800
+Commit:     Leoyyc1121 <redacted>
+CommitDate: Mon Dec 14 18:32:44 2026 +0800
+
+    Fix DEV-005 snapshot and suite binding, stale XML and version races; verify raw database evidence
+---
+ .../java/edu/devcheck/core/EvidenceEngine.java     | 11 ++-
+ .../java/edu/devcheck/core/SurefireParser.java     | 85 +++++++++++++++----
+ .../java/edu/devcheck/core/EvidenceEngineTest.java | 32 +++++++
+ .../java/edu/devcheck/core/SurefireParserTest.java | 12 +++
+ .../java/edu/devcheck/it/DevCheckPlatformIT.java   | 13 ++-
+ .../test/java/edu/devcheck/it/EvidenceFlowIT.java  | 98 +++++++++++++++++-----
+ .../server/repository/TestRunRepository.java       | 26 +++++-
+ .../server/spi/CoreRunEvaluationAdapter.java       |  7 ++
+ .../server/BoundedJobAndAtomicRollbackTest.java    | 15 ++--
+ .../edu/devcheck/server/RunEvidenceFlowTest.java   | 81 +++++++++++++++++-
+ .../VersionedStorageAndRestContractTest.java       |  5 +-
+ 11 files changed, 328 insertions(+), 57 deletions(-)
+
+diff --git a/devcheck-core/src/main/java/edu/devcheck/core/EvidenceEngine.java b/devcheck-core/src/main/java/edu/devcheck/core/EvidenceEngine.java
+index e4425c6..9ca712e 100644
+--- a/devcheck-core/src/main/java/edu/devcheck/core/EvidenceEngine.java
++++ b/devcheck-core/src/main/java/edu/devcheck/core/EvidenceEngine.java
+@@ -32 +32 @@ public final class EvidenceEngine {
+-    public static final Duration STALE_TOLERANCE = Duration.ofMinutes(10);
++    public static final Duration STALE_TOLERANCE = Duration.ofSeconds(1);
+@@ -115,0 +116 @@ public final class EvidenceEngine {
++        var paths = new java.util.HashSet<String>();
+@@ -117,0 +119,3 @@ public final class EvidenceEngine {
++            if (!paths.add(parsed.path())) {
++                throw new SurefireParser.ReportRejectedException("REPORT_INVALID", "Duplicate report path");
++            }
+@@ -139 +143 @@ public final class EvidenceEngine {
+-        List<String> runIssues = runIssues(run, !input.reports().isEmpty());
++        List<String> runIssues = runIssues(run, !hitsByKey.isEmpty() || !staleFileIdsByKey.isEmpty());
+@@ -221,0 +226 @@ public final class EvidenceEngine {
++                || !Objects.equals(run.testSuiteHash(), run.testHashBefore())
+@@ -252 +257 @@ public final class EvidenceEngine {
+-                && parsed.suiteTimestamp().isAfter(run.endedAt().plus(STALE_TOLERANCE));
++                && parsed.latestSuiteTimestamp().isAfter(run.endedAt().plus(STALE_TOLERANCE));
+diff --git a/devcheck-core/src/main/java/edu/devcheck/core/SurefireParser.java b/devcheck-core/src/main/java/edu/devcheck/core/SurefireParser.java
+index 826659c..46837c7 100644
+--- a/devcheck-core/src/main/java/edu/devcheck/core/SurefireParser.java
++++ b/devcheck-core/src/main/java/edu/devcheck/core/SurefireParser.java
+@@ -53 +53 @@ public final class SurefireParser {
+-    /** One parsed testcase; {@code rawElement} preserves the original testcase XML verbatim. */
++    /** One parsed testcase; {@code rawElement} is a serialized fragment; the original document is retained on its file row. */
+@@ -58 +58 @@ public final class SurefireParser {
+-    public record ParsedReport(String path, String reportHash, Instant suiteTimestamp,
++    public record ParsedReport(String path, String reportHash, Instant suiteTimestamp, Instant latestSuiteTimestamp,
+@@ -59,0 +60,4 @@ public final class SurefireParser {
++        public ParsedReport(String path, String hash, Instant timestamp, List<TestCase> cases) {
++            this(path, hash, timestamp, timestamp, cases);
++        }
++
+@@ -94,0 +99,3 @@ public final class SurefireParser {
++        if (normalizedPath.length() > 1024 || !normalizedPath.matches("target/surefire-reports/TEST-[^/]+\\.xml")) {
++            throw new ReportRejectedException("REPORT_PATH_INVALID", "Expected a current Surefire TEST-*.xml report");
++        }
+@@ -108 +115 @@ public final class SurefireParser {
+-            document = newDocumentBuilder().parse(new InputSource(new StringReader(xml)));
++            document = newDocumentBuilder().parse(new InputSource(new StringReader(xml.startsWith("\uFEFF") ? xml.substring(1) : xml)));
+@@ -131,0 +139 @@ public final class SurefireParser {
++        Instant latestTimestamp = null;
+@@ -137 +145,4 @@ public final class SurefireParser {
+-            String suiteName = suite.getAttribute("name");
++            if (timestamp != null && (latestTimestamp == null || timestamp.isAfter(latestTimestamp))) {
++                latestTimestamp = timestamp;
++            }
++            int start = testCases.size();
+@@ -141 +152 @@ public final class SurefireParser {
+-                if (name.isBlank() || (classname.isBlank() && suiteName.isBlank())) {
++                if (name.isBlank() || classname.isBlank()) {
+@@ -145,2 +156,4 @@ public final class SurefireParser {
+-                String prefix = classname.isBlank() ? suiteName : classname;
+-                String key = prefix + "#" + name;
++                String key = classname + "#" + name;
++                if (key.length() > 512) {
++                    throw new ReportRejectedException("REPORT_INVALID", "Testcase key exceeds the storage limit");
++                }
+@@ -152,0 +166,4 @@ public final class SurefireParser {
++            validateCounts(suite, testCases.subList(start, testCases.size()));
++        }
++        if ("testsuites".equals(root.getTagName())) {
++            validateCounts(root, testCases);
+@@ -154 +171 @@ public final class SurefireParser {
+-        return new ParsedReport(normalizedPath, actualHash, earliestTimestamp, testCases);
++        return new ParsedReport(normalizedPath, actualHash, earliestTimestamp, latestTimestamp, testCases);
+@@ -158,0 +176 @@ public final class SurefireParser {
++        factory.setAttribute("jdk.xml.maxElementDepth", "64");
+@@ -201,3 +219,9 @@ public final class SurefireParser {
+-    private static Outcome outcomeOf(Element testCase) {
+-        if (!childElements(testCase, "failure").isEmpty()) {
+-            return Outcome.FAILURE;
++    private static void validateCounts(Element suite, List<TestCase> cases) {
++        int failures = 0, errors = 0, skipped = 0;
++        for (var item : cases) {
++            switch (item.outcome()) {
++                case FAILURE -> failures++;
++                case ERROR -> errors++;
++                case SKIPPED -> skipped++;
++                case PASS -> { }
++            }
+@@ -205,2 +229,12 @@ public final class SurefireParser {
+-        if (!childElements(testCase, "error").isEmpty()) {
+-            return Outcome.ERROR;
++        count(suite, "tests", cases.size());
++        count(suite, "failures", failures);
++        count(suite, "errors", errors);
++        count(suite, "skipped", skipped);
++    }
++
++    private static void count(Element suite, String name, int actual) {
++        if (!suite.hasAttribute(name)) return;
++        try {
++            if (Integer.parseInt(suite.getAttribute(name)) == actual) return;
++        } catch (NumberFormatException invalid) {
++            // Return only a fixed diagnostic, never XML input.
+@@ -208,2 +242,19 @@ public final class SurefireParser {
+-        if (!childElements(testCase, "skipped").isEmpty()) {
+-            return Outcome.SKIPPED;
++        throw new ReportRejectedException("REPORT_INVALID", "Inconsistent Surefire " + name + " count");
++    }
++
++    private static Outcome outcomeOf(Element testCase) {
++        Outcome outcome = Outcome.PASS;
++        for (Node node = testCase.getFirstChild(); node != null; node = node.getNextSibling()) {
++            if (!(node instanceof Element element)) continue;
++            Outcome marker = switch (element.getTagName()) {
++                case "failure" -> Outcome.FAILURE;
++                case "error" -> Outcome.ERROR;
++                case "skipped" -> Outcome.SKIPPED;
++                case "system-out", "system-err", "properties" -> null;
++                default -> throw new ReportRejectedException("REPORT_INVALID", "Unsupported testcase result");
++            };
++            if (marker == null) continue;
++            if (outcome != Outcome.PASS) {
++                throw new ReportRejectedException("REPORT_INVALID", "Conflicting testcase results");
++            }
++            outcome = marker;
+@@ -211 +262 @@ public final class SurefireParser {
+-        return Outcome.PASS;
++        return outcome;
+@@ -247 +298 @@ public final class SurefireParser {
+-            return null;
++            throw new ReportRejectedException("REPORT_INVALID", "Invalid suite timestamp");
+diff --git a/devcheck-core/src/test/java/edu/devcheck/core/EvidenceEngineTest.java b/devcheck-core/src/test/java/edu/devcheck/core/EvidenceEngineTest.java
+index 4a99dba..7343ed0 100644
+--- a/devcheck-core/src/test/java/edu/devcheck/core/EvidenceEngineTest.java
++++ b/devcheck-core/src/test/java/edu/devcheck/core/EvidenceEngineTest.java
+@@ -86,0 +87,32 @@ class EvidenceEngineTest {
++    @Test
++    void approvedSuiteMustMatchEvenWhenTheBeforeAndAfterHashesAgree() {
++        var unapproved = new RunInfo("run-1","snapshot-1","b".repeat(64),HASH,HASH,HASH,HASH,
++                true,0,"FINISHED",START,END);
++        var verdict = only(evaluate(unapproved, List.of(new CriterionRef("AC-1",1)),
++                List.of(mapping("AC-1",1,"demo.PriceTest#ok")),
++                List.of(report("target/surefire-reports/TEST-demo.PriceTest.xml",pass("ok")))));
++        assertEquals(AcceptanceStatus.NEEDS_EVIDENCE, verdict.status());
++        assertTrue(verdict.reasonCodes().contains("SNAPSHOT_CHANGED"));
++    }
++
++    @Test
++    void reportFromThePreviousMinuteIsNotCurrent() {
++        var result = evaluate(run(),List.of(new CriterionRef("AC-1",1)),
++                List.of(mapping("AC-1",1,"demo.PriceTest#ok")),
++                List.of(reportWithTimestamp(START.minusSeconds(60).toString(),pass("ok"))));
++        assertEquals(AcceptanceStatus.NEEDS_EVIDENCE,only(result).status());
++        assertTrue(only(result).reasonCodes().contains("STALE"));
++    }
++
++    @Test
++    void futureSuiteCannotUseAnotherSuitesTimestampAndDuplicatePathsAreRejected() {
++        var refs = List.of(new CriterionRef("AC-1",1));
++        var mappings = List.of(mapping("AC-1",1,"demo.PriceTest#ok"));
++        String xml = "<testsuites><testsuite timestamp='" + START + "'/>"
++                + "<testsuite timestamp='" + END.plusSeconds(40) + "'>" + pass("ok") + "</testsuite></testsuites>";
++        var file = new ReportFile("target/surefire-reports/TEST-X.xml",ContentHashes.utf8(xml),xml);
++        assertEquals(List.of("STALE"),only(evaluate(run(),refs,mappings,List.of(file))).reasonCodes());
++        assertThrows(SurefireParser.ReportRejectedException.class, () ->
++                evaluate(run(),refs,mappings,List.of(file,file)));
++    }
++
+diff --git a/devcheck-core/src/test/java/edu/devcheck/core/SurefireParserTest.java b/devcheck-core/src/test/java/edu/devcheck/core/SurefireParserTest.java
+index d302361..234d15d 100644
+--- a/devcheck-core/src/test/java/edu/devcheck/core/SurefireParserTest.java
++++ b/devcheck-core/src/test/java/edu/devcheck/core/SurefireParserTest.java
+@@ -28,0 +29,12 @@ class SurefireParserTest {
++    @Test
++    void refusesContradictoryOrUnidentifiableCasesAndOutOfScopeReports() {
++        String path = "target/surefire-reports/TEST-P.xml";
++        String good = "<testsuite name='P' tests='1'><testcase classname='P' name='a'/></testsuite>";
++        for (String bad : List.of(good.replace("tests='1'", "tests='2'"),
++                good.replace("tests='1'", "timestamp='bad'"),good.replace("tests='1'", "failures='1'"),
++                good.replace("classname='P'", ""),good.replace("/>","><failure/><skipped/></testcase>"),
++                good.replace("/>","><fail/></testcase>")))
++            assertThrows(SurefireParser.ReportRejectedException.class, () -> parse(path,bad),bad);
++        assertThrows(SurefireParser.ReportRejectedException.class, () -> parse("target/old/TEST-P.xml",good));
++    }
++
+diff --git a/devcheck-it/src/test/java/edu/devcheck/it/DevCheckPlatformIT.java b/devcheck-it/src/test/java/edu/devcheck/it/DevCheckPlatformIT.java
+index a6dae52..a635584 100644
+--- a/devcheck-it/src/test/java/edu/devcheck/it/DevCheckPlatformIT.java
++++ b/devcheck-it/src/test/java/edu/devcheck/it/DevCheckPlatformIT.java
+@@ -940,2 +940,2 @@ class DevCheckPlatformIT {
+-        body.put("sourceHashBefore", SHA_V2);
+-        body.put("sourceHashAfter", SHA_V2);
++        body.put("sourceHashBefore", reviewedSourceHash());
++        body.put("sourceHashAfter", reviewedSourceHash());
+@@ -954,0 +955,5 @@ class DevCheckPlatformIT {
++    private static String reviewedSourceHash() {
++        return edu.devcheck.contracts.ContentHashes.manifest(Map.of(
++                "src/main/java/demo/Price.java", SHA_V2, "src/main/java/demo/PricePolicy.java", SHA_V1));
++    }
++
+@@ -965,2 +970,2 @@ class DevCheckPlatformIT {
+-                Map.entry("sourceHashBefore", SHA_V2),
+-                Map.entry("sourceHashAfter", SHA_V2),
++                Map.entry("sourceHashBefore", reviewedSourceHash()),
++                Map.entry("sourceHashAfter", reviewedSourceHash()),
+diff --git a/devcheck-it/src/test/java/edu/devcheck/it/EvidenceFlowIT.java b/devcheck-it/src/test/java/edu/devcheck/it/EvidenceFlowIT.java
+index 11e0d1e..93cc13a 100644
+--- a/devcheck-it/src/test/java/edu/devcheck/it/EvidenceFlowIT.java
++++ b/devcheck-it/src/test/java/edu/devcheck/it/EvidenceFlowIT.java
+@@ -91 +91 @@ class EvidenceFlowIT {
+-        for (String acId : List.of("AC-PASS", "AC-FAIL", "AC-NONE")) {
++        for (String acId : List.of("AC-PASS", "AC-FAIL", "AC-NONE", "AC-ERROR", "AC-SKIP")) {
+@@ -101,14 +101 @@ class EvidenceFlowIT {
+-        String priceHash = ContentHashes.utf8(Files.readString(
+-                demo.resolve("src/main/java/demo/Price.java")));
+-        Map<String, Object> snapshotBody = new LinkedHashMap<>();
+-        snapshotBody.put("manifest", List.of(Map.of(
+-                "path", "src/main/java/demo/Price.java", "sha256", priceHash)));
+-        Map<String, Object> chunk = new LinkedHashMap<>();
+-        chunk.put("sourceId", "chunk-price");
+-        chunk.put("path", "src/main/java/demo/Price.java");
+-        chunk.put("startLine", 1);
+-        chunk.put("text", "package demo; public record Price(int cents) {}");
+-        snapshotBody.put("chunks", List.of(chunk));
+-        snapshotId = http.postJson(base() + "/snapshots", "/api/projects/{projectId}/snapshots",
+-                        snapshotBody, 201)
+-                .path("snapshotId").asText();
++        snapshotId = uploadSnapshot(demo);
+@@ -124 +111,3 @@ class EvidenceFlowIT {
+-                new Review.Ref("AC-NONE", 1, 0)));
++                new Review.Ref("AC-NONE", 1, 0),
++                new Review.Ref("AC-ERROR", 1, saveMapping("AC-ERROR", "demo.FailingTest#unexpectedError")),
++                new Review.Ref("AC-SKIP", 1, saveMapping("AC-SKIP", "demo.FailingTest#notRun"))));
+@@ -134 +123,6 @@ class EvidenceFlowIT {
+-        assertEquals(3, threeStateReports.size());
++        assertEquals(5, threeStateReports.size());
++        verifyEvidence("mixed", result.run(), threeStateReports);
++        assertEquals("FAILED", threeStateReports.at("/3/status").asText());
++        assertEquals("TEST_FAILED", threeStateReports.at("/3/reasonCodes/0").asText());
++        assertEquals("NEEDS_EVIDENCE", threeStateReports.at("/4/status").asText());
++        assertEquals("SKIPPED", threeStateReports.at("/4/reasonCodes/0").asText());
+@@ -158,2 +152,2 @@ class EvidenceFlowIT {
+-        assertEquals(6, db.countRows("SELECT COUNT(*) FROM test_evidences WHERE run_id = ?", threeStateRunId));
+-        assertEquals(3, db.countRows(
++        assertEquals(8, db.countRows("SELECT COUNT(*) FROM test_evidences WHERE run_id = ?", threeStateRunId));
++        assertEquals(5, db.countRows(
+@@ -165 +159 @@ class EvidenceFlowIT {
+-        assertEquals(3, queried.size());
++        assertEquals(5, queried.size());
+@@ -189,2 +183,2 @@ class EvidenceFlowIT {
+-        assertEquals(6, db.countRows("SELECT COUNT(*) FROM test_evidences WHERE run_id = ?", threeStateRunId));
+-        assertEquals(3, db.countRows(
++        assertEquals(8, db.countRows("SELECT COUNT(*) FROM test_evidences WHERE run_id = ?", threeStateRunId));
++        assertEquals(5, db.countRows(
+@@ -219,0 +214 @@ class EvidenceFlowIT {
++        snapshotId = uploadSnapshot(demo);
+@@ -228,0 +224,2 @@ class EvidenceFlowIT {
++        verifyEvidence("broken", failing.run(), failedVerdict);
++
+@@ -238,0 +236 @@ class EvidenceFlowIT {
++        snapshotId = uploadSnapshot(demo);
+@@ -241,0 +240,3 @@ class EvidenceFlowIT {
++        assertNotEquals(failing.run().snapshotId(), fixed.run().snapshotId());
++        assertNotEquals(failing.run().sourceHashBefore(), fixed.run().sourceHashBefore());
++        assertEquals(failing.run().testSuiteHash(), fixed.run().testSuiteHash());
+@@ -242,0 +244,7 @@ class EvidenceFlowIT {
++        var stale = runPayload(failing.run());
++        stale.put("runId","stale-" + runTag);
++        assertEquals("SNAPSHOT_CONFLICT",http.postJson(base()+"/runs","/api/projects/{projectId}/runs",
++                stale,409).path("code").asText());
++        assertEquals(0,db.countRows("SELECT COUNT(*) FROM test_runs WHERE id = ?",stale.get("runId")));
++        assertEquals(failedVerdict.at("/0/evidenceIds"),http.postJson(base()+"/runs",
++                "/api/projects/{projectId}/runs",runPayload(failing.run()),201).at("/0/evidenceIds"));
+@@ -245,0 +254 @@ class EvidenceFlowIT {
++        verifyEvidence("fixed", fixed.run(), verifiedVerdict);
+@@ -266,0 +276,43 @@ class EvidenceFlowIT {
++    private static String uploadSnapshot(Path demo) throws Exception {
++        var workspace = new Workspace(demo);
++        String path = "src/main/java/demo/Price.java";
++        var files = workspace.snapshot(Workspace.Scope.SOURCE).files();
++        var manifest = files.entrySet().stream().map(e -> Map.of("path",e.getKey(),"sha256",e.getValue())).toList();
++        var chunk = Map.of("sourceId","chunk-price","path",path,"startLine",1,"text",Files.readString(demo.resolve(path)));
++        return http.postJson(base()+"/snapshots","/api/projects/{projectId}/snapshots",
++                Map.of("manifest",manifest,"chunks",List.of(chunk)),201).path("snapshotId").asText();
++    }
++
++    private static void verifyEvidence(String phase, MavenRunner.Run run, JsonNode reports) throws Exception {
++        // Compare original XML in memory. Never print system properties or full XML to CI logs.
++        for (var file : run.reports()) {
++            assertEquals(1,db.countRows("SELECT COUNT(*) FROM test_evidences WHERE run_id=? "
++                    + "AND relative_report_path=? AND report_hash=? AND testcase_key IS NULL AND raw_xml=?",
++                    run.runId(),file.path(),file.sha256(),file.xml()));
++            System.out.printf("DEV005-FILE %s %s %s%n", phase, file.path(), file.sha256());
++        }
++        System.out.printf("DEV005-RUN %s %s %s %s %s %d%n", phase, run.runId(), run.snapshotId(),
++                run.sourceHashBefore(),run.testSuiteHash(),run.exitCode());
++        var expected = Map.of("AC-PASS","demo.PriceTest#rejectsNegative", "AC-REG","demo.PriceTest#rejectsNegative",
++                "AC-FAIL","demo.FailingTest#plantedRegression", "AC-ERROR","demo.FailingTest#unexpectedError",
++                "AC-SKIP","demo.FailingTest#notRun");
++        for (var result : reports) {
++            String ac = result.path("acId").asText();
++            String key = expected.get(ac);
++            int version = key==null ? 0 : 1;
++            assertEquals(run.runId(),result.path("runId").asText());
++            assertEquals(run.snapshotId(),result.path("snapshotId").asText());
++            assertEquals(version,result.path("mappingVersion").asInt(-1));
++            assertEquals(version,result.path("evidenceIds").size());
++            assertEquals(1,db.countRows("SELECT COUNT(*) FROM acceptance_reports WHERE run_id=? "
++                    + "AND ac_id=? AND mapping_version=? AND deterministic_status=?",
++                    run.runId(),ac,version,result.path("status").asText()));
++            if (key!=null) {
++                assertEquals(1,db.countRows("SELECT COUNT(*) FROM test_evidences WHERE id=? AND run_id=? AND testcase_key=?",
++                        result.at("/evidenceIds/0").asText(),run.runId(),key));
++            }
++            System.out.printf("DEV005-AC %s %s %d %s %s %s %s%n",phase,ac,version,key,
++                    result.path("status").asText(),result.path("evidenceIds"),result.path("reasonCodes"));
++        }
++    }
++
+@@ -374,0 +427,2 @@ class EvidenceFlowIT {
++                        @Test void unexpectedError() { throw new IllegalStateException("demo error"); }
++                        @Test @org.junit.jupiter.api.Disabled("demo skip") void notRun() {}
+diff --git a/devcheck-server/src/main/java/edu/devcheck/server/repository/TestRunRepository.java b/devcheck-server/src/main/java/edu/devcheck/server/repository/TestRunRepository.java
+index e3b877a..b47f7c5 100644
+--- a/devcheck-server/src/main/java/edu/devcheck/server/repository/TestRunRepository.java
++++ b/devcheck-server/src/main/java/edu/devcheck/server/repository/TestRunRepository.java
+@@ -125,0 +126,3 @@ public class TestRunRepository {
++            if (!input.snapshotId().equals(project.getLatestSnapshotId())) {
++                throw DevCheckApiException.snapshotConflict("A newer source snapshot exists");
++            }
+@@ -136 +139,2 @@ public class TestRunRepository {
+-                if (crit.isEmpty()) {
++                if (crit.isEmpty() || !Integer.valueOf(ref.revision()).equals(
++                        ProjectRepository.findMaxRevisionInTx(em, projectId, ref.acId()))) {
+@@ -138 +142 @@ public class TestRunRepository {
+-                            "Criterion '" + ref.acId() + "' at revision " + ref.revision() + " does not exist");
++                            "Criterion '" + ref.acId() + "' at revision " + ref.revision() + " is not current");
+@@ -184 +188 @@ public class TestRunRepository {
+-            ProjectRepository.requireProject(em, projectId, LockModeType.PESSIMISTIC_WRITE);
++            var currentProject = ProjectRepository.requireProject(em, projectId, LockModeType.PESSIMISTIC_WRITE);
+@@ -203,0 +208,16 @@ public class TestRunRepository {
++            // Evaluation happens outside the transaction. Recheck under the same project lock
++            // used by snapshot, criterion and mapping writers. Replays above retain their history.
++            if (!input.snapshotId().equals(currentProject.getLatestSnapshotId())) {
++                throw DevCheckApiException.snapshotConflict("Snapshot changed during evaluation");
++            }
++            for (var ref : input.criteria()) {
++                int reviewedVersion = ctx.mappings().stream()
++                        .filter(m -> m.acId().equals(ref.acId()) && m.revision() == ref.revision())
++                        .mapToInt(MappingDto::mappingVersion).findFirst().orElse(0);
++                int latestVersion = ProjectRepository.latestMapping(em, projectId, ref.acId(), ref.revision())
++                        .map(row -> row.getMappingVersion()).orElse(0);
++                if (latestVersion != reviewedVersion || !Integer.valueOf(ref.revision()).equals(
++                        ProjectRepository.findMaxRevisionInTx(em, projectId, ref.acId()))) {
++                    throw DevCheckApiException.snapshotConflict("Criterion or mapping changed during evaluation");
++                }
++            }
+diff --git a/devcheck-server/src/main/java/edu/devcheck/server/spi/CoreRunEvaluationAdapter.java b/devcheck-server/src/main/java/edu/devcheck/server/spi/CoreRunEvaluationAdapter.java
+index 2f902fb..13963e7 100644
+--- a/devcheck-server/src/main/java/edu/devcheck/server/spi/CoreRunEvaluationAdapter.java
++++ b/devcheck-server/src/main/java/edu/devcheck/server/spi/CoreRunEvaluationAdapter.java
+@@ -2,0 +3 @@ package edu.devcheck.server.spi;
++import edu.devcheck.contracts.ContentHashes;
+@@ -29,0 +31,6 @@ public final class CoreRunEvaluationAdapter implements RunEvaluationHandler {
++        var manifest = new java.util.LinkedHashMap<String, String>();
++        input.snapshot().manifest().forEach(file -> manifest.put(file.path(), file.sha256()));
++        if (!input.snapshot().snapshotId().equals(run.snapshotId())
++                || !ContentHashes.manifest(manifest).equals(run.sourceHashBefore())) {
++            throw DevCheckApiException.snapshotConflict("Reviewed source manifest does not match the run");
++        }
+diff --git a/devcheck-server/src/test/java/edu/devcheck/server/BoundedJobAndAtomicRollbackTest.java b/devcheck-server/src/test/java/edu/devcheck/server/BoundedJobAndAtomicRollbackTest.java
+index b8c346a..0ef6013 100644
+--- a/devcheck-server/src/test/java/edu/devcheck/server/BoundedJobAndAtomicRollbackTest.java
++++ b/devcheck-server/src/test/java/edu/devcheck/server/BoundedJobAndAtomicRollbackTest.java
+@@ -262,2 +262,4 @@ class BoundedJobAndAtomicRollbackTest {
+-            TestRunDto runReq = new TestRunDto(
+-                    "run-idem-1", fixture.snapshotId(), SHA_A, SHA_A, SHA_A, SHA_A, SHA_A,
++            String currentSource = edu.devcheck.contracts.ContentHashes.manifest(
++                Map.of("src/main/java/demo/Price.java", "e".repeat(64)));
++        TestRunDto runReq = new TestRunDto(
++                    "run-idem-1", secondSnap.snapshotId(), SHA_A, currentSource, currentSource, SHA_A, SHA_A,
+@@ -274 +276 @@ class BoundedJobAndAtomicRollbackTest {
+-                    "run-idem-1", fixture.snapshotId(), SHA_A, SHA_A, SHA_A, SHA_A, SHA_A,
++                    "run-idem-1", secondSnap.snapshotId(), SHA_A, currentSource, currentSource, SHA_A, SHA_A,
+@@ -400 +402 @@ class BoundedJobAndAtomicRollbackTest {
+-            var run = new TestRunDto("run-budget", fixture.snapshotId(), SHA_A, SHA_A, SHA_A, SHA_A, SHA_A,
++            var run = new TestRunDto("run-budget", fixture.snapshotId(), SHA_A, SOURCE_HASH, SOURCE_HASH, SHA_A, SHA_A,
+@@ -424 +426 @@ class BoundedJobAndAtomicRollbackTest {
+-        return new TestRunDto(runId, fixture.snapshotId(), SHA_A, SHA_A, SHA_A, SHA_A, SHA_A, true, 0,
++        return new TestRunDto(runId, fixture.snapshotId(), SHA_A, SOURCE_HASH, SOURCE_HASH, SHA_A, SHA_A, true, 0,
+@@ -448,0 +451,3 @@ class BoundedJobAndAtomicRollbackTest {
++    private static final String SOURCE_HASH = edu.devcheck.contracts.ContentHashes.manifest(
++            Map.of("src/main/java/demo/Price.java", SHA_A));
++
+diff --git a/devcheck-server/src/test/java/edu/devcheck/server/RunEvidenceFlowTest.java b/devcheck-server/src/test/java/edu/devcheck/server/RunEvidenceFlowTest.java
+index 1712e4c..24444de 100644
+--- a/devcheck-server/src/test/java/edu/devcheck/server/RunEvidenceFlowTest.java
++++ b/devcheck-server/src/test/java/edu/devcheck/server/RunEvidenceFlowTest.java
+@@ -33,0 +34,2 @@ class RunEvidenceFlowTest {
++    private static final String SOURCE = ContentHashes.manifest(
++            java.util.Map.of("src/main/java/demo/Price.java", HASH));
+@@ -70 +72 @@ class RunEvidenceFlowTest {
+-        return new TestRunDto(runId, snapshotId, HASH, HASH, HASH, HASH, HASH,
++        return new TestRunDto(runId, snapshotId, HASH, SOURCE, SOURCE, HASH, HASH,
+@@ -82,0 +85,77 @@ class RunEvidenceFlowTest {
++    @Test
++    void matchingBeforeAfterCannotDisguiseAnUnrelatedSourceManifest() {
++        try (var stack = TestServerStack.create("manifest_" + UUID.randomUUID())) {
++            var seed = seedProject(stack);
++            var forged = new TestRunDto("wrong-source", seed.snapshotId(), HASH, HASH, HASH, HASH, HASH,
++                    true, 0, "FINISHED", refs("AC-PASS"), List.of(report(
++                    "target/surefire-reports/TEST-P.xml", reportXml(null,pass("ok")))));
++            assertEquals(409, assertThrows(DevCheckApiException.class, () ->
++                    stack.testRunRepository.submitRun(seed.projectId(), forged)).httpStatus());
++            assertTrue(stack.testRunRepository.findRunById("wrong-source").isEmpty());
++        }
++    }
++
++    @Test
++    void historyReplaysButNewSubmissionsRequireCurrentCriterionAndSnapshot() {
++        try (var stack = TestServerStack.create("version_" + UUID.randomUUID())) {
++            var seed = seedProject(stack);
++            var project = seed.projectId();
++            var reports = List.of(report("target/surefire-reports/TEST-P.xml",reportXml(null,pass("ok"))));
++            var original = run("saved",seed.snapshotId(),0,true,refs("AC-PASS"),null,null,reports);
++            var saved = stack.testRunRepository.submitRun(project,original);
++            stack.projectRepository.saveCriterion(project,new CriterionInputDto("AC-PASS","new",1,List.of()));
++            assertEquals(409,assertThrows(DevCheckApiException.class, () -> stack.testRunRepository.submitRun(
++                    project,run("old-ac",seed.snapshotId(),0,true,refs("AC-PASS"),null,null,reports))).httpStatus());
++            stack.projectRepository.createSnapshot(project,new SnapshotInputDto(
++                    List.of(new SourceFileDto("src/main/java/demo/Price.java","b".repeat(64))),List.of()),null);
++            assertEquals(409,assertThrows(DevCheckApiException.class, () -> stack.testRunRepository.submitRun(
++                    project,run("old-snapshot",seed.snapshotId(),0,true,refs("AC-FAIL"),null,null,reports))).httpStatus());
++            assertEquals(saved,stack.testRunRepository.submitRun(project,original));
++        }
++    }
++
++    @Test
++    void concurrentMappingEditWhileParsingRejectsTheStaleResult() {
++        try (var stack = TestServerStack.create("during_" + UUID.randomUUID())) {
++            var seed = seedProject(stack);
++            var current = stack.handlerRegistry.runEvaluationHandler().orElseThrow();
++            stack.handlerRegistry.registerRunEvaluationHandler(input -> {
++                var output = current.evaluate(input);
++                stack.projectRepository.saveMapping(seed.projectId(),
++                        new MappingDto("AC-PASS",1,List.of("demo.PriceTest#ok"),"reviewer"));
++                return output;
++            });
++            var input = run("edited",seed.snapshotId(),0,true,refs("AC-PASS"),null,null,
++                    List.of(report("target/surefire-reports/TEST-P.xml",reportXml(null,pass("ok")))));
++            assertEquals(409,assertThrows(DevCheckApiException.class, () ->
++                    stack.testRunRepository.submitRun(seed.projectId(),input)).httpStatus());
++            assertTrue(stack.testRunRepository.findRunById("edited").isEmpty());
++            assertTrue(stack.testRunRepository.findEvidencesByRunId("edited").isEmpty());
++        }
++    }
++
++    @Test
++    void failureDuringReportPersistenceRollsBackRunAndEvidenceBeforeExplanation() {
++        try (var stack = TestServerStack.create("rollback_" + UUID.randomUUID())) {
++            var seed = seedProject(stack);
++            var current = stack.handlerRegistry.runEvaluationHandler().orElseThrow();
++            stack.handlerRegistry.registerRunEvaluationHandler(input -> {
++                var output = current.evaluate(input);
++                // Force the unique (project, run, AC, revision) constraint after evidence inserts.
++                var same = output.reports().getFirst();
++                return new edu.devcheck.server.spi.RunEvaluationHandler.Output(
++                        output.evidences(), List.of(same, same));
++            });
++            var input = run("rollback",seed.snapshotId(),0,true,refs("AC-PASS"),null,null,
++                    List.of(report("target/surefire-reports/TEST-P.xml",reportXml(null,pass("ok")))));
++            var calls = new AtomicInteger();
++            assertThrows(RuntimeException.class, () -> stack.testRunRepository.submitRun(
++                    seed.projectId(),input,facts -> { calls.incrementAndGet(); return null; }));
++            assertEquals(0,calls.get());
++            assertTrue(stack.testRunRepository.findRunById("rollback").isEmpty());
++            assertTrue(stack.testRunRepository.findEvidencesByRunId("rollback").isEmpty());
++            assertTrue(stack.acceptanceReportRepository.findByFilters(
++                    seed.projectId(),"rollback",null,null,null).isEmpty());
++        }
++    }
++
+diff --git a/devcheck-server/src/test/java/edu/devcheck/server/VersionedStorageAndRestContractTest.java b/devcheck-server/src/test/java/edu/devcheck/server/VersionedStorageAndRestContractTest.java
+index 15d39ad..29c0d6b 100644
+--- a/devcheck-server/src/test/java/edu/devcheck/server/VersionedStorageAndRestContractTest.java
++++ b/devcheck-server/src/test/java/edu/devcheck/server/VersionedStorageAndRestContractTest.java
+@@ -410,2 +410,3 @@ class VersionedStorageAndRestContractTest {
+-        run.put("sourceHashBefore", SHA_A);
+-        run.put("sourceHashAfter", SHA_A);
++        String source = edu.devcheck.contracts.ContentHashes.manifest(Map.of("src/main/java/demo/Price.java", SHA_B));
++        run.put("sourceHashBefore", source);
++        run.put("sourceHashAfter", source);

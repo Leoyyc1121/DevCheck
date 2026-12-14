@@ -1,8 +1,59 @@
 # DEV-005 独立验证记录 · 真实测试证据解析与确定性验收引擎
 
-状态：独立检查完成，待 PR 复核（`part1`）与 M2 集成验收。
+## PR 18 修正复核
+
+2026-12-14，项目负责人委托技术复核。组员 `wangpc222` 的三次提交保留在 [PR #18](https://github.com/Leoyyc1121/DevCheck/pull/18) 中。基于 `96a56c2` 追加 [fcf105c](fcf105c.patch)。DEV-005 独立检查通过。下方将本次复核和组员初验分开记录，M2 的同版本真实模型联调待验收。
+
+| 检查 | 复核结果 |
+|---|---|
+| 架构 | `devcheck-core` 生产依赖只有 contracts，服务端通过 `RunEvaluationHandler` 注册适配器。core 不读取个人密钥，不接收模型结论。前后两次短事务之间解析，提交后再做可选解释。 |
+| AC-04、12 | 原版可把一致但不属于快照的前后摘要当作可信输入。现重算已保存的源码清单，在读取及提交时校验当前版本。检测到旧快照、旧 AC 或判定期间修改映射时返回 409，不留运行和证据。原 runId 同内容仍重放历史，异内容返回 409。 |
+| AC-10、11 | 原版接受一分钟前的报告、数量与明细矛盾的 XML，以及前后未变却与批准套件不符的测试摘要。新增反例在原版失败，修复后通过。拒绝范围外路径、重复文件、非法时间、缺 classname 和矛盾用例状态。测试套件冲突不能判通过或失败。 |
+| AC-13、19 | H2 回归用重复报告触发唯一约束，确认运行、证据、判定同步回滚且无解释调用。另验模型异常、错误引用、超时和同键重放。真实 PostgreSQL 对照运行、报告、原文和逐个证据 ID。 |
+| AC-22 的本包范围 | Windows 运行 `WorkbenchIT` 三项，映射 v2 需要两条用例，实际仅运行一条，界面展示 `NEEDS_EVIDENCE / MISSING_TEST`。见[真实界面](upload-evaluated.png)。未开启模型授权，未使用付费服务。 |
+
+### 实际运行与证据
+
+以下是 `EvidenceFlowIT` 在独立数据库中的结果。mixed 为同一次真实执行。broken 去掉负价检查，fixed 恢复检查。两者使用相同的 `assertThrows` 回归测试，源码和快照不同，测试套件摘要相同。旧运行仍为 FAILED，拒绝以新 runId 提交旧快照。摘要在表中显示前 12 位，完整值见 [checks.txt](checks.txt)。
+
+| 运行 | runId | snapshotId | 源码摘要 | 测试套件摘要 | Maven 退出码 |
+|---|---|---|---|---|---|
+| mixed | `37024191-eb06-4b59-80c6-edf93b90715e` | `snap-7cc55e55-a252-4067-be8e-dd2f2964cf49` | `946d3d10a893` | `69664a2358a2` | 1 |
+| broken | `12f7a4e2-0dd8-40c2-9ca6-8cf4cbfc86f0` | `snap-f9679a03-896f-453c-ae15-a112c2f95a71` | `cddf0829adfc` | `956ad05ad0bd` | 1 |
+| fixed | `f7180de6-f82d-4516-bca7-7d8c202a6897` | `snap-74605515-eaa5-40eb-96ca-eeee9209de0f` | `946d3d10a893` | `956ad05ad0bd` | 0 |
+
+| 运行 | 条件 · 修订 | 映射 | testcase key 与 XML | 用例结果 | REST 判定 | 原因 | 数据库证据 ID |
+|---|---|---|---|---|---|---|---|
+| mixed | AC-PASS · r1 | v1 | [`demo.PriceTest#rejectsNegative`](../../../fixtures/reports/dev-005/mixed/TEST-demo.PriceTest.xml) | pass | VERIFIED | — | evidence-a25f3cc6-0803-498f-aa3d-e4ca7eebe37f |
+| mixed | AC-FAIL · r1 | v1 | [`demo.FailingTest#plantedRegression`](../../../fixtures/reports/dev-005/mixed/TEST-demo.FailingTest.xml) | failure | FAILED | TEST_FAILED | evidence-34dadd5d-ad2f-4164-b97c-60474968687e |
+| mixed | AC-NONE · r1 | v0 | 无映射 | — | NEEDS_EVIDENCE | NO_MAPPING | — |
+| mixed | AC-ERROR · r1 | v1 | [`demo.FailingTest#unexpectedError`](../../../fixtures/reports/dev-005/mixed/TEST-demo.FailingTest.xml) | error | FAILED | TEST_FAILED | evidence-dd2c88db-af6d-4cda-83f6-1cb2322725f7 |
+| mixed | AC-SKIP · r1 | v1 | [`demo.FailingTest#notRun`](../../../fixtures/reports/dev-005/mixed/TEST-demo.FailingTest.xml) | skipped | NEEDS_EVIDENCE | SKIPPED | evidence-c0224e30-6d90-4c9f-b9e5-d1a9537fda1e |
+| broken | AC-REG · r1 | v1 | [`demo.PriceTest#rejectsNegative`](../../../fixtures/reports/dev-005/broken/TEST-demo.PriceTest.xml) | failure | FAILED | TEST_FAILED | evidence-5e6306b6-16db-4abf-8e47-8679b1f1c6da |
+| fixed | AC-REG · r1 | v1 | [`demo.PriceTest#rejectsNegative`](../../../fixtures/reports/dev-005/fixed/TEST-demo.PriceTest.xml) | pass | VERIFIED | — | evidence-99c28ca6-35ae-4bef-b8d0-c5ddd909ba28 |
+
+测试逐份比对 Runner 上传的路径、SHA-256、完整 XML 与 PostgreSQL 的原文行，并把 REST 返回的证据 ID 关联到实际测试方法。无映射的 AC 没有对应证据 ID。公开的 [7 份 XML](../../../fixtures/reports/dev-005) 已去掉包含本机路径和系统属性的 properties 及标准输出，保留用例、断言与状态。原始 XML 摘要对应脱敏前文件，不用于校验公开副本。复跑时，原文在 `devcheck-it/target/it-demo-*` 的 `target/surefire-reports` 和 `target/devcheck-previous-*` 中。
+
+### 环境和执行
+
+Windows、Temurin 25.0.4.1、Java 21 编译目标、Maven Wrapper 3.9.11、WildFly 35.0.1.Final、临时 PostgreSQL 16。设置 `DEV_CHECK_DB_*` 指向专用数据库。`$runtime` 为独立的临时 WildFly 目录。桌面与本地测试单独执行，避免重复统计。
+
+~~~powershell
+.\mvnw.cmd -B -ntp -pl devcheck-desktop -am verify
+.\mvnw.cmd -B -ntp -pl devcheck-it -am verify "-Pintegration,launcher" "-Ddevcheck.it.runtime.dir=$runtime" "-Ddevcheck.it.http.port=18818" "-Ddevcheck.it.mgmt.port=19818" "-Dtest=*Test,!GitFactsTest,!WorkspaceTest" "-Dsurefire.failIfNoSpecifiedTests=false"
+.\mvnw.cmd -B -ntp -pl devcheck-it -am verify "-Pintegration,launcher" "-Ddevcheck.it.runtime.dir=$runtime" "-Ddevcheck.it.http.port=18818" "-Ddevcheck.it.mgmt.port=19818" "-Dtest=DevCheckRuntimeHarnessTest" "-Dsurefire.failIfNoSpecifiedTests=false"
+~~~
+
+第一条退出 0。第二条常规测试通过，WSL 内的临时 PostgreSQL 在启动集成测试前退出，连接被拒绝，退出 1。重新建立数据库并让 `docker wait` 保持 WSL 运行，第三条执行完整 Failsafe 集成套件，退出 0。`EvidenceFlowIT` 自用 18280 和 29991 端口。图形回归另用独立 PostgreSQL、8080 端口 REAL 部署及 `devcheck.draft.disabled=true`，临时 JUnit Platform 启动器执行 `WorkbenchIT`，`dc.real=true`，退出 0。两组数据库均在测试后清理。
+
+按类去重，共 117 项常规测试、12 项集成测试、3 项桌面回归通过。参见[脱敏输出与反例](checks.txt)。本次复核不计为成员本人操作，也未关闭 M2。下一阶段需在同一候选版本上验收真实模型、人工审核、运行报告与解释联调。
+
+## 组员初验记录
+
+以下为 `2787fec` 的原实施记录，测试数、时间容差和未验证项均以当时版本为准。补丁副本隐去个人邮箱，代码差异与原提交核对一致。
+
 日期：2026-12-14（UTC+8） · 实施：`part4` 分支 `feature/dev-005-evidence-engine`，从 `main` `9176128` 创建。
-实现提交：[2787fec](https://github.com/Leoyyc1121/DevCheck/commit/2787fecb896f594cdc03f7c074b06a60a2cd123e)（分支内提交，PR 合并后进入 main） · [变更补丁](2787fec.patch)
+实现提交：[2787fec](https://github.com/Leoyyc1121/DevCheck/commit/2787fecb896f594cdc03f7c074b06a60a2cd123e) · [变更补丁](2787fec.patch)
 
 ## 范围与改动
 
@@ -62,14 +113,14 @@ Linux x64（隔离工作环境）、Temurin JDK 21.0.13.1+2、Maven Wrapper 3.9.
 - 桌面侧 `WorkbenchIT` 的 `/runs` 分支已更新为断言确定性判定（REAL 模式该次运行缺少必需 key → NEEDS_EVIDENCE），本环境（无桌面）仅编译验证；需在 Windows 桌面环境实际执行，列入未验证项。
 - M2 集成关口（真实 AI→桌面→Maven→证据闭环、候选版本统一复跑）由 part1 组织的 Milestone 验收执行，本记录不代表该关口结论。
 
-## 未验证项
+## 初验时尚未验证的项目
 
-- `WorkbenchIT` REAL 模式 `/runs` 分支未在本环境执行（需 Windows JavaFX 桌面；主分支此前证据见 [M1 桌面复核](../M1/DEV-003/verification.md)）。
+- `WorkbenchIT` REAL 模式 `/runs` 分支未在本环境执行（需 Windows JavaFX 桌面；主分支此前证据见 [M1 桌面复核](../../M1/DEV-003/verification.md)）。
 - 集成测试（`EvidenceFlowIT`、`DevCheckPlatformIT`、`DraftFlowIT`）在 Linux 环境执行；Windows 原生复验覆盖 contracts/core/ai/server 测试组，IT 的 Windows 复跑列入 M2 关口。
 - 未使用 `deploy/compose.dev.yaml` 启动数据库（M2 关口/DEV-010 范围）。
 - 真实模型解释的真实性验证属 DEV-004/DEV-011；本包只保证解释失败不改变判定。
 
-## 交接
+## 初验交接
 
 - M3/M4 可直接获得不可被模型覆盖的真实 AC 状态、原因码、证据 ID 与历史（`acceptance_reports` / `test_evidences` 表）。
 - 后续所有 `/runs` 依赖方：默认生产部署已注册确定性处理器；平台/桌面替身检查仍仅在显式 `DEV_CHECK_TEST_HANDLERS=enabled` 下使用脚本处理器。

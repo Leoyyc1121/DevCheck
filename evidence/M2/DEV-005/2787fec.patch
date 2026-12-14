@@ -1,7 +1,7 @@
 commit 2787fecb896f594cdc03f7c074b06a60a2cd123e
-Author:     wangpc222 <wangpeicong99@gmail.com>
+Author:     wangpc222 <redacted>
 AuthorDate: Mon Dec 14 13:45:49 2026 +0800
-Commit:     wangpc222 <wangpeicong99@gmail.com>
+Commit:     wangpc222 <redacted>
 CommitDate: Mon Dec 14 13:45:49 2026 +0800
 
     Implement DEV-005 deterministic run evaluation and Surefire evidence engine
