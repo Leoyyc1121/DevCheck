@@ -1,0 +1,1538 @@
+commit e3c9cd6be80d59179ca7f42ed4b57d6e479a2612
+Author:     part1 <redacted>
+AuthorDate: Mon Dec 14 19:45:33 2026 +0800
+Commit:     part1 <redacted>
+CommitDate: Mon Dec 14 19:45:33 2026 +0800
+
+    DEV-008 Add Git change reports, archived source navigation and isolated backend selection
+---
+ README.md                                          |  30 +-
+ .../java/edu/devcheck/contracts/BackendTarget.java |  35 +++
+ .../src/main/java/edu/devcheck/desktop/Api.java    |  69 ++++-
+ .../java/edu/devcheck/desktop/ChangeColumns.java   | 140 +++++++++
+ .../main/java/edu/devcheck/desktop/ChangePane.java | 317 +++++++++++++++++++++
+ .../java/edu/devcheck/desktop/ChangeReport.java    |  75 +++++
+ .../main/java/edu/devcheck/desktop/Workbench.java  | 198 +++++++++----
+ devcheck-desktop/src/main/resources/workbench.css  |  26 +-
+ .../edu/devcheck/desktop/ChangeReportTest.java     | 135 +++++++++
+ .../java/edu/devcheck/desktop/WorkbenchIT.java     | 247 +++++++++++++++-
+ .../java/edu/devcheck/it/env/DevCheckLauncher.java |  16 +-
+ .../edu/devcheck/it/env/DevCheckLauncherTest.java  |  39 +++
+ .../main/java/edu/devcheck/local/GitAnalyzer.java  |   4 +-
+ .../main/java/edu/devcheck/local/GitBoundary.java  |  20 +-
+ 14 files changed, 1276 insertions(+), 75 deletions(-)
+
+diff --git a/README.md b/README.md
+index e8df795..cf7855a 100644
+--- a/README.md
++++ b/README.md
+@@ -3 +3 @@
+-DevCheck 面向交付 Java/Maven 项目的开发者。用户录入验收条件并选取源码，AI 起草 JUnit 5 测试，用户审核后在本机运行。软件根据真实测试报告判定通过、失败或缺少证据。Git 引擎已可分析工作区变化和一跳影响。M3 将接入变更建议服务和桌面报告。
++DevCheck 面向交付 Java/Maven 项目的开发者。用户录入验收条件并选取源码，AI 起草 JUnit 5 测试，用户审核后在本机运行。软件根据真实测试报告判定通过、失败或缺少证据。「变更分析」可用本地 Git 比较分支、查看一跳可能影响和来源。建议服务和持久化历史将在 M3 与 DEV-007 联调。
+@@ -35 +35 @@ DevCheck 面向交付 Java/Maven 项目的开发者。用户录入验收条件
+-启动器会查找 JDK。如果未找到，设置 `JAVA_HOME` 指向 JDK 根目录。启动期间保留终端，等窗口右上角出现 **REAL · 本机服务** 和项目数量。点击「浏览目录」选择自己的单模块 Maven 项目，填写名称并点「创建并进入」。已有项目用「恢复项目」。不需要 demo 或样例服务。真实变更建议和桌面报告将在 M3 接入。
++启动器会查找 JDK。如果未找到，设置 `JAVA_HOME` 指向 JDK 根目录。启动期间保留终端，等窗口右上角出现 **REAL · 127.0.0.1:8080** 或指定地址 和项目数量。点击「浏览目录」选择自己的单模块 Maven 项目，填写名称并点「创建并进入」。已有项目用「恢复项目」。不需要 demo 或样例服务。真实建议需要安装 DEV-007 处理器的后端。
+@@ -60,0 +61,20 @@ Windows 启动器由[源码](devcheck-desktop/windows/DevCheck.cs)在本机编
++### 07 变更分析
++
++1. 创建或恢复项目，工作目录选带根级 pom.xml 的单模块 Git 仓库。进入「变更分析」，选择本地分支或输入 40 位提交 SHA。勾选需要关联的条件，再点「本地比较」。这一步只读取本地文件。项目没有独立 Git 根目录时仍可查看已有报告。
++2. 对照固定基准、工作区快照和 AC 修订。左栏列出改动、抵消和跳过原因，中栏显示 Java 静态依赖的一跳可能影响。点击带行号的来源可查看当时的片段。静态分析无法覆盖反射或动态配置。
++3. 在 REAL 下点「提交分析」，检查地址、项目、条件和实际请求。存在净变化时还须单独授权模型。拒绝、超时或降级时保留可核对的事实。工作区或条件改变后，请重新比较。右栏仅供参考，不会执行建议或代替验收结果。
++4. 点「查询历史」并选择报告。按报告原始 SHA 复核版本。旧版缺少来源时显示无法定位，缺少侧别时不推测。取消只停止本机等待，已提交的作业请先查历史再决定是否重试。
++
++本分支可独立验证本地比较及 FIXTURE 重放。固定样例的「重放样例」只发送空对象，展示 DEV-006 的冻结响应，不会将本机 Git 差异发给样例服务。样例项目的条件与冻结报告不同，出现过期提示符合预期。详见 [DEV-008 实测与截图](evidence/M3/DEV-008/verification.md)。
++
++### 使用已运行的后端
++
++启动前在当前进程设置 `DEV_CHECK_BACKEND_URL`。Windows 可在仓库根目录执行以下命令，端口替换为已映射到宿主机的实际端口。
++
++~~~powershell
++$env:DEV_CHECK_BACKEND_URL = "http://127.0.0.1:18081"
++.\Start-DevCheck.cmd
++~~~
++
++EXE、脚本和手动 JavaFX 入口使用同一规则。连接页手填地址优先，其次读取环境变量，两者均留空才使用默认本机后端。接受带端口的 HTTP 环回地址（127.0.0.1、localhost、[::1]），可带 /api。18080 仅通过「固定样例」选择。指定外部地址后启动器跳过数据库和后端启动，连接失败时核对右上角目标并点「重试连接」。切换目标会清除密钥和项目状态。显式地址即使是 8080 也只允许后端配置授权。PowerShell 可用 `Remove-Item Env:DEV_CHECK_BACKEND_URL` 清除当前会话设置后重启。
++
+@@ -62,0 +83,2 @@ Windows 启动器由[源码](devcheck-desktop/windows/DevCheck.cs)在本机编
++以下流程适用于未指定外部地址的一键启动。
++
+@@ -111 +133 @@ curl.exe -H "X-DevCheck-Fixture: failed" http://127.0.0.1:18080/api/projects/pro
+-图形回归需可用的桌面会话。下面两条命令分别需要运行中的固定样例和默认模式真实后端。真实检查会创建项目，请使用独立测试库。命令、截图、XML 和验证结果见 [DEV-003 验证记录](evidence/M1/DEV-003/verification.md)。
++图形回归需可用的桌面会话。第一条命令按需启动并回收固定样例，已有样例会先检查模式。第二条需按 DEV-003 的隔离配置准备真实后端，跳过两项仅面向测试替身的场景。真实检查会创建项目，请使用独立测试库。命令、截图、XML 和验证结果见 [DEV-003 验证记录](evidence/M1/DEV-003/verification.md)。
+@@ -120 +142 @@ curl.exe -H "X-DevCheck-Fixture: failed" http://127.0.0.1:18080/api/projects/pro
+-按 [运行环境说明](devcheck-it/README.md) 配置开发数据库，在 Git Bash 运行 `./devcheck-it/scripts/dev-env.sh start`。桌面端选择「本机后端」，连接后可创建项目、保存需求和快照、更新映射并重新加载。联调完成后用 `./devcheck-it/scripts/dev-env.sh stop` 停止。请求格式、正常数据和错误场景见 [OpenAPI](devcheck-contracts/src/main/resources/openapi.json) 与 [HTTP 样例](devcheck-contracts/src/test/resources/http-fixtures.json)。维护后端时按契约用真实 REST/PostgreSQL 复验。
++按 [运行环境说明](devcheck-it/README.md) 配置开发数据库，在 Git Bash 运行 `./devcheck-it/scripts/dev-env.sh start`。桌面端选择「REAL · 本机或容器后端」，连接后可创建项目、保存需求和快照、更新映射并重新加载。联调完成后用 `./devcheck-it/scripts/dev-env.sh stop` 停止。请求格式、正常数据和错误场景见 [OpenAPI](devcheck-contracts/src/main/resources/openapi.json) 与 [HTTP 样例](devcheck-contracts/src/test/resources/http-fixtures.json)。维护后端时按契约用真实 REST/PostgreSQL 复验。
+diff --git a/devcheck-contracts/src/main/java/edu/devcheck/contracts/BackendTarget.java b/devcheck-contracts/src/main/java/edu/devcheck/contracts/BackendTarget.java
+new file mode 100644
+index 0000000..4fc4c30
+--- /dev/null
++++ b/devcheck-contracts/src/main/java/edu/devcheck/contracts/BackendTarget.java
+@@ -0,0 +1,35 @@
++package edu.devcheck.contracts;
++
++import java.net.URI;
++import java.util.Locale;
++
++/** Shared by desktop and one-click startup. Never resolve arbitrary user-entered hostnames. */
++public record BackendTarget(URI origin, boolean external) {
++    public static final String ENV = "DEV_CHECK_BACKEND_URL";
++    public static final String DEFAULT = "http://127.0.0.1:8080";
++    public static final int FIXTURE_PORT = 18080;
++
++    public BackendTarget {
++        if (!"http".equals(origin.getScheme()) || origin.getPort() <= 0 || origin.getPort() > 65535
++                || origin.getPort() == FIXTURE_PORT
++                || !("127.0.0.1".equals(origin.getHost()) || "[::1]".equals(origin.getHost()))
++                || !origin.toString().equals("http://" + origin.getHost() + ":" + origin.getPort())
++                || (!external && !DEFAULT.equals(origin.toString()))) {
++            throw invalid();
++        }
++    }
++
++    public static BackendTarget resolve(String selection, String configured) {
++        String input = selection == null || selection.isBlank() ? configured : selection;
++        if (input == null || input.isBlank()) return new BackendTarget(URI.create(DEFAULT), false);
++        String address = input.strip().toLowerCase(Locale.ROOT);
++        if (!address.matches("http://(localhost|127[.]0[.]0[.]1|\\[::1\\]):[1-9][0-9]{0,4}(/api)?/?"))
++            throw invalid();
++        URI parsed = URI.create(address.replace("localhost", "127.0.0.1"));
++        return new BackendTarget(URI.create("http://" + parsed.getRawAuthority()), true);
++    }
++
++    private static IllegalArgumentException invalid() {
++        return new IllegalArgumentException("请输入环回地址，例如 http://127.0.0.1:18081。18080 仅用于固定样例");
++    }
++}
+diff --git a/devcheck-desktop/src/main/java/edu/devcheck/desktop/Api.java b/devcheck-desktop/src/main/java/edu/devcheck/desktop/Api.java
+index c11fd10..4e3b814 100644
+--- a/devcheck-desktop/src/main/java/edu/devcheck/desktop/Api.java
++++ b/devcheck-desktop/src/main/java/edu/devcheck/desktop/Api.java
+@@ -6,0 +7 @@ import edu.devcheck.contracts.ModelSession;
++import edu.devcheck.contracts.BackendTarget;
+@@ -22,0 +24,11 @@ final class Api {
++    final boolean external;
++
++    Api(BackendTarget target) {
++        this.endpoint = target.origin() + "/api";
++        this.uploadTimeout = Duration.ofSeconds(45);
++        this.fixture = false;
++        this.external = target.external();
++    }
++
++    String address() { return URI.create(endpoint).getRawAuthority(); }
++
+@@ -29,0 +42 @@ final class Api {
++        this.external = true;
+@@ -53 +66 @@ final class Api {
+-                if (fixture || !path.matches("/projects/[^/]+/(draft-jobs|runs)"))
++                if (fixture || !path.matches("/projects/[^/]+/(draft-jobs|runs|change-jobs)"))
+@@ -60 +73 @@ final class Api {
+-                    if (secret==null || !endpoint.equals("http://127.0.0.1:8080/api"))
++                    if (external || secret==null || !endpoint.equals("http://127.0.0.1:8080/api"))
+@@ -80,2 +93,3 @@ final class Api {
+-        boolean marked = response.headers().firstValue("X-DevCheck-Mode").orElse("").equals("FIXTURE");
+-        if (marked != fixture) throw new IOException("服务模式不匹配，请重新连接");
++        var marker = response.headers().firstValue("X-DevCheck-Mode")
++                .orElse(path.equals("/health/ready") || fixture ? "" : "REAL");
++        if (!marker.equals(fixture ? "FIXTURE" : "REAL")) throw new IOException("服务模式不匹配，请重新连接");
+@@ -90,0 +105,2 @@ final class Api {
++                case "QUEUE_FULL" -> " · 服务繁忙，请稍后重试";
++                case "INVALID_INPUT" -> " · 请核对输入、所选服务及模型授权";
+@@ -104 +120,3 @@ final class Api {
+-        return get("/projects");
++        var list=get("/projects");
++        if (!list.isArray()) throw new IOException("项目列表格式错误");
++        return list;
+@@ -187,0 +206,41 @@ final class Api {
++    JsonNode changeHistory(String base, String sample) throws Exception {
++        JsonNode list=request(base+"/change-reports",null,sample);
++        if (!list.isArray()) throw new IOException("变更历史格式错误");
++        for (var report:list) ChangeReport.checkShape(report);
++        return list;
++    }
++
++    JsonNode analyzeChanges(String base, JsonNode payload, Consent consent,
++                            String sample, BooleanSupplier cancelled) throws Exception {
++        if (cancelled.getAsBoolean()) throw new InterruptedException();
++        if (fixture && (!payload.isEmpty() || consent!=null))
++            throw new IOException("固定样例禁止提交本地变更或授权");
++        if (!fixture && items(payload.path("changes")).stream().anyMatch(ChangeReport::active) && consent==null)
++            throw new IOException("请先授权本次变更建议");
++        var job=request(base+"/change-jobs",payload,"",consent);
++        String jobId=job.path("jobId").asText();
++        if (jobId.isBlank() || !"CHANGE".equals(job.path("kind").asText()))
++            throw new IOException("变更作业响应不完整");
++        long until=System.nanoTime()+Duration.ofSeconds(65).toNanos();
++        while (!cancelled.getAsBoolean() && System.nanoTime()<until) {
++            var status=request("/jobs/"+id(jobId),null,sample);
++            if (cancelled.getAsBoolean() || System.nanoTime()>=until) break;
++            if (!"CHANGE".equals(status.path("kind").asText())
++                    || (!fixture && !jobId.equals(status.path("jobId").asText())))
++                throw new IOException("变更作业不匹配，结果已忽略");
++            switch (status.path("status").asText()) {
++                case "RUNNING","QUEUED" -> Thread.sleep(350);
++                case "SUCCEEDED" -> {
++                    var result=status.path("changeReport");
++                    ChangeReport.checkShape(result);
++                    if (!fixture) ChangeReport.checkBinding(payload,result);
++                    return result;
++                }
++                case "TIMEOUT" -> throw new IOException("MODEL_TIMEOUT · 变更分析超时，保留本地事实");
++                case "CANCELLED" -> throw new IOException("服务已取消本次变更作业");
++                default -> throw new IOException("变更作业失败，请检查服务或授权后重试");
++            }
++        }
++        throw new IOException(cancelled.getAsBoolean()?"已取消等待":"变更作业等待超时，可查询历史");
++    }
++
+diff --git a/devcheck-desktop/src/main/java/edu/devcheck/desktop/ChangeColumns.java b/devcheck-desktop/src/main/java/edu/devcheck/desktop/ChangeColumns.java
+new file mode 100644
+index 0000000..e8ca994
+--- /dev/null
++++ b/devcheck-desktop/src/main/java/edu/devcheck/desktop/ChangeColumns.java
+@@ -0,0 +1,140 @@
++package edu.devcheck.desktop;
++
++import com.fasterxml.jackson.databind.JsonNode;
++import edu.devcheck.local.DiffFacts;
++import javafx.collections.FXCollections;
++import javafx.scene.control.*;
++import javafx.scene.layout.*;
++
++import java.util.List;
++import static edu.devcheck.desktop.Workbench.*;
++import static edu.devcheck.desktop.Api.items;
++
++/** Separate facts, bounded inference and non-executable advice. Virtualize large diffs. */
++final class ChangeColumns extends VBox {
++    ChangeColumns(JsonNode report, String caption, String status) {
++        super(9);
++        setId("changeResult");
++        var facts=items(report.path("changes"));
++        var impacts=items(report.path("impacts"));
++        boolean local=!report.has("reportId");
++        boolean valid=!local && ChangeReport.validSuggestions(report);
++        var advice=valid ? items(report.path("suggestedChecks")) : List.<JsonNode>of();
++        long count=facts.stream().filter(ChangeReport::active).count();
++        long skipped=facts.stream().filter(f->"SKIPPED".equals(f.path("type").asText())).count();
++        String summary=count==0?"无净变化":"净变化 "+count;
++        String context=String.join("   ",items(report.path("criteria")).stream()
++                .map(c->c.path("acId").asText()+" · r"+c.path("revision").asInt()).toList());
++        var heading=label(caption+"   /   "+status,"heading");
++        heading.setId("changeVersion");
++        var version=label("基准  "+report.path("baselineCommitSha").asText()+"\n快照  "
++                +report.path("workingTreeSnapshotId").asText()+"\n条件  "
++                +(context.isBlank()?(report.has("criteria")?"未选择":"旧版未记录"):context),"version");
++        version.setId("changeHashes");
++        var meta=new VBox(5,heading,version);
++        meta.getStyleClass().add("changeMeta");
++        String reason=report.path("suggestionReason").asText("");
++        String disposition=report.path("suggestionStatus").asText();
++        String empty=local?(count>0?"仅本地比较，尚未请求建议":"无可分析净变化，无需模型"):
++                !valid?"旧版或缺少可核对的建议依据，不展示建议":
++                "UNAVAILABLE".equals(disposition)?"模型不可用 · 已降级，事实仍可查看\n"+reason:"无可分析净变化，未请求模型";
++        GridPane grid=new GridPane();
++        grid.setHgap(10);
++        for (int i=0;i<3;i++) {
++            var widths=new ColumnConstraints();
++            widths.setPercentWidth(100.0/3);
++            grid.getColumnConstraints().add(widths);
++        }
++        grid.add(column(report,"facts","改动事实",summary+" · 抵消 "+(facts.size()-count-skipped)+" · 跳过 "+skipped,
++                facts,"无差异，当前范围内没有变更"),0,0);
++        grid.add(column(report,"impacts","可能影响","一跳静态依赖 · "+impacts.size(),
++                impacts,"缺少可追溯的静态影响证据"),1,0);
++        grid.add(column(report,"checks","验证建议",local?"尚未提交":disposition.isBlank()?"旧版":disposition,
++                advice,empty),2,0);
++        getChildren().addAll(meta,grid);
++    }
++
++    private VBox column(JsonNode report,String id,String title,String detail,List<JsonNode> entries,String empty) {
++        var view=new ListView<>(FXCollections.observableArrayList(entries));
++        view.setId(id);
++        view.setMinWidth(0);
++        view.setPrefHeight(325);
++        view.setPlaceholder(label(empty,"sub"));
++        view.setCellFactory(list -> new ListCell<>() {
++            @Override protected void updateItem(JsonNode item,boolean blank) {
++                super.updateItem(item,blank);
++                if (blank || item==null) { setGraphic(null); return; }
++                VBox lines=entry(report,item);
++                lines.prefWidthProperty().bind(list.widthProperty().subtract(38));
++                setGraphic(lines);
++            }
++        });
++        var column=new VBox(6,label(title,"heading"),label(detail,"sub"),view);
++        column.setMinWidth(0);
++        column.getStyleClass().add("changeColumn");
++        return column;
++    }
++
++    private static VBox entry(JsonNode report,JsonNode item) {
++        var lines=new VBox(5);
++        if (item.has("type")) {
++            String type=item.path("type").asText();
++            String name=switch (type) {
++                case "ADDED" -> "新增";
++                case "MODIFIED" -> "修改";
++                case "RENAMED" -> "重命名";
++                case "DELETED" -> "删除";
++                case "SKIPPED" -> "跳过 · "+item.path("skipReason").asText("原因未记录");
++                case "NO_NET_CHANGE" -> "已抵消";
++                default -> "未知类型";
++            };
++            lines.getChildren().add(label(name,"factType"));
++        }
++        String old=item.path("oldPath").asText("");
++        String main=(old.isBlank()?"":old+"  →  ")+item.path("path").asText(item.path("text").asText());
++        lines.getChildren().add(label(main,"detail"));
++        if (item.has("layers")) lines.getChildren().add(label(join(item.path("layers")),"sub"));
++        if (item.has("reason")) lines.getChildren().add(label(item.path("reason").asText(),"sub"));
++        for (String name:List.of("changeId","impactId","changeIds","possibleImpactIds")) {
++            var node=item.path(name);
++            String ids=node.isTextual()?node.asText():join(node);
++            if (!ids.isBlank()) lines.getChildren().add(label(ids,"version"));
++        }
++        if (item.path("sourceRefs").isEmpty() && !"SKIPPED".equals(item.path("type").asText()))
++            lines.getChildren().add(label("无片段证据","sub"));
++        for (var ref:item.path("sourceRefs")) {
++            var source=DiffFacts.resolveSourceLocation(report,ref.asText());
++            if (!source.isLocated()) {
++                lines.getChildren().add(label("无法定位 · "+source.reason(),"missingSource"));
++                continue;
++            }
++            String side=source.side()==null?"旧版 · 侧别未知":source.side()==DiffFacts.SourceSide.BASELINE?"基准":"工作区";
++            String path=source.path();
++            var link=new Hyperlink(side+" · "+path.substring(path.lastIndexOf('/')+1)+"  L"+source.startLine());
++            link.setWrapText(true);
++            link.getStyleClass().add("citation");
++            link.setTooltip(new Tooltip(path+" · "+ref.asText()));
++            link.setOnAction(e->{
++                var dialog=new Alert(Alert.AlertType.INFORMATION,"",ButtonType.CLOSE);
++                dialog.initOwner(link.getScene().getWindow());
++                dialog.setTitle("DevCheck · 来源证据");
++                dialog.setHeaderText(side+" · "+path+"  L"+source.startLine()+"\n"+source.sourceId());
++                dialog.setResizable(true);
++                var text=area("sourceSnippet",15,false);
++                text.setPrefWidth(640);
++                StringBuilder body=new StringBuilder();
++                int line=source.startLine();
++                for (var s:source.text().lines().toList()) body.append(line++).append("   ").append(s).append('\n');
++                text.setText(body.toString());
++                dialog.getDialogPane().setContent(new VBox(8,label("仅显示当时记录的原始片段","sub"),text));
++                dialog.showAndWait();
++            });
++            lines.getChildren().add(link);
++        }
++        return lines;
++    }
++
++    private static String join(JsonNode array) {
++        return String.join(" · ",items(array).stream().map(JsonNode::asText).toList());
++    }
++}
+diff --git a/devcheck-desktop/src/main/java/edu/devcheck/desktop/ChangePane.java b/devcheck-desktop/src/main/java/edu/devcheck/desktop/ChangePane.java
+new file mode 100644
+index 0000000..98288f1
+--- /dev/null
++++ b/devcheck-desktop/src/main/java/edu/devcheck/desktop/ChangePane.java
+@@ -0,0 +1,317 @@
++package edu.devcheck.desktop;
++
++import com.fasterxml.jackson.databind.JsonNode;
++import edu.devcheck.local.*;
++import javafx.application.Platform;
++import javafx.scene.Node;
++import javafx.scene.control.*;
++import javafx.scene.layout.VBox;
++
++import java.io.IOException;
++import java.util.*;
++import java.util.concurrent.Callable;
++import java.util.concurrent.atomic.AtomicBoolean;
++import java.util.function.Consumer;
++
++import static edu.devcheck.desktop.Workbench.*;
++import static edu.devcheck.desktop.Api.*;
++
++/** All mutable state belongs to the FX thread. Workers only capture the original project. */
++final class ChangePane {
++    private record Session(Api api, State state, Workspace disk, boolean git) {}
++    private record Comparison(JsonNode request,int excluded) {}
++    private record Archive(JsonNode report,String freshness) {}
++    private static final List<String> SCENARIOS=List.of("gitSuccess","gitEmpty","gitDegraded","gitLegacy",
++            "changeTimeout","changeQueued","changeLegacy");
++    private final Workbench app;
++    private final ComboBox<String> branch=combo("branch"), history=combo("changeHistory"), sample=combo("changeSample");
++    private final MenuButton filter=new MenuButton("关联条件");
++    private final Button compare=button("compare","本地比较",true,this::compare);
++    private final Button submit=button("analyze","提交分析",false,this::submit);
++    private final Button query=button("loadChanges","查询历史",false,this::history);
++    private final Button cancel=button("cancelChange","取消等待",false,this::cancel);
++    private final Button retry=button("retryChange","重试",false,()->retry());
++    private final Label status=label("","note");
++    private final VBox body=new VBox(10), result=new VBox();
++    private Session session;
++    private Comparison preview;
++    private List<JsonNode> records=List.of();
++    private AtomicBoolean ticket;
++    private Thread worker;
++    private Runnable again;
++    private boolean initialized;
++
++    ChangePane(Workbench app) { this.app=app; }
++
++    Node view() {
++        branch.setEditable(true);
++        branch.setPromptText("选择分支或输入完整 SHA");
++        branch.getEditor().textProperty().addListener((o,a,b)->invalidate());
++        filter.setId("changeCriteria");
++        history.setPromptText("选择历史报告");
++        history.getSelectionModel().selectedIndexProperty().addListener((o,old,selected)->{
++            int index=selected.intValue();
++            if (ticket==null && index>=0 && index<records.size()) open(records.get(index));
++        });
++        sample.getItems().addAll("成功","空差异","模型降级","旧版缺来源","超时","排队中","旧版缺侧别");
++        sample.getSelectionModel().selectFirst();
++        sample.setOnAction(e->clearHistory());
++        sample.setPrefWidth(140);
++        status.setId("changeStatus");
++        var tools=new VBox(8,row(branch,filter,compare,submit),row(history,sample,query),row(status,spacer(),cancel,retry));
++        tools.getStyleClass().add("changeTools");
++        body.getChildren().addAll(tools,result);
++        return body;
++    }
++
++    void clear() {
++        if (ticket!=null) ticket.set(true);
++        if (worker!=null && preview!=null) worker.interrupt();
++        worker=null;
++        ticket=null;
++        session=null;
++        initialized=false;
++        again=null;
++        preview=null;
++        clearHistory();
++        branch.getItems().clear();
++        branch.setValue(null);
++        branch.getEditor().clear();
++        filter.getItems().clear();
++        sample.getSelectionModel().selectFirst();
++        result.getChildren().clear();
++        status.setText("");
++        controls();
++    }
++
++    void bind(Api api,State state,Workspace disk,boolean git) {
++        String retained=branch.getEditor().getText();
++        var checked=selection();
++        clear();
++        session=new Session(api,state,disk,git);
++        sample.setManaged(api.fixture);
++        sample.setVisible(api.fixture);
++        submit.setText(api.fixture?"重放样例":"提交分析");
++        branch.getEditor().setText(retained);
++        for (var c:state.info().path("criteria")) {
++            var ref=new DiffFacts.CriterionRef(c.path("acId").asText(),c.path("revision").asInt());
++            var option=new CheckMenuItem(ref.acId()+" · r"+ref.revision());
++            option.setUserData(ref);
++            option.setSelected(checked.contains(ref));
++            option.setOnAction(e->{ updateFilter(); invalidate(); });
++            filter.getItems().add(option);
++        }
++        updateFilter();
++        controls();
++    }
++
++    private List<DiffFacts.CriterionRef> selection() {
++        return filter.getItems().stream().filter(i->((CheckMenuItem)i).isSelected())
++                .map(i->(DiffFacts.CriterionRef)i.getUserData()).toList();
++    }
++
++    private void updateFilter() { filter.setText("关联条件 · "+selection().size()); }
++
++    private void invalidate() {
++        if (preview==null) return;
++        again=null;
++        preview=null;
++        result.getChildren().clear();
++        indicate("基准或条件已更改，请重新比较",false);
++        controls();
++    }
++
++    void onShown() {
++        if (initialized || session==null || ticket!=null) return;
++        var current=session;
++        if (!current.git()) {
++            indicate("当前目录不是 Git 仓库根目录，仍可查阅历史",true);
++            return;
++        }
++        run("读取本地分支…",this::onShown,()->new GitBoundary(current.disk()).localBranches(),names->{
++            initialized=true;
++            String saved=branch.getEditor().getText();
++            branch.getItems().setAll(names);
++            if (!saved.isBlank()) { branch.setValue(saved); branch.getEditor().setText(saved); }
++            else if (!names.isEmpty()) branch.setValue(names.contains("main")?"main":names.getFirst());
++            indicate(names.isEmpty()?"暂无本地分支，可输入完整 SHA":"本地比较不会上传文件，可按需关联验收条件",false);
++        });
++    }
++
++    private void compare() {
++        var current=session;
++        String baseline=branch.getEditor().getText().strip();
++        var refs=selection();
++        clearHistory();
++        preview=null;
++        result.getChildren().clear();
++        run("正在读取基准、索引和工作区…",this::compare,()->{
++            var set=new GitAnalyzer().compareToWorktree(current.disk(),baseline);
++            return new Comparison(ChangeReport.request(set,refs),set.totalLocalSensitiveExcluded());
++        },data->{
++            preview=data;
++            result.getChildren().setAll(new ChangeColumns(data.request(),"本地 Git","基准已固定 · 尚未提交"));
++            indicate("比较完成 · 本地排除 "+data.excluded()+" 项敏感内容，未上传",false);
++        });
++    }
++
++    private String scenario() {
++        return session.api().fixture?SCENARIOS.get(sample.getSelectionModel().getSelectedIndex()):"";
++    }
++
++    private void submit() {
++        var current=session;
++        var api=current.api();
++        String sampleName=scenario();
++        if (!api.fixture && preview==null) { indicate("请重新比较后提交",true); return; }
++        JsonNode request=api.fixture?JSON.createObjectNode():preview.request();
++        Consent consent=null;
++        if (!api.fixture) {
++            StringBuilder details=new StringBuilder(api.address()+" · "+current.state().project()+"\n");
++            for (var c:request.path("criteria")) details.append(c.path("acId").asText()).append(" · ")
++                    .append(current.state().ac(c.path("acId").asText()).path("text").asText()).append('\n');
++            if (!app.confirm("将下列 Git 事实和片段提交给所选后端？",details+request.toPrettyString())) {
++                indicate("已取消，未提交",false); return;
++            }
++            if (items(request.path("changes")).stream().anyMatch(ChangeReport::active)) {
++                try { consent=app.authorize("生成验证建议","仅使用预览中的改动、影响、相关片段和所选条件。建议不会自动执行。"); }
++                catch (IOException e) { indicate(errorText(e),true); return; }
++            }
++        }
++        Consent approved=consent;
++        clearHistory();
++        var cancelled=new AtomicBoolean();
++        var selected=selection();
++        run(cancelled,api.fixture?"重放固定作业，不上传本地差异…":"复核版本并等待分析…",this::submit,()->{
++            if (!api.fixture) {
++                var fresh=api.load(current.state().project());
++                var now=new GitAnalyzer().compareToWorktree(current.disk(),request.path("baselineCommitSha").asText());
++                if (!ChangeReport.criteriaCurrent(request,fresh)
++                        || !request.equals(ChangeReport.request(now,selected)))
++                    throw new IOException("过期 · 工作区或条件已变更，请重新比较");
++            }
++            var report=api.analyzeChanges(current.state().base(),request,approved,sampleName,
++                    cancelled::get);
++            return inspect(current,report);
++        },this::display);
++    }
++
++    private void clearHistory() {
++        records=List.of();
++        history.setValue(null);
++        history.getItems().clear();
++        if (preview==null) result.getChildren().clear();
++    }
++
++    private void history() {
++        var current=session;
++        String name=switch (scenario()) {
++            case "changeLegacy" -> "legacy";
++            case "changeQueued","changeTimeout" -> "gitSuccess";
++            default -> scenario();
++        };
++        preview=null;
++        clearHistory();
++        run("正在读取变更历史…",this::history,()->items(current.api().changeHistory(current.state().base(),name)),list->{
++            records=list;
++            history.getItems().setAll(list.stream().map(r->r.path("reportId").asText()+"  ·  "
++                    +r.path("baselineCommitSha").asText().substring(0,10)).toList());
++            if (list.isEmpty()) indicate("暂无变更报告，请先完成一次分析",false);
++            else history.getSelectionModel().selectFirst();
++        });
++    }
++
++    private void open(JsonNode report) {
++        var current=session;
++        result.getChildren().clear();
++        run("核对历史快照与当前版本…",()->open(report),()->inspect(current,report),this::display);
++    }
++
++    private static Archive inspect(Session current,JsonNode report) throws Exception {
++        try {
++            var latest=current.api().load(current.state().project());
++            return new Archive(report,ChangeReport.freshness(report,latest,current.disk()));
++        } catch (IOException offline) {
++            return new Archive(report,"无法核对当前版本 · 仅供追溯");
++        }
++    }
++
++    private void display(Archive archive) {
++        preview=null;
++        JsonNode report=archive.report();
++        String tag=session.api().fixture?"固定样例":"归档报告";
++        result.getChildren().setAll(new ChangeColumns(report,tag,archive.freshness()));
++        String detail=switch (report.path("suggestionStatus").asText()) {
++            case "UNAVAILABLE" -> "已降级 · 模型不可用，保留 Git 事实";
++            case "NOT_REQUESTED" -> "无净变化 · 未调用模型";
++            case "AVAILABLE" -> ChangeReport.validSuggestions(report)?"验证建议仅供参考":"建议缺少有效依据";
++            default -> "旧版 · 缺失的来源无法定位";
++        };
++        indicate(report.path("reportId").asText()+" · "+detail,false);
++    }
++
++    private void indicate(String text,boolean error) {
++        status.setText(text);
++        status.setStyle(error?"-fx-text-fill:#ac3828;":"");
++        app.changeNotice(text,error);
++    }
++
++    private void controls() {
++        boolean working=ticket!=null;
++        branch.setDisable(working || session==null || !session.git());
++        compare.setDisable(branch.isDisable());
++        filter.setDisable(working || filter.getItems().isEmpty());
++        sample.setDisable(working);
++        submit.setDisable(working || session==null || (!session.api().fixture && preview==null));
++        query.setDisable(working);
++        history.setDisable(working || records.isEmpty());
++        cancel.setVisible(working);
++        cancel.setManaged(working);
++        retry.setVisible(!working && again!=null);
++        retry.setManaged(retry.isVisible());
++    }
++
++    private void retry() { if (again!=null) again.run(); }
++
++    private void cancel() {
++        if (worker!=null) worker.interrupt();
++        if (ticket!=null) ticket.set(true);
++        ticket=null;
++        controls();
++        indicate("已取消本地等待，已提交的作业可查询历史",false);
++    }
++
++    private <T> void run(String caption,Runnable retryAction,Callable<T> work,Consumer<T> complete) {
++        run(new AtomicBoolean(),caption,retryAction,work,complete);
++    }
++
++    private <T> void run(AtomicBoolean token,String caption,Runnable retryAction,Callable<T> work,Consumer<T> complete) {
++        if (ticket!=null || session==null) return;
++        ticket=token;
++        again=retryAction;
++        controls();
++        indicate(caption,false);
++        worker=Thread.startVirtualThread(()->{
++            try {
++                T value=work.call();
++                Platform.runLater(()->{
++                    if (ticket!=token || token.get()) return;
++                    ticket=null;
++                    worker=null;
++                    again=null;
++                    try { complete.accept(value); }
++                    catch (RuntimeException e) { indicate("无法展示该报告，请核对返回格式",true); }
++                    finally { controls(); }
++                });
++            } catch (Exception e) {
++                Platform.runLater(()->{
++                    if (ticket!=token || token.get()) return;
++                    ticket=null;
++                    worker=null;
++                    indicate(errorText(e),true);
++                    controls();
++                });
++            }
++        });
++    }
++}
+diff --git a/devcheck-desktop/src/main/java/edu/devcheck/desktop/ChangeReport.java b/devcheck-desktop/src/main/java/edu/devcheck/desktop/ChangeReport.java
+new file mode 100644
+index 0000000..ba0a45c
+--- /dev/null
++++ b/devcheck-desktop/src/main/java/edu/devcheck/desktop/ChangeReport.java
+@@ -0,0 +1,75 @@
++package edu.devcheck.desktop;
++
++import com.fasterxml.jackson.databind.JsonNode;
++import edu.devcheck.local.*;
++import java.io.IOException;
++import java.util.*;
++
++import static edu.devcheck.desktop.Api.items;
++
++/** Check the archived evidence, never resolve a report path against today's file system. */
++final class ChangeReport {
++    private ChangeReport() {}
++
++    static JsonNode request(ChangeSet changes,List<DiffFacts.CriterionRef> selected) throws IOException {
++        var data=(com.fasterxml.jackson.databind.node.ObjectNode)changes.toChangeJobJson(null,selected);
++        // DEV-006 omits an empty optional list. An explicit [] prevents implicit selection of every AC.
++        if (selected.isEmpty()) data.putArray("criteria");
++        return data;
++    }
++
++    static boolean active(JsonNode change) {
++        return Set.of("ADDED","MODIFIED","DELETED","RENAMED").contains(change.path("type").asText());
++    }
++
++    static void checkShape(JsonNode report) throws IOException {
++        if (report.path("reportId").asText().isBlank() || !report.path("suggestedChecks").isArray()
++                || !report.path("baselineCommitSha").asText().matches("[a-f0-9]{40}")
++                || report.path("workingTreeSnapshotId").asText().isBlank())
++            throw new IOException("变更报告缺少版本或结果");
++        try { DiffFacts.validatePayloadIntegrity(report,true); }
++        catch (IOException | IllegalArgumentException invalid) { throw new IOException("报告引用或来源无效，无法核对证据"); }
++    }
++
++    static void checkBinding(JsonNode request,JsonNode result) throws IOException {
++        for (String field:List.of("baselineCommitSha","workingTreeSnapshotId","changes","impacts","sources","criteria")) {
++            if (field.equals("criteria") && request.path(field).isEmpty() && !result.has(field)) continue;
++            if (!request.path(field).equals(result.path(field)))
++                throw new IOException("变更报告与本次基准、快照或条件不匹配");
++        }
++        if (!validSuggestions(result)) throw new IOException("建议状态或依据不符，保留本地事实");
++    }
++
++    static boolean validSuggestions(JsonNode report) {
++        Set<String> active=new HashSet<>();
++        for (var item:report.path("changes")) if (active(item)) active.add(item.path("changeId").asText());
++        var checks=report.path("suggestedChecks");
++        String status=report.path("suggestionStatus").asText();
++        if (active.isEmpty()) return "NOT_REQUESTED".equals(status) && checks.isEmpty();
++        if ("UNAVAILABLE".equals(status)) return checks.isEmpty();
++        if (!"AVAILABLE".equals(status) || checks.isEmpty() || !report.path("sources").isArray()) return false;
++        for (var check:checks) {
++            if (check.path("reason").asText().isBlank() || check.path("changeIds").isEmpty()
++                    || !check.path("possibleImpactIds").isArray() || check.path("sourceRefs").isEmpty()) return false;
++            for (var id:check.path("changeIds")) if (!active.contains(id.asText())) return false;
++        }
++        return true;
++    }
++
++    static boolean criteriaCurrent(JsonNode payload, Api.State current) {
++        if (!payload.path("criteria").isArray()) return false;
++        return items(payload.path("criteria")).stream().allMatch(c -> c.path("revision").asInt()>0
++                && current.ac(c.path("acId").asText()).path("revision").asInt()==c.path("revision").asInt());
++    }
++
++    static String freshness(JsonNode report, Api.State current, Workspace disk) throws InterruptedException {
++        if (!report.path("sources").isArray() || !report.path("criteria").isArray())
++            return "旧版 · 版本或来源缺失，仅供追溯";
++        try {
++            var now=new GitAnalyzer().compareToWorktree(disk,report.path("baselineCommitSha").asText());
++            if (!now.workingTreeSnapshotId().equals(report.path("workingTreeSnapshotId").asText()))
++                return "过期 · 工作区已变更";
++        } catch (IOException e) { return "无法核对原基准 · 仅供追溯"; }
++        return criteriaCurrent(report,current) ? "工作区与条件版本一致" : "过期 · 验收条件已变更";
++    }
++}
+diff --git a/devcheck-desktop/src/main/java/edu/devcheck/desktop/Workbench.java b/devcheck-desktop/src/main/java/edu/devcheck/desktop/Workbench.java
+index 66b291c..99d3e7d 100644
+--- a/devcheck-desktop/src/main/java/edu/devcheck/desktop/Workbench.java
++++ b/devcheck-desktop/src/main/java/edu/devcheck/desktop/Workbench.java
+@@ -4,0 +5 @@ import edu.devcheck.local.*;
++import edu.devcheck.contracts.BackendTarget;
+@@ -20 +21 @@ public final class Workbench extends Application {
+-    private final String[] names = {"连接项目","需求与快照","审核草稿","测试映射","本地运行","验收报告","模型设置"};
++    private final String[] names = {"连接项目","需求与快照","审核草稿","测试映射","本地运行","验收报告","模型设置","变更分析"};
+@@ -22 +23 @@ public final class Workbench extends Application {
+-            "逐行检查测试代码、写入目标和来源。","指定每条条件必须通过的测试方法。","在本机执行固定的 Maven test 命令。","对照当次证据与当前文件，查看逐条结论。","使用自己的账号测试模型服务，无需先连接项目。"};
++            "逐行检查测试代码、写入目标和来源。","指定每条条件必须通过的测试方法。","在本机执行固定的 Maven test 命令。","对照当次证据与当前文件，查看逐条结论。","使用自己的账号测试模型服务，无需先连接项目。","按基准比较当前工作区。影响只追踪一跳静态依赖，无法覆盖反射和动态配置。"};
+@@ -31,0 +33 @@ public final class Workbench extends Application {
++    private final Button connectButton = button("connect","连接并列出项目",false,this::connect);
+@@ -58,0 +61,5 @@ public final class Workbench extends Application {
++    private final ChangePane changes = new ChangePane(this);
++    private final String configured = System.getenv(BackendTarget.ENV);
++    private final TextField address = input("backendUrl","默认 " + BackendTarget.DEFAULT + "  ·  手填地址仅连接已有服务");
++    private final ScrollPane scroll = new ScrollPane(content);
++    private boolean sourceStale;
+@@ -63 +70 @@ public final class Workbench extends Application {
+-    private static Label label(String text,String css) {
++    static Label label(String text,String css) {
+@@ -66,0 +74 @@ public final class Workbench extends Application {
++        label.setMinWidth(0);
+@@ -69 +77 @@ public final class Workbench extends Application {
+-    private static TextField input(String id,String prompt) {
++    static TextField input(String id,String prompt) {
+@@ -72,0 +81 @@ public final class Workbench extends Application {
++        field.setMinWidth(0);
+@@ -76 +85 @@ public final class Workbench extends Application {
+-    private static TextArea area(String id,int rows,boolean edit) {
++    static TextArea area(String id,int rows,boolean edit) {
+@@ -85 +94 @@ public final class Workbench extends Application {
+-    private static ComboBox<String> combo(String id) {
++    static ComboBox<String> combo(String id) {
+@@ -89,0 +99 @@ public final class Workbench extends Application {
++        box.setMinWidth(0);
+@@ -93 +103 @@ public final class Workbench extends Application {
+-    private static Button button(String id,String text,boolean primary,Runnable action) {
++    static Button button(String id,String text,boolean primary,Runnable action) {
+@@ -101 +111 @@ public final class Workbench extends Application {
+-    private static HBox row(Node... children) {
++    static HBox row(Node... children) {
+@@ -106 +116 @@ public final class Workbench extends Application {
+-    private static VBox card(String header,Node... children) {
++    static VBox card(String header,Node... children) {
+@@ -112 +122 @@ public final class Workbench extends Application {
+-    private static Region spacer() {
++    static Region spacer() {
+@@ -121 +131 @@ public final class Workbench extends Application {
+-        var side = new VBox(8,logo,label("交付验收工作台","tagline"));
++        var side = new VBox(4,logo,label("交付验收工作台","tagline"));
+@@ -123 +133,3 @@ public final class Workbench extends Application {
+-        side.setPrefWidth(208);
++        side.setPrefWidth(198);
++        side.setMinWidth(198);
++        project.setMaxHeight(54);
+@@ -125 +137 @@ public final class Workbench extends Application {
+-        for (int i=0;i<names.length;i++) {
++        for (int i:new int[]{0,1,2,3,4,5,7,6}) {
+@@ -127 +139 @@ public final class Workbench extends Application {
+-            Button link = button("nav"+i,i==6?"⚙     模型设置":"0"+(i+1)+"     "+names[i],false,()->show(index));
++            Button link = button("nav"+i,i==6?"⚙     模型设置":"0"+(i==7?7:i+1)+"     "+names[i],false,()->show(index));
+@@ -136 +148 @@ public final class Workbench extends Application {
+-        var scroll = new ScrollPane(content);
++        content.setMinWidth(0);
+@@ -140 +152 @@ public final class Workbench extends Application {
+-        header.setPadding(new Insets(28,30,12,30));
++        header.setPadding(new Insets(18,24,8,24));
+@@ -151 +163 @@ public final class Workbench extends Application {
+-        content.setPadding(new Insets(8,30,24,30));
++        content.setPadding(new Insets(8,24,24,24));
+@@ -159,0 +172 @@ public final class Workbench extends Application {
++            changes.clear();
+@@ -173 +186,2 @@ public final class Workbench extends Application {
+-        return "true".equals(System.getenv("DEV_CHECK_AUTO_CONNECT"));
++        return "true".equals(System.getenv("DEV_CHECK_AUTO_CONNECT"))
++                || !Objects.toString(System.getenv(BackendTarget.ENV),"").isBlank();
+@@ -177 +191 @@ public final class Workbench extends Application {
+-        service.getItems().addAll("本机后端  ·  127.0.0.1:8080","固定样例  ·  127.0.0.1:18080");
++        service.getItems().addAll("REAL  ·  本机或容器后端","固定样例  ·  127.0.0.1:18080");
+@@ -178,0 +193,4 @@ public final class Workbench extends Application {
++        if (configured!=null) {
++            try { address.setText(BackendTarget.resolve(null,configured).origin().toString()); }
++            catch (IllegalArgumentException invalid) { address.setPromptText(invalid.getMessage()); }
++        }
+@@ -180,3 +198,9 @@ public final class Workbench extends Application {
+-            existing.getItems().clear();
+-            projects=List.of();
+-            disconnect();
++            address.setDisable(service.getSelectionModel().getSelectedIndex()==1);
++            changeTarget();
++        });
++        address.textProperty().addListener((o,a,b)->changeTarget());
++        directory.textProperty().addListener((o,a,b)->{
++            if (state!=null && !busy) {
++                clearProject();
++                message("工作目录已更改，请重新打开项目",false);
++            }
+@@ -192,2 +216,3 @@ public final class Workbench extends Application {
+-                card("02    连接服务",row(service,button("connect","连接并列出项目",false,this::connect)),
+-                        row(existing,button("restore","恢复项目",false,()->open(true))),
++                card("02    连接服务",row(service,connectButton),
++                        address,label("仅支持本机 HTTP 环回地址。外部后端使用服务端模型配置。","sub"),
++            row(existing,button("restore","恢复项目",false,()->open(true))),
+@@ -207,2 +232,2 @@ public final class Workbench extends Application {
+-        drafts.setOnAction(e->{
+-            int i=drafts.getSelectionModel().getSelectedIndex();
++        drafts.getSelectionModel().selectedIndexProperty().addListener((observable,previous,index)->{
++            int i=index.intValue();
+@@ -234,0 +260 @@ public final class Workbench extends Application {
++        pages.add(changes.view());
+@@ -244 +270 @@ public final class Workbench extends Application {
+-    private Consent authorize(String purpose,String scope) throws IOException {
++    Consent authorize(String purpose,String scope) throws IOException {
+@@ -249,0 +276 @@ public final class Workbench extends Application {
++            if (client==null || client.external) throw new IOException("当前目标不接收客户端密钥，请选择服务端授权");
+@@ -327 +354,2 @@ public final class Workbench extends Application {
+-        if (index>0 && index!=6 && state==null) { message("请先创建或恢复项目",true); return; }
++        if (index>0 && index!=6 && (state==null || client==null)) { message("请先创建或恢复项目",true); return; }
++        scroll.setVvalue(0);
+@@ -333 +361 @@ public final class Workbench extends Application {
+-            if (i==index) nav.get(i).getStyleClass().add("current");
++            if (nav.get(i).getId().equals("nav"+index)) nav.get(i).getStyleClass().add("current");
+@@ -335,0 +364,5 @@ public final class Workbench extends Application {
++        if (index==7) {
++            message("当前项目 · "+state.info().path("project").path("name").asText(),false);
++            changes.onShown();
++            return;
++        }
+@@ -349 +382 @@ public final class Workbench extends Application {
+-    private void message(String text,boolean error) {
++    void message(String text,boolean error) {
+@@ -353,5 +386,20 @@ public final class Workbench extends Application {
+-    private void warn(Exception error) {
+-        String text = error instanceof java.net.ConnectException ? "连接失败，请先启动所选本机服务" :
+-                error instanceof java.net.http.HttpTimeoutException ? "HTTP 请求超时" :
+-                error.getClass()==IOException.class ? error.getMessage() : "操作失败 · " + error.getClass().getSimpleName();
+-        message(Objects.toString(text,"操作失败"),true);
++    void changeNotice(String text, boolean error) {
++        if (page==7 && !busy) {
++            String projectName=state.info().path("project").path("name").asText();
++            message(error?text:"当前项目 · "+projectName+"   /   变更分析",error);
++        }
++    }
++    static String errorText(Exception error) {
++        if (error instanceof java.net.ConnectException) return "服务不可用，请启动目标服务后重试连接";
++        if (error instanceof java.net.http.HttpTimeoutException) return "HTTP 请求超时，请检查连接后重试";
++        if (error instanceof InterruptedException) return "已取消等待";
++        if (error instanceof GitAnalyzer.GitAnalysisException git) return git.getMessage();
++        if (error.getClass()==IOException.class) {
++            String detail=Objects.toString(error.getMessage(),"操作失败");
++            return switch (detail) {
++                case "MODEL_TIMEOUT" -> "MODEL_TIMEOUT · 模型超时，请检查历史后重试";
++                case "CANCELLED" -> "已取消等待";
++                default -> detail;
++            };
++        }
++        return "操作失败 · " + error.getClass().getSimpleName()+"，请检查服务或输入后重试";
+@@ -358,0 +407 @@ public final class Workbench extends Application {
++    private void warn(Exception error) { message(errorText(error),true); }
+@@ -371 +420 @@ public final class Workbench extends Application {
+-                    message("已完成",false);
++                    message("操作已返回",false);
+@@ -380 +429 @@ public final class Workbench extends Application {
+-    private boolean confirm(String heading,String text) {
++    boolean confirm(String heading,String text) {
+@@ -383,0 +433 @@ public final class Workbench extends Application {
++        alert.setResizable(true);
+@@ -393 +443,9 @@ public final class Workbench extends Application {
+-    private void disconnect() {
++    private void changeTarget() {
++        sessionKey.clear();
++        access.getSelectionModel().selectFirst();
++        explain.setSelected(false);
++        disconnect();
++        connectButton.setText("连接并列出项目");
++        message("连接目标已变更，请重新连接",false);
++    }
++    private void clearProject() {
+@@ -395 +453,2 @@ public final class Workbench extends Application {
+-        client=null;
++        consentRevision++;
++        changes.clear();
+@@ -398 +457 @@ public final class Workbench extends Application {
+-        last=null;
++        sourceStale=false;
+@@ -400 +458,0 @@ public final class Workbench extends Application {
+-        mode.setText("未连接");
+@@ -401,0 +460,12 @@ public final class Workbench extends Application {
++        savedDrafts=List.of();
++        for (var field:List.of(conditions,drafts,mappingAc)) {
++            field.setValue(null);
++            field.getItems().clear();
++        }
++        sources.getItems().clear();
++        clearAc();
++        reviewer.clear();
++        keys.clear();
++        mapInfo.setText("");
++        scenario.getSelectionModel().selectFirst();
++        draftScenario.getSelectionModel().selectFirst();
+@@ -403,0 +474,9 @@ public final class Workbench extends Application {
++    private void disconnect() {
++        clearProject();
++        client=null;
++        existing.setValue(null);
++        existing.getItems().clear();
++        projects=List.of();
++        mode.setText("未连接");
++        mode.setStyle("");
++    }
+@@ -412 +491 @@ public final class Workbench extends Application {
+-        disconnect();
++        connectButton.setText("重试连接");
+@@ -414 +493,9 @@ public final class Workbench extends Application {
+-        var api=new Api(fixed?18080:8080,fixed);
++        Api api;
++        try {
++            api=fixed?new Api(BackendTarget.FIXTURE_PORT,true):new Api(BackendTarget.resolve(address.getText(),configured));
++        } catch (IllegalArgumentException invalid) { message(invalid.getMessage(),true); return; }
++        mode.setText("未连接  ·  "+api.address());
++        mode.setStyle("-fx-background-color:#fff0cc;-fx-text-fill:#87520b;");
++        String previous=existing.getValue();
++        client=null;
++        stopDrafts();
+@@ -419,2 +506,4 @@ public final class Workbench extends Application {
+-            existing.getSelectionModel().selectFirst();
+-            mode.setText(fixed?"FIXTURE  ·  固定样例，非真实判定":"REAL  ·  本机服务");
++            connectButton.setText("重新连接");
++            if (previous!=null && existing.getItems().contains(previous)) existing.setValue(previous);
++            else existing.getSelectionModel().selectFirst();
++            mode.setText((fixed?"FIXTURE  ·  固定样例  ·  ":"REAL  ·  ")+api.address());
+@@ -436,0 +526,2 @@ public final class Workbench extends Application {
++        if (!restore || state==null || !state.project().equals(projects.get(index).path("projectId").asText()))
++            clearProject();
+@@ -443,2 +533,0 @@ public final class Workbench extends Application {
+-            resetOutput();
+-            reviewer.clear();
+@@ -453,0 +543,3 @@ public final class Workbench extends Application {
++        sourceStale=!state.sid().isBlank() && !state.hash().equals(loaded.local().hash());
++        changes.bind(client,state,ws,loaded.git());
++        if (page==7) changes.onShown();
+@@ -470 +562 @@ public final class Workbench extends Application {
+-        drafts.getItems().setAll(savedDrafts.stream().map(d->(state.current(d)?"":"过期 · ")+d.path("acId").asText()
++        drafts.getItems().setAll(savedDrafts.stream().map(d->(!sourceStale && state.current(d)?"":"过期 · ")+d.path("acId").asText()
+@@ -479,2 +571 @@ public final class Workbench extends Application {
+-        boolean stale=!state.sid().isBlank() && !state.hash().equals(loaded.local().hash());
+-        message(stale?"源码已变更 · 请重新上传快照":"已同步 · "+ids.size()+" 条条件，"+savedDrafts.size()+" 份草稿",stale);
++        message(sourceStale?"源码已变更 · 请重新上传快照":"已同步 · "+ids.size()+" 条条件，"+savedDrafts.size()+" 份草稿",sourceStale);
+@@ -483 +574 @@ public final class Workbench extends Application {
+-        if (state==null || busy) return;
++        if (state==null || client==null || busy) return;
+@@ -591 +682 @@ public final class Workbench extends Application {
+-        message("已取消本机等待",false);
++        if (!busy) message("已取消本机等待",false);
+@@ -609 +700 @@ public final class Workbench extends Application {
+-        draftInfo.setText((state.current(item)?item.path("status").asText():"过期 · 禁止写入")+"   /   "+item.path("relativeTestPath").asText()
++        draftInfo.setText((!sourceStale && state.current(item)?item.path("status").asText():"过期 · 禁止写入")+"   /   "+item.path("relativeTestPath").asText()
+@@ -652,0 +744 @@ public final class Workbench extends Application {
++            if (writing && sourceStale) throw new IOException("草稿已过期，请刷新并重新上传快照");
+diff --git a/devcheck-desktop/src/main/resources/workbench.css b/devcheck-desktop/src/main/resources/workbench.css
+index 2ebb372..a873055 100644
+--- a/devcheck-desktop/src/main/resources/workbench.css
++++ b/devcheck-desktop/src/main/resources/workbench.css
+@@ -3 +3 @@
+-.sidebar { -fx-background-color: #122b36; -fx-padding: 29 18 24 18; }
++.sidebar { -fx-background-color: #122b36; -fx-padding: 22 16 12 16; }
+@@ -7,2 +7,2 @@
+-.eyebrow { -fx-font-weight: bold; -fx-font-size: 11px; -fx-padding: 28 0 8 4; }
+-.sideInfo { -fx-text-fill: white; -fx-font-size: 14px; -fx-padding: 0 4 16 4; }
++.eyebrow { -fx-font-weight: bold; -fx-font-size: 11px; -fx-padding: 15 0 5 4; }
++.sideInfo { -fx-text-fill: white; -fx-font-size: 14px; -fx-padding: 0 4 6 4; }
+@@ -17 +17 @@
+-.nav { -fx-background-color: transparent; -fx-text-fill: #c8d7df; -fx-padding: 13 14; -fx-alignment: center-left; }
++.nav { -fx-background-color: transparent; -fx-text-fill: #c8d7df; -fx-padding: 10 14; -fx-alignment: center-left; }
+@@ -35,0 +36,18 @@
++
++.changeTools, .changeMeta, .changeColumn { -fx-background-color: white; -fx-border-color: #dbe5ea; -fx-background-radius: 10; -fx-border-radius: 10; -fx-padding: 12 14; }
++.changeTools .button, .changeTools .menu-button { -fx-padding: 7 12; }
++.changeTools .menu-button { -fx-background-color: #e7f4f2; -fx-background-radius: 6; }
++.changeTools .combo-box { -fx-padding: 0 5; }
++.changeTools .note { -fx-font-size: 13px; }
++.changeMeta { -fx-background-color: #ecf6f5; -fx-border-color: #cee6e2; }
++.changeMeta .heading { -fx-text-fill: #14615b; -fx-font-size: 15px; }
++.version { -fx-font-family: "Consolas", monospace; -fx-text-fill: #425e6c; -fx-font-size: 12px; }
++.changeColumn { -fx-padding: 12 10 6 10; }
++.changeColumn .heading { -fx-font-size: 16px; }
++.changeColumn .list-view { -fx-padding: 0; -fx-background-color: white; -fx-border-color: transparent; }
++.changeColumn .list-cell { -fx-padding: 9 0; -fx-background-color: white; -fx-border-color: #e3ecee transparent transparent transparent; }
++.changeColumn .list-cell:empty { -fx-border-color: transparent; }
++.changeColumn .list-cell:selected { -fx-background-color: #f1f8fa; }
++.changeColumn .citation, .factType { -fx-text-fill: #007367; -fx-padding: 0; -fx-font-weight: bold; -fx-font-size: 13px; }
++.changeColumn .citation { -fx-underline: true; }
++.missingSource { -fx-text-fill: #88510a; -fx-font-size: 13px; }
+diff --git a/devcheck-desktop/src/test/java/edu/devcheck/desktop/ChangeReportTest.java b/devcheck-desktop/src/test/java/edu/devcheck/desktop/ChangeReportTest.java
+new file mode 100644
+index 0000000..bd7c7a1
+--- /dev/null
++++ b/devcheck-desktop/src/test/java/edu/devcheck/desktop/ChangeReportTest.java
+@@ -0,0 +1,135 @@
++package edu.devcheck.desktop;
++
++import com.fasterxml.jackson.databind.node.ObjectNode;
++import com.sun.net.httpserver.HttpServer;
++import edu.devcheck.contracts.BackendTarget;
++import edu.devcheck.local.*;
++import org.junit.jupiter.api.Test;
++import org.junit.jupiter.api.io.TempDir;
++
++import java.io.IOException;
++import java.net.InetSocketAddress;
++import java.nio.file.*;
++import java.util.*;
++import java.util.concurrent.atomic.AtomicInteger;
++
++import static edu.devcheck.desktop.Api.JSON;
++import static org.junit.jupiter.api.Assertions.*;
++
++class ChangeReportTest {
++    private static ObjectNode sample() throws IOException {
++        return (ObjectNode)JSON.readTree(Files.readString(Path.of("../fixtures/git/change-job-request.json")));
++    }
++
++    @Test void targetPrecedenceAndUntrustedOrigins() {
++        String other="http://localhost:18081/api/";
++        var fallback=BackendTarget.resolve(null,null);
++        assertEquals(BackendTarget.DEFAULT,fallback.origin().toString());
++        assertFalse(fallback.external());
++        assertTrue(BackendTarget.resolve(null,BackendTarget.DEFAULT).external());
++        assertEquals("127.0.0.1:18081",new Api(BackendTarget.resolve("",other)).address());
++        assertEquals("[::1]:18082",new Api(BackendTarget.resolve("http://[::1]:18082",other)).address());
++        for (var invalid:List.of("http://127.0.0.1:18080","http://localhost:0","http://localhost:99999",
++                "http://dev.example:8080","file:///demo","http://localhost:8080/?key=x","http://x@127.0.0.1:8080",
++                "http://127.0.0.1:8080/api/projects","http://127.0.0.1:8080#fragment")) {
++            assertThrows(IllegalArgumentException.class,()->BackendTarget.resolve(invalid,other));
++        }
++    }
++
++    @Test void selectedCriteriaAndPinnedArchive(@TempDir Path dir) throws Exception {
++        var built=GitFixtureBuilder.buildCleanBaselineRepo(dir);
++        var disk=new Workspace(built.repoRoot());
++        var set=new GitAnalyzer().compareToWorktree(disk,"main");
++        var empty=ChangeReport.request(set,List.of());
++        assertTrue(empty.path("criteria").isArray() && empty.path("criteria").isEmpty());
++        assertFalse(set.hasAnalyzableNetChanges());
++        var payload=ChangeReport.request(set,List.of(new DiffFacts.CriterionRef("AC2",2)));
++        assertEquals(JSON.readTree("[{\"acId\":\"AC2\",\"revision\":2}]"),payload.path("criteria"));
++        var data=JSON.readTree("""
++                {"criteria":[{"acId":"AC1","revision":1},{"acId":"AC2","revision":2}]}
++                """);
++        var state=new Api.State("X",data,null,null,null);
++        assertTrue(ChangeReport.criteriaCurrent(payload,state));
++        assertTrue(ChangeReport.freshness(payload,state,disk).contains("一致"));
++        ((ObjectNode)data.at("/criteria/1")).put("revision",3);
++        assertFalse(ChangeReport.criteriaCurrent(payload,state));
++        assertTrue(ChangeReport.freshness(payload,state,disk).contains("条件已变更"));
++        Files.writeString(disk.root().resolve("src/main/java/demo/pricing/PriceService.java"),"// modified\n");
++        assertTrue(ChangeReport.freshness(payload,state,disk).contains("工作区已变更"));
++        assertEquals(built.baselineCommitSha(),payload.path("baselineCommitSha").asText());
++    }
++
++    @Test void rejectsSubstitutedReportsOrUnboundAdvice() throws Exception {
++        ObjectNode request=sample(), result=request.deepCopy();
++        result.remove("idempotencyKey");
++        result.put("reportId","report-x").put("suggestionStatus","UNAVAILABLE");
++        result.putArray("suggestedChecks");
++        ChangeReport.checkShape(result);
++        ChangeReport.checkBinding(request,result);
++        for (String field:List.of("baselineCommitSha","workingTreeSnapshotId","sources","changes","impacts","criteria")) {
++            var corrupt=result.deepCopy();
++            corrupt.remove(field);
++            assertThrows(IOException.class,()->ChangeReport.checkBinding(request,corrupt));
++        }
++        result.put("suggestionStatus","AVAILABLE");
++        var check=result.withArray("suggestedChecks").addObject().put("text","review").put("reason","test");
++        check.putArray("sourceRefs").add("unrelated-source");
++        check.putArray("changeIds").add(request.at("/changes/0/changeId").asText());
++        check.putArray("possibleImpactIds");
++        assertThrows(IOException.class,()->ChangeReport.checkShape(result));
++        check.putArray("sourceRefs").add(request.at("/sources/0/sourceId").asText());
++        assertFalse(ChangeReport.validSuggestions(result)); // SKIPPED is not an active change
++    }
++
++    @Test void externalJobReceivesOnlyBackendConsentAndBoundFacts() throws Exception {
++        var server=HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);
++        var posted=new AtomicInteger();
++        var problems=new java.util.concurrent.ConcurrentLinkedQueue<String>();
++        var request=sample();
++        var report=request.deepCopy();
++        report.remove("idempotencyKey");
++        report.put("reportId","bound").put("suggestionStatus","UNAVAILABLE").putArray("suggestedChecks");
++        server.createContext("/api/",exchange->{
++            try (exchange) {
++                boolean post=exchange.getRequestMethod().equals("POST");
++                var headers=exchange.getRequestHeaders();
++                if (headers.containsKey("X-DevCheck-Model-Key") || headers.containsKey("X-DevCheck-Fixture"))
++                    problems.add("unexpected header");
++                var body=JSON.createObjectNode().put("jobId","j").put("kind","CHANGE");
++                if (post) {
++                    posted.incrementAndGet();
++                    if (!"backend".equals(headers.getFirst("X-DevCheck-Model-Mode"))
++                            || !exchange.getRequestURI().getPath().equals("/api/projects/p/change-jobs")
++                            || !request.equals(JSON.readTree(exchange.getRequestBody()))) problems.add("invalid payload");
++                    body.put("status","QUEUED");
++                } else {
++                    if (headers.containsKey("X-DevCheck-Model-Mode") || !exchange.getRequestURI().getPath().equals("/api/jobs/j"))
++                        problems.add("invalid poll");
++                    body.put("status","SUCCEEDED").set("changeReport",report);
++                }
++                var bytes=JSON.writeValueAsBytes(body);
++                exchange.getResponseHeaders().set("X-DevCheck-Mode","REAL");
++                exchange.sendResponseHeaders(post?202:200,bytes.length);
++                exchange.getResponseBody().write(bytes);
++            }
++        });
++        server.start();
++        try {
++            String explicit="http://127.0.0.1:"+server.getAddress().getPort();
++            var api=new Api(BackendTarget.resolve(explicit,null));
++            var key=new Api.Consent("synthetic",()->true);
++            for (var url:List.of(explicit,BackendTarget.DEFAULT)) {
++                var peer=new Api(BackendTarget.resolve(url,null));
++                assertThrows(IOException.class,()->peer.analyzeChanges("/projects/p",request,key,"",()->false));
++            }
++            assertThrows(IOException.class,()->api.analyzeChanges("/projects/p",request,null,"",()->false));
++            assertThrows(IOException.class,()->new Api(18080,true).analyzeChanges("/projects/p",request,null,"",()->false));
++            var revoked=new Api.Consent(null,()->false);
++            assertThrows(IOException.class,()->api.analyzeChanges("/projects/p",request,revoked,"",()->false));
++            var backend=new Api.Consent(null,()->true);
++            assertEquals(report,api.analyzeChanges("/projects/p",request,backend,"gitSuccess",()->false));
++            assertEquals(1,posted.get());
++            assertTrue(problems.isEmpty(),problems.toString());
++        } finally { server.stop(0); }
++    }
++}
+diff --git a/devcheck-desktop/src/test/java/edu/devcheck/desktop/WorkbenchIT.java b/devcheck-desktop/src/test/java/edu/devcheck/desktop/WorkbenchIT.java
+index 2fe81a7..95102ea 100644
+--- a/devcheck-desktop/src/test/java/edu/devcheck/desktop/WorkbenchIT.java
++++ b/devcheck-desktop/src/test/java/edu/devcheck/desktop/WorkbenchIT.java
+@@ -29,0 +30,3 @@ class WorkbenchIT {
++    private static com.sun.net.httpserver.HttpServer fixture;
++    private static java.net.URLClassLoader fixtureClasses;
++
+@@ -30,0 +34,12 @@ class WorkbenchIT {
++        if (!REAL) {
++            // Only the opt-in test can see the contracts test classpath. Never package a mock in the app.
++            var classes=Path.of("../devcheck-contracts/target/test-classes").toUri().toURL();
++            fixtureClasses=new java.net.URLClassLoader(new java.net.URL[]{classes},WorkbenchIT.class.getClassLoader());
++            try {
++                var type=fixtureClasses.loadClass("edu.devcheck.contracts.FixtureServer");
++                fixture=(com.sun.net.httpserver.HttpServer)type.getMethod("start",int.class).invoke(null,18080);
++            } catch (java.lang.reflect.InvocationTargetException e) {
++                if (!(e.getCause() instanceof java.net.BindException)) throw e;
++                new Api(18080,true).projects(); // a separately launched FIXTURE must also pass the handshake
++            }
++        }
+@@ -37 +52,5 @@ class WorkbenchIT {
+-    @AfterAll static void finish() { Platform.exit(); }
++    @AfterAll static void finish() throws Exception {
++        Platform.exit();
++        if (fixture!=null) fixture.stop(0);
++        if (fixtureClasses!=null) fixtureClasses.close();
++    }
+@@ -344,0 +364,226 @@ class WorkbenchIT {
++
++    private static void changeIdle() throws Exception {
++        waitFor(()->!find("loadChanges").isDisabled());
++    }
++    private static void change(String id) throws Exception {
++        click(id);
++        changeIdle();
++        System.out.println("change "+id+" => "+text("changeStatus"));
++    }
++    private static void branch(String name) throws Exception {
++        fx(()->{ ((ComboBox<?>)find("branch")).getEditor().setText(name); return null; });
++    }
++    private static int count(String id) throws Exception {
++        return fx(()->((ListView<?>)find(id)).getItems().size());
++    }
++    private static void requireWidth(String... ids) throws Exception {
++        for (String id:ids) fx(()->{
++            var node=find(id);
++            var bounds=node.localToScene(node.getBoundsInLocal());
++            assertTrue(bounds.getMinX()>=0 && bounds.getMaxX()<=stage.getScene().getWidth(),id+" "+bounds);
++            if (id.startsWith("nav")) assertTrue(bounds.getMaxY()<=stage.getScene().getHeight(),id);
++            return null;
++        });
++    }
++    @org.junit.jupiter.api.condition.DisabledIfSystemProperty(named="dc.real",matches="true")
++    @Test void changeWorkbench() throws Exception {
++        var built=GitFixtureBuilder.buildMultiLayerRepo(dir);
++        launch(new MavenRunner());
++        input("directory",built.repoRoot().toString());
++        step("restore");
++        assertTrue(fx(()->find("conditions")!=null),text("notice"));
++        fx(()->{ stage.setWidth(980); stage.setHeight(650); return null; });
++        step("nav7");
++        changeIdle();
++        assertTrue(fx(()->((ComboBox<?>)find("branch")).getItems().contains("main")),text("changeStatus"));
++        requireWidth("nav6","nav7","branch","changeCriteria","compare","analyze","loadChanges");
++        branch("missing-branch");
++        change("compare");
++        assertTrue(text("changeStatus").contains("INVALID_INPUT"),text("changeStatus"));
++        branch(built.baselineCommitSha());
++        fx(()->{
++            var item=(CheckMenuItem)((MenuButton)find("changeCriteria")).getItems().getFirst();
++            item.setSelected(true);
++            item.fire();
++            return null;
++        });
++        change("retryChange");
++        assertTrue(fx(()->find("changeHashes")!=null),text("changeStatus"));
++        assertTrue(text("changeHashes").contains(built.baselineCommitSha()));
++        assertTrue(text("changeHashes").contains("AC-DEMO-01 · r1"));
++        assertEquals(11,count("facts"));
++        assertEquals(4,count("impacts"));
++        assertEquals(0,count("checks"));
++        shot("git-minimum");
++        fx(()->{ stage.setWidth(1220); stage.setHeight(930); return null; });
++        change("analyze");
++        assertTrue(text("changeStatus").contains("report-gitSuccess"),text("changeStatus"));
++        assertEquals(1,count("checks"));
++        assertTrue(text("changeVersion").contains("过期"));
++        assertTrue(text("mode").contains("FIXTURE") && text("mode").contains("127.0.0.1:18080"));
++        shot("git-success");
++        // Change a real file. History must still show the archived L3 import and original snapshot.
++        Path changed=built.repoRoot().resolve("src/main/java/demo/order/CouponCheckout.java");
++        Files.writeString(changed,"// CURRENT FILE CHANGED\n");
++        change("loadChanges");
++        assertTrue(text("changeVersion").contains("工作区已变更"),text("changeVersion"));
++        assertEquals(1,count("checks"));
++        shot("git-stale");
++        fx(()->{
++            var link=(Hyperlink)find("checks").lookupAll(".citation").stream()
++                    .filter(node->((Hyperlink)node).getText().contains("CouponCheckout.java")).findFirst().orElseThrow();
++            assertNotNull(link);
++            Platform.runLater(link::fire);
++            return null;
++        });
++        waitFor(()->dialog()!=null);
++        fx(()->{
++            var pane=dialog();
++            assertTrue(pane.getHeaderText().contains("L"));
++            String archived=((TextArea)pane.lookup("#sourceSnippet")).getText();
++            assertTrue(archived.contains("LegacyCoupon") && archived.startsWith("3   "),archived);
++            assertFalse(archived.contains("CURRENT FILE CHANGED"));
++            ((Button)pane.lookupButton(ButtonType.CLOSE)).fire();
++            return null;
++        });
++        for (int i=1;i<=3;i++) {
++            select("changeSample",i);
++            change("loadChanges");
++            String tag=List.of("","gitEmpty","gitDegraded","gitLegacy").get(i);
++            assertTrue(text("changeStatus").contains(tag),text("changeStatus"));
++            assertEquals(0,count("checks"));
++            assertEquals(i==1?0:11,count("facts"));
++            if (i==2) assertTrue(text("changeStatus").contains("降级"));
++            if (i==3) {
++                assertTrue(text("changeVersion").contains("旧版"));
++                waitFor(()->find("impacts").lookup(".missingSource")!=null);
++            }
++            shot(tag);
++        }
++        select("changeSample",4);
++        change("analyze");
++        assertTrue(text("changeStatus").contains("MODEL_TIMEOUT"),text("changeStatus"));
++        shot("git-timeout");
++        select("changeSample",5);
++        click("retryChange");
++        waitFor(()->find("cancelChange").isVisible());
++        assertFalse(fx(()->find("nav0").isDisabled()));
++        click("cancelChange");
++        changeIdle();
++        assertTrue(text("changeStatus").contains("取消"));
++        assertEquals(built.baselineCommitSha(),fx(()->((ComboBox<?>)find("branch")).getEditor().getText()));
++        select("changeSample",0);
++        change("retryChange");
++        assertEquals(1,count("checks"));
++        select("changeSample",6);
++        change("loadChanges");
++        assertEquals(2,fx(()->((ComboBox<?>)find("changeHistory")).getItems().size()),text("changeStatus"));
++        select("changeHistory",1);
++        changeIdle();
++        assertTrue(fx(()->find("changeVersion")!=null),text("changeStatus"));
++        assertTrue(fx(()->stage.getScene().getRoot().lookupAll(".citation").stream()
++                .anyMatch(x->((Hyperlink)x).getText().contains("侧别未知"))));
++    }
++
++    @org.junit.jupiter.api.condition.DisabledIfSystemProperty(named="dc.real",matches="true")
++    @Test void externalTargetAndLateProjectResponse() throws Exception {
++        demo();
++        // Test-only loopback HTTP peer. No model, session key, Docker or database.
++        var peer=com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1",0),0);
++        String target="127.0.0.1:"+peer.getAddress().getPort();
++        var mode=new java.util.concurrent.atomic.AtomicReference<>("FIXTURE");
++        var slow=new CountDownLatch(1);
++        var release=new CountDownLatch(1);
++        var sent=new CountDownLatch(1);
++        var order=new CopyOnWriteArrayList<String>();
++        var exposed=new java.util.concurrent.atomic.AtomicBoolean();
++        var executor=Executors.newVirtualThreadPerTaskExecutor();
++        peer.setExecutor(executor);
++        peer.createContext("/api/",e->{
++            try (e) {
++                if (e.getRequestHeaders().containsKey("X-DevCheck-Model-Key")
++                        || e.getRequestHeaders().containsKey("X-DevCheck-Fixture")) exposed.set(true);
++                var path=e.getRequestURI().getPath();
++                boolean a=path.startsWith("/api/projects/A");
++                String id=a?"A":"B";
++                Object data=List.of();
++                if (path.endsWith("/ready")) data=Map.of("status","UP","mode",mode.get());
++                if (path.endsWith("/projects")) data=List.of(Map.of("projectId","A","name","A"),Map.of("projectId","B","name","B"));
++                if (path.endsWith("/"+id)) data=Map.of("project",Map.of("name",id),"criteria",
++                        a?List.of(Map.of("acId","AC-A","revision",1,"text","first project")):List.of());
++                if (a && path.endsWith("/drafts")) data=List.of(Map.of("draftId","d","code","first","acId","AC-A","revision",1));
++                if (a && path.endsWith("/mappings")) data=List.of(Map.of("acId","AC-A","revision",1,
++                        "requiredTestcaseKeys",List.of("Old#method"),"mappingVersion",1));
++                boolean report=path.endsWith("/change-reports");
++                if (report) {
++                    if (a) {
++                        slow.countDown();
++                        try { release.await(30,TimeUnit.SECONDS); }
++                        catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); }
++                    }
++                    data=List.of(Map.of("reportId","report-"+id,"baselineCommitSha","a".repeat(40),
++                            "workingTreeSnapshotId","tree-"+id,"changes",List.of(),"impacts",List.of(),"suggestedChecks",List.of()));
++                    order.add(id);
++                }
++                byte[] bytes=Api.JSON.writeValueAsBytes(data);
++                e.getResponseHeaders().set("X-DevCheck-Mode",mode.get());
++                e.sendResponseHeaders(200,bytes.length);
++                e.getResponseBody().write(bytes);
++                if (report && a) sent.countDown();
++            }
++        });
++        peer.start();
++        try {
++            fx(()->{ stage=new Stage(); app=new Workbench(); app.start(stage);
++                stage.setWidth(980); stage.setHeight(650); return null; });
++            input("directory",dir.toString());
++            input("backendUrl","http://"+target);
++            step("connect");
++            assertTrue(text("notice").contains("模式"),text("notice"));
++            assertTrue(text("mode").contains(target));
++            mode.set("REAL");
++            step("connect");
++            assertTrue(text("mode").contains("REAL") && text("mode").contains(target));
++            requireWidth("connect","restore","create","backendUrl");
++            step("restore");
++            step("nav2");
++            assertEquals(1,fx(()->((ComboBox<?>)find("drafts")).getItems().size()),text("notice"));
++            select("drafts",0);
++            assertEquals("first",fx(()->((TextArea)find("code")).getText()));
++            step("nav3");
++            assertEquals("Old#method",fx(()->((TextArea)find("keys")).getText()));
++            input("reviewer","A-reviewer");
++            step("nav7");
++            assertFalse(fx(()->find("changeSample").isVisible()));
++            click("loadChanges");
++            assertTrue(slow.await(8,TimeUnit.SECONDS));
++            step("nav0"); select("existing",1); step("restore");
++            assertTrue(fx(()->((TextField)find("ac")).getText().isEmpty()));
++            step("nav2");
++            assertTrue(fx(()->((TextArea)find("code")).getText().isEmpty()
++                    && ((ComboBox<?>)find("drafts")).getItems().isEmpty()));
++            step("nav3");
++            assertTrue(fx(()->((TextField)find("reviewer")).getText().isEmpty()
++                    && ((TextArea)find("keys")).getText().isEmpty()));
++            step("nav7");
++            change("loadChanges");
++            assertTrue(text("changeStatus").contains("report-B"),text("changeStatus"));
++            release.countDown();
++            assertTrue(sent.await(8,TimeUnit.SECONDS));
++            Thread.sleep(350);
++            assertEquals(List.of("B","A"),order);
++            assertTrue(text("changeStatus").contains("report-B"));
++            assertTrue(text("changeHashes").contains("tree-B"));
++            System.out.println("HTTP test peer order B,A / final report-B / project A state cleared");
++            step("nav6"); input("modelKey","synthetic"); step("nav0"); select("service",1);
++            step("nav6"); assertTrue(fx(()->((PasswordField)find("modelKey")).getText().isEmpty()));
++            step("nav0"); step("nav7");
++            assertTrue(text("notice").contains("先创建"));
++            select("service",0);
++        } finally { release.countDown(); peer.stop(0); executor.close(); }
++        step("connect");
++        assertTrue(text("mode").contains(target) && text("mode").contains("未连接"));
++        assertTrue(text("notice").contains("不可用"),text("notice"));
++        assertEquals("http://"+target,fx(()->((TextField)find("backendUrl")).getText()));
++        assertFalse(exposed.get());
++    }
+diff --git a/devcheck-it/src/main/java/edu/devcheck/it/env/DevCheckLauncher.java b/devcheck-it/src/main/java/edu/devcheck/it/env/DevCheckLauncher.java
+index 80067b5..caa9132 100644
+--- a/devcheck-it/src/main/java/edu/devcheck/it/env/DevCheckLauncher.java
++++ b/devcheck-it/src/main/java/edu/devcheck/it/env/DevCheckLauncher.java
+@@ -3,0 +4 @@ import com.fasterxml.jackson.databind.ObjectMapper;
++import edu.devcheck.contracts.BackendTarget;
+@@ -16 +17 @@ public final class DevCheckLauncher {
+-    private static final String BASE = "http://127.0.0.1:8080";
++    private static final String BASE = BackendTarget.DEFAULT;
+@@ -29,0 +31,8 @@ public final class DevCheckLauncher {
++            String configured = System.getenv(BackendTarget.ENV);
++            if (configured != null && !configured.isBlank()) {
++                // The workbench performs /health/ready and mode checks with a retry action.
++                // Invalid configuration also goes to the editor, never to the bootstrap path.
++                System.out.println("[DevCheck 2/3] External target selected. No local services will be started.");
++                desktop(root, null);
++                return;
++            }
+@@ -82 +91 @@ public final class DevCheckLauncher {
+-        throw new IOException("Port 8080 is occupied but DevCheck is not ready in REAL mode. "
++        throw new IOException("Port " + backend.getPort() + " is occupied but DevCheck is not ready in REAL mode. "
+@@ -102 +111,2 @@ public final class DevCheckLauncher {
+-        if (secret!=null) env.put("DEV_CHECK_SESSION_SECRET",secret);
++        if (secret!=null && !BackendTarget.resolve(null,env.get(BackendTarget.ENV)).external())
++            env.put("DEV_CHECK_SESSION_SECRET",secret);
+diff --git a/devcheck-it/src/test/java/edu/devcheck/it/env/DevCheckLauncherTest.java b/devcheck-it/src/test/java/edu/devcheck/it/env/DevCheckLauncherTest.java
+index e707461..cc25b4e 100644
+--- a/devcheck-it/src/test/java/edu/devcheck/it/env/DevCheckLauncherTest.java
++++ b/devcheck-it/src/test/java/edu/devcheck/it/env/DevCheckLauncherTest.java
+@@ -39,0 +40 @@ class DevCheckLauncherTest {
++                                || !"http://127.0.0.1:18081".equals(System.getenv("DEV_CHECK_BACKEND_URL"))
+@@ -50,0 +52 @@ class DevCheckLauncherTest {
++        cmd.environment().put("DEV_CHECK_BACKEND_URL","http://127.0.0.1:18081");
+@@ -117,0 +120,37 @@ class DevCheckLauncherTest {
++
++    @Test void explicitBackendSkipsBootstrapAndSendsNoSecretsToDesktop() throws Exception {
++        // Run the same Java entry as the EXE and scripts, substituting a probe only for JavaFX.
++        Path output=Files.createDirectories(home.resolve("devcheck-desktop/target"));
++        Path source=home.resolve("Launcher.java");
++        Files.writeString(source,"""
++                package edu.devcheck.desktop;
++                public final class Launcher {
++                    public static void main(String[] args) throws Exception {
++                        if (!"true".equals(System.getenv("DEV_CHECK_AUTO_CONNECT"))
++                                || !"http://127.0.0.1:18081".equals(System.getenv("DEV_CHECK_BACKEND_URL"))
++                                || System.getenv("DEV_CHECK_SESSION_SECRET")!=null
++                                || System.getenv("DEV_CHECK_MODEL_KEY")!=null
++                                || System.getenv("DEV_CHECK_DB_PASSWORD")!=null) System.exit(46);
++                        java.nio.file.Files.writeString(java.nio.file.Path.of("desktop-opened"),"ok");
++                    }
++                }
++                """);
++        assertEquals(0,javax.tools.ToolProvider.getSystemJavaCompiler()
++                .run(null,null,null,"-d",home.toString(),source.toString()));
++        Files.writeString(output.resolve("desktop-launch.txt"),"maven\n"+home+"\n");
++        String classpath=System.getProperty("surefire.test.class.path",System.getProperty("java.class.path"));
++        Path javaBin=Path.of(System.getProperty("java.home"),"bin",DevCheckLauncher.WINDOWS?"java.exe":"java");
++        var command=new ProcessBuilder(javaBin.toString(),"-Duser.home="+home,"-Ddevcheck.it.repo.root="+home,
++                "-cp",classpath,DevCheckRuntimeHarness.class.getName(),"launch").directory(home.toFile())
++                .redirectErrorStream(true).redirectOutput(home.resolve("probe.log").toFile());
++        command.environment().put("DEV_CHECK_BACKEND_URL","http://127.0.0.1:18081");
++        for (String key:new String[]{"DEV_CHECK_SESSION_SECRET","DEV_CHECK_MODEL_KEY","DEV_CHECK_DB_PASSWORD"})
++            command.environment().put(key,"synthetic");
++        Process process=command.start();
++        try {
++            assertTrue(process.waitFor(25,java.util.concurrent.TimeUnit.SECONDS));
++            assertEquals(0,process.exitValue(),()->"See isolated probe output");
++            assertEquals("ok",Files.readString(home.resolve("desktop-opened")));
++            assertTrue(Files.readString(home.resolve("probe.log")).contains("No local services"));
++        } finally { process.destroyForcibly(); }
++    }
+diff --git a/devcheck-local/src/main/java/edu/devcheck/local/GitAnalyzer.java b/devcheck-local/src/main/java/edu/devcheck/local/GitAnalyzer.java
+index 51955f3..96f24cd 100644
+--- a/devcheck-local/src/main/java/edu/devcheck/local/GitAnalyzer.java
++++ b/devcheck-local/src/main/java/edu/devcheck/local/GitAnalyzer.java
+@@ -1257 +1257 @@ public final class GitAnalyzer {
+-        pb.environment().keySet().removeIf(k -> k.startsWith("GIT_"));
++        pb.environment().keySet().removeIf(k -> k.startsWith("GIT_") || k.startsWith("DEV_CHECK_"));
+@@ -1297 +1297 @@ public final class GitAnalyzer {
+-        pb.environment().keySet().removeIf(k -> k.startsWith("GIT_"));
++        pb.environment().keySet().removeIf(k -> k.startsWith("GIT_") || k.startsWith("DEV_CHECK_"));
+diff --git a/devcheck-local/src/main/java/edu/devcheck/local/GitBoundary.java b/devcheck-local/src/main/java/edu/devcheck/local/GitBoundary.java
+index d998179..9f41ac2 100644
+--- a/devcheck-local/src/main/java/edu/devcheck/local/GitBoundary.java
++++ b/devcheck-local/src/main/java/edu/devcheck/local/GitBoundary.java
+@@ -13 +13 @@ public record GitBoundary(Workspace workspace) {
+-        pb.environment().keySet().removeIf(k -> k.startsWith("GIT_"));
++        pb.environment().keySet().removeIf(k -> k.startsWith("GIT_") || k.startsWith("DEV_CHECK_"));
+@@ -14,0 +15,4 @@ public record GitBoundary(Workspace workspace) {
++        var output = new java.util.concurrent.FutureTask<>(() -> {
++            try (var stream = proc.getInputStream()) { return stream.readNBytes(1024 * 1024 + 1); }
++        });
++        Thread.startVirtualThread(output);
+@@ -18,2 +22,6 @@ public record GitBoundary(Workspace workspace) {
+-            return new String(proc.getInputStream().readAllBytes(), StandardCharsets.UTF_8).strip();
+-        } finally { proc.destroyForcibly(); }
++            byte[] bytes = output.get(2, TimeUnit.SECONDS);
++            if (bytes.length > 1024 * 1024) throw new IOException("Git 分支列表过大");
++            return new String(bytes, StandardCharsets.UTF_8).strip();
++        } catch (java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException error) {
++            throw new IOException("无法读取 Git 结果", error);
++        } finally { proc.destroyForcibly(); output.cancel(true); }
+@@ -20,0 +29,6 @@ public record GitBoundary(Workspace workspace) {
++    public java.util.List<String> localBranches() throws IOException, InterruptedException {
++        if (!isRepository()) throw new IOException("请选择含 pom.xml 的 Git 仓库根目录");
++        return git("for-each-ref", "--format=%(refname:strip=2)", "refs/heads/")
++                .lines().filter(s -> !s.isBlank()).toList();
++    }
++
