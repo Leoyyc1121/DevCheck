@@ -144,6 +144,35 @@ class ChangeContract03Test {
     }
 
     @Test
+    void archivedGitRequestsAndHttpJobAndHistoryAgree() throws Exception {
+        for (String scenario : List.of("gitSuccess", "gitEmpty", "gitDegraded", "gitLegacy")) {
+            var expected = readResource(scenario.equals("gitEmpty")
+                    ? "/git/empty-change-job-request.json" : "/git/change-job-request.json");
+            var report = getJson("/api/projects/project-demo/change-reports", scenario).get(0);
+            var job = getJson("/api/jobs/job-" + scenario, scenario);
+            validateNamedSchema(job, "Job");
+            validateChangeReportIntegrity(report);
+            assertEquals(report, job.path("changeReport"));
+            assertEquals("SUCCEEDED", job.path("status").asText());
+            for (String field : List.of("baselineCommitSha", "workingTreeSnapshotId", "changes", "impacts")) {
+                assertEquals(expected.path(field), report.path(field), scenario + " " + field);
+            }
+            if (scenario.equals("gitLegacy")) {
+                assertFalse(report.has("sources") || report.has("criteria") || report.has("suggestionStatus"));
+                continue;
+            }
+            assertEquals(expected.path("sources"), report.path("sources"));
+            assertEquals(expected.path("criteria"), report.path("criteria"));
+            assertEquals(switch (scenario) {
+                case "gitEmpty" -> "NOT_REQUESTED";
+                case "gitDegraded" -> "UNAVAILABLE";
+                default -> "AVAILABLE";
+            }, report.path("suggestionStatus").asText());
+            assertEquals(scenario.equals("gitSuccess") ? 1 : 0, report.path("suggestedChecks").size());
+        }
+    }
+
+    @Test
     void fixtureServerReplaysSuccessEmptyDegradedAndLegacyChangeScenariosEndToEnd() throws Exception {
         // 1. POST /change-jobs scenarios
         HttpResponse<String> postQueued = request("POST", "/api/projects/project-demo/change-jobs", null);

@@ -24,6 +24,19 @@
     </dependencies>
 
     <build>
+        <testResources>
+            <testResource>
+                <directory>src/test/resources</directory>
+            </testResource>
+            <testResource>
+                <directory>${project.basedir}/../fixtures/git</directory>
+                <includes>
+                    <include>change-job-request.json</include>
+                    <include>empty-change-job-request.json</include>
+                </includes>
+                <targetPath>git</targetPath>
+            </testResource>
+        </testResources>
         <plugins>
             <plugin>
                 <groupId>org.codehaus.mojo</groupId>

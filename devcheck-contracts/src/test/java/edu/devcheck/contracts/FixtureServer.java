@@ -2,6 +2,7 @@ package edu.devcheck.contracts;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 
@@ -54,7 +55,53 @@ public final class FixtureServer {
                         definition.path("scenarios")));
             }
         }
+        addGitScenarios(routes);
         return routes;
+    }
+
+    // Project the exact DEV-006 requests into both endpoints, without keeping copies of the facts.
+    private static void addGitScenarios(List<Route> routes) throws IOException {
+        for (String scenario : List.of("gitSuccess", "gitEmpty", "gitDegraded", "gitLegacy")) {
+            String file = scenario.equals("gitEmpty") ? "empty-change-job-request.json" : "change-job-request.json";
+            ObjectNode report;
+            try (var input = Objects.requireNonNull(FixtureServer.class.getResourceAsStream("/git/" + file))) {
+                report = (ObjectNode) JSON.readTree(input);
+            }
+            report.remove("idempotencyKey");
+            report.put("reportId", "report-" + scenario);
+            var checks = report.putArray("suggestedChecks");
+            switch (scenario) {
+                case "gitSuccess" -> {
+                    report.put("suggestionStatus", "AVAILABLE");
+                    // This check is synthetic. The citation IDs belong to the frozen rename and import.
+                    var check = checks.addObject();
+                    check.put("text", "Compile CouponCheckout after the rename and run the coupon tests.");
+                    check.put("reason", "CouponCheckout still imports demo.legacy.LegacyCoupon.");
+                    check.putArray("changeIds").add("chg-c24e141ea54a");
+                    check.putArray("possibleImpactIds").add("imp-539785c7791f");
+                    check.putArray("sourceRefs").add("src-14e91f5de56cd0ef").add("src-b88ce01e0bbda996");
+                }
+                case "gitEmpty" -> report.put("suggestionStatus", "NOT_REQUESTED")
+                        .put("suggestionReason", "No net changes.");
+                case "gitDegraded" -> report.put("suggestionStatus", "UNAVAILABLE")
+                        .put("suggestionReason", "Model timeout. Git facts are still available.");
+                case "gitLegacy" -> report.remove(List.of("sources", "criteria"));
+            }
+            var job = JSON.createObjectNode().put("jobId", "job-" + scenario).put("kind", "CHANGE")
+                    .put("status", "SUCCEEDED");
+            job.set("changeReport", report);
+            for (Route route : routes) {
+                if (!"GET".equals(route.method())) continue;
+                JsonNode body = switch (route.path()) {
+                    case "/api/jobs/{jobId}" -> job;
+                    case "/api/projects/{projectId}/change-reports" -> JSON.createArrayNode().add(report);
+                    default -> null;
+                };
+                if (body != null) {
+                    ((ObjectNode) route.scenarios()).putObject(scenario).put("status", 200).set("body", body);
+                }
+            }
+        }
     }
 
     private static void respond(HttpExchange exchange, List<Route> routes) throws IOException {
