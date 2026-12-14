@@ -12,7 +12,13 @@ final class ChangeReport {
     private ChangeReport() {}
 
     static JsonNode request(ChangeSet changes,List<DiffFacts.CriterionRef> selected) throws IOException {
-        var data=(com.fasterxml.jackson.databind.node.ObjectNode)changes.toChangeJobJson(null,selected);
+        // One key per explicit comparison. Transport retries reuse the stored preview,
+        // while a fresh comparison may recover from an already archived failed attempt.
+        return request(changes,selected,"chgjob-"+UUID.randomUUID());
+    }
+
+    static JsonNode request(ChangeSet changes,List<DiffFacts.CriterionRef> selected,String previewKey) throws IOException {
+        var data=(com.fasterxml.jackson.databind.node.ObjectNode)changes.toChangeJobJson(previewKey,selected);
         // DEV-006 omits an empty optional list. An explicit [] prevents implicit selection of every AC.
         if (selected.isEmpty()) data.putArray("criteria");
         return data;

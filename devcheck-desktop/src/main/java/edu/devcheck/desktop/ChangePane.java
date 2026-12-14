@@ -192,7 +192,7 @@ final class ChangePane {
                 var fresh=api.load(current.state().project());
                 var now=new GitAnalyzer().compareToWorktree(current.disk(),request.path("baselineCommitSha").asText());
                 if (!ChangeReport.criteriaCurrent(request,fresh)
-                        || !request.equals(ChangeReport.request(now,selected)))
+                        || !request.equals(ChangeReport.request(now,selected,request.path("idempotencyKey").asText())))
                     throw new IOException("过期 · 工作区或条件已变更，请重新比较");
             }
             var report=api.analyzeChanges(current.state().base(),request,approved,sampleName,
@@ -254,7 +254,7 @@ final class ChangePane {
         String tag=session.api().fixture?"固定样例":"归档报告";
         result.getChildren().setAll(new ChangeColumns(report,tag,archive.freshness()));
         String detail=switch (report.path("suggestionStatus").asText()) {
-            case "UNAVAILABLE" -> "已降级 · 模型不可用，保留 Git 事实";
+            case "UNAVAILABLE" -> "已降级 · 保留 Git 事实，重新比较后可再次授权";
             case "NOT_REQUESTED" -> "无净变化 · 未调用模型";
             case "AVAILABLE" -> ChangeReport.validSuggestions(report)?"验证建议仅供参考":"建议缺少有效依据";
             default -> "旧版 · 缺失的来源无法定位";

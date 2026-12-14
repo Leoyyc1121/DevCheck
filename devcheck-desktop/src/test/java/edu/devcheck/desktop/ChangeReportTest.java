@@ -36,6 +36,18 @@ class ChangeReportTest {
         }
     }
 
+    @Test void newComparisonCanRecoverFromAStoredDegradedResult(@TempDir Path dir) throws Exception {
+        var repo=GitFixtureBuilder.buildMultiLayerRepo(dir);
+        var set=new GitAnalyzer().compareToWorktree(repo.repoRoot(),"main");
+        var first=ChangeReport.request(set,GitFixtureBuilder.DEFAULT_CRITERIA);
+        var next=ChangeReport.request(set,GitFixtureBuilder.DEFAULT_CRITERIA);
+        var rechecked=ChangeReport.request(set,GitFixtureBuilder.DEFAULT_CRITERIA,first.path("idempotencyKey").asText());
+        assertEquals(first,rechecked);
+        assertNotEquals(first,ChangeReport.request(set,List.of(),first.path("idempotencyKey").asText()));
+        assertNotEquals(first.path("idempotencyKey"),next.path("idempotencyKey"),
+                "A new comparison after degradation must not replay the previous job");
+    }
+
     @Test void selectedCriteriaAndPinnedArchive(@TempDir Path dir) throws Exception {
         var built=GitFixtureBuilder.buildCleanBaselineRepo(dir);
         var disk=new Workspace(built.repoRoot());

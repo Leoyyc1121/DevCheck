@@ -672,6 +672,15 @@ class WorkbenchIT {
             assertEquals(0,count("checks"));
             assertTrue(unexpected.isEmpty(),unexpected.toString());
             System.out.println("External HTTP peer: cancelled=0, stale=0, approved=1 POST; archived facts retained");
+            change("compare");
+            click("analyze"); answer(true); answer(false);
+            assertEquals(1,sent.size(),"Declining another model call must not post a job");
+            click("analyze"); answer(true); answer(true); changeIdle();
+            assertEquals(2,sent.size());
+            assertNotEquals(request.get("idempotencyKey"),sent.getLast().get("idempotencyKey"));
+            assertEquals(request.get("workingTreeSnapshotId"),sent.getLast().get("workingTreeSnapshotId"));
+            assertTrue(unexpected.isEmpty(),unexpected.toString());
+            System.out.println("New comparison after degradation: fresh key, fresh consent, unchanged workspace");
         } finally { peer.stop(0); }
     }
 }
