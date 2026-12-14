@@ -1,0 +1,14 @@
+{
+  "acId": "AC-Q02",
+  "revision": 1,
+  "requirement": "总数非负，每页 10 条，返回向上取整的页数。空集合返回 0。",
+  "snapshotId": "snapshot-Q02",
+  "sources": [
+    {
+      "sourceId": "src-Q02",
+      "path": "src/main/java/eval/Pages.java",
+      "startLine": 1,
+      "text": "package eval;\n\npublic final class Pages {\n    public static int count(int n) {\n        return n / 10 + (n % 10 == 0 ? 0 : 1);\n    }\n}\n"
+    }
+  ]
+}

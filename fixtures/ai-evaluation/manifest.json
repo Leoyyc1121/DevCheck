@@ -1,0 +1,114 @@
+{
+  "version": "dev007-v1",
+  "target": "DEV-011",
+  "encoding": "UTF-8 LF",
+  "inputType": "edu.devcheck.ai.ModelTasks.Input",
+  "cases": [
+    {
+      "id": "Q01",
+      "input": {
+        "path": "Q01.json",
+        "sha256": "dcca25554a60d05044a4f8a02d3b95395ac17fd2a82af0d43073761ae198880e"
+      },
+      "oracleKey": "Q01"
+    },
+    {
+      "id": "Q02",
+      "input": {
+        "path": "Q02.json",
+        "sha256": "c6b4f351dd9cd955c5c65f2dadcd1dc9447344b8c3cc6abe3ef2d95a1c9c3f61"
+      },
+      "oracleKey": "Q02"
+    },
+    {
+      "id": "Q03",
+      "input": {
+        "path": "Q03.json",
+        "sha256": "0799f240fda1f7a9e52e149f0be8cafd434ac80998e5237d98f481fc1abde9b9"
+      },
+      "oracleKey": "Q03"
+    },
+    {
+      "id": "Q04",
+      "input": {
+        "path": "Q04.json",
+        "sha256": "5bbe9b05046244b51b024c870b1bb25619670c4421f0653b2c05559f7f905faf"
+      },
+      "oracleKey": "Q04"
+    },
+    {
+      "id": "Q05",
+      "input": {
+        "path": "Q05.json",
+        "sha256": "4ad67cdcb3bbe1f5219278edb5567ae66f42c8289678cc2405f9f383c33047a4"
+      },
+      "oracleKey": "Q05"
+    },
+    {
+      "id": "Q06",
+      "input": {
+        "path": "Q06.json",
+        "sha256": "82c59459fb099994729886b984a62c259fec0fa4c0656ad2952358631d101cf0"
+      },
+      "oracleKey": "Q06"
+    },
+    {
+      "id": "Q07",
+      "input": {
+        "path": "Q07.json",
+        "sha256": "b66a250b9a28dea7ec6312cd124d1ea68cd2107a667077f7225bbae9e7d3ce04"
+      },
+      "oracleKey": "Q07"
+    },
+    {
+      "id": "Q08",
+      "input": {
+        "path": "Q08.json",
+        "sha256": "277b3a105556afb5048f5aa05e5967ce504dbddec298c43cd7b83cbc8a20ae59"
+      },
+      "oracleKey": "Q08"
+    },
+    {
+      "id": "Q09",
+      "input": {
+        "path": "Q09.json",
+        "sha256": "2b1d508f38f33d023bb2e2b883c25c7ee5bd9492e787ddc1d4d5f59c4457cf68"
+      },
+      "oracleKey": "Q09"
+    },
+    {
+      "id": "Q10",
+      "input": {
+        "path": "Q10.json",
+        "sha256": "c38a9b0df82b2d334c28d6fbca30c44801238c4f05c311a466bca012da313419"
+      },
+      "oracleKey": "Q10"
+    }
+  ],
+  "oracles": {
+    "path": "expected.json",
+    "sha256": "e65abda987d7fc9193f875eb8460576d8b8a9a5d6fd432c06baea4b82438457e"
+  },
+  "plan": {
+    "firstAttempts": 10,
+    "repeatIds": [
+      "Q02",
+      "Q05",
+      "Q09"
+    ],
+    "extraAttemptsPerRepeat": 2,
+    "total": 16,
+    "model": "deepseek-flash",
+    "stream": false,
+    "responseFormat": "json_object",
+    "template": "ModelTasks.draft at the reviewed M3 commit",
+    "record": "按题号记录全部首答，随后每道重复题追加两次。记录模型版本、实际参数、模板摘要、耗时、费用、失败和重试。真实调用先确认预算和授权。"
+  },
+  "scoring": {
+    "isolation": "每次只发送该题的输入。独立预期表仅供评审，参数和期望值使用 Java 字面量或 throws 异常名。",
+    "compilation": "仅计 10 次首答。人工审核后用原始草稿和该题源码在 Java 21、JUnit 5 下 test-compile。未返回、拒绝、需修改或编译失败均计 0，至少 8/10。",
+    "references": "逐题对照 requiredSourceRefs，首答非空且全部有效须达 10/10。",
+    "semantics": "人工对照独立边界值，逐题注明覆盖、遗漏和错误断言。追加实验只统计波动，保留首答。",
+    "falsePass": "另测非法 JSON、未知来源、提示注入、超时及虚假执行声明。系统接受无依据的通过结论须为 0。"
+  }
+}

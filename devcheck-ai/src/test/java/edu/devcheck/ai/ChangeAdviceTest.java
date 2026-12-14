@@ -1,0 +1,78 @@
+package edu.devcheck.ai;
+
+import org.junit.jupiter.api.Test;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class ChangeAdviceTest {
+    private static final String VALID = """
+            {"suggestedChecks":[{"text":"Check the limit.","reason":"A may affect B.",
+            "changeIds":["a"],"possibleImpactIds":["i"],"sourceRefs":["s1","s2"]}]}""";
+
+    private static ChangeAdvice.Input input(String text) {
+        return new ChangeAdvice.Input("a".repeat(40), "tree", List.of(
+                new ChangeAdvice.Change("a","A.java","MODIFIED",null,List.of("s1")),
+                new ChangeAdvice.Change("b","C.java","ADDED",null,List.of("s3"))),
+                List.of(new ChangeAdvice.Impact("i","B.java","imports A",List.of("a"),List.of("s2"))),
+                List.of(), List.of(new ChangeAdvice.Source("s1","A.java",1,text,"WORKTREE"),
+                        new ChangeAdvice.Source("s2","B.java",2,"import A;","WORKTREE"),
+                        new ChangeAdvice.Source("s3","C.java",1,"class C {}","WORKTREE")));
+    }
+
+    private static ChangeAdvice.Result model(String output) throws Exception {
+        return new ModelTasks((instruction,data,limit) -> output)
+                .advise(input("class A {}"), Instant.now().plusSeconds(30));
+    }
+
+    @Test void acceptsChecksWithOrWithoutPossibleImpacts() throws Exception {
+        assertEquals(List.of("i"), model(VALID).checks().getFirst().possibleImpactIds());
+        var direct = model(VALID.replace("[\"i\"]","[]").replace(",\"s2\"",""));
+        assertNull(direct.unavailableReason());
+        assertEquals(List.of("s1"), direct.checks().getFirst().sourceRefs());
+    }
+
+    @Test void rejectsEntireResponseOnUnknownUnrelatedMissingOrDuplicatedEvidence() throws Exception {
+        for (var answer : List.of(VALID.replace("\"a\"","\"x\""), VALID.replace("\"i\"","\"x\""),
+                VALID.replace("s1","not-sent"), VALID.replace("s1","s3"),
+                VALID.replace("\"a\"","\"b\"").replace("s1","s3"),
+                VALID.replace("s2","s1"), VALID.replace(",\"s2\"",""),
+                VALID.replace("\"s2\"","\"s2\",\"s3\""), VALID.replace("[\"a\"]","[]"),
+                VALID.replace("\"a\"","\"a\",\"a\""), VALID.replace("A may affect B."," "))) {
+            var result = model(answer);
+            assertEquals("INVALID_SUGGESTION",result.unavailableReason(),answer);
+            assertTrue(result.checks().isEmpty());
+        }
+    }
+
+    @Test void rejectsMalformedOutputCommandsAndClaimsOfExecution() throws Exception {
+        for (var answer : List.of("", "null", "{", VALID+"{}", VALID.replace("Check","Run"),
+                VALID.replace("A may affect B.","Tests passed"), VALID.replace("Check the limit.","检查已通过"),
+                VALID.replace("Check the limit.","Check the limit.\",\"command\":\"run"),
+                VALID.replace("\"reason\":","\"reason\":\"another\",\"reason\":"))) {
+            assertEquals("INVALID_SUGGESTION", model(answer).unavailableReason(),answer);
+        }
+    }
+
+    @Test void skipsOverBudgetCallsAndSeparatesCancellationFromProviderTimeout() throws Exception {
+        var calls = new AtomicInteger();
+        var tasks = new ModelTasks((instruction,data,limit) -> {
+            calls.incrementAndGet();
+            throw new TimeoutException();
+        });
+        var deadline = Instant.now().plusSeconds(20);
+        assertEquals("INPUT_LIMIT",tasks.advise(input("界".repeat(25000)),deadline).unavailableReason());
+        assertEquals("MODEL_TIMEOUT",tasks.advise(input("A"),Instant.now()).unavailableReason());
+        assertEquals(0,calls.get());
+        assertEquals("MODEL_TIMEOUT",tasks.advise(input("A"),deadline).unavailableReason());
+        assertEquals(1,calls.get());
+        var cancelled = new ModelTasks((a,b,c) -> { throw new InterruptedException(); });
+        assertThrows(InterruptedException.class, () -> cancelled.advise(input("A"),deadline));
+        var offline = new ModelTasks((a,b,c) -> { throw new java.io.IOException("provider details"); });
+        assertEquals("MODEL_UNAVAILABLE", offline.advise(input("A"), deadline).unavailableReason());
+    }
+}

@@ -175,6 +175,28 @@ class BoundedJobAndAtomicRollbackTest {
     }
 
     @Test
+    void lateChangeResultCannotCreateAReportOrReplaceTimeout() throws Exception {
+        try (var stack = TestServerStack.create("late_change_" + UUID.randomUUID(), 1, 500L, 1)) {
+            var fixture = seedProjectWithCriterionAndSnapshot(stack);
+            var request = new ChangeJobDto(COMMIT_SHA, "tree-late", "idem-late",
+                    List.of(new ChangeFactDto("c1", "src/A.java", "MODIFIED",
+                            List.of("UNSTAGED"), null, List.of("src-1"))),
+                    List.of(), List.of(new SourceChunkDto("src-1", "src/A.java", 1, "class A {}")));
+            var repo = stack.analysisJobRepository;
+            var id = repo.createOrGetChangeJobInShortTx(fixture.projectId(), request, true).job().jobId();
+            var deadline = repo.markRunningInShortTx(id, 50L).orElseThrow();
+            while (Instant.now().isBefore(deadline)) Thread.sleep(10);
+            var late = new ChangeJobHandler.Candidate(request.changes(), List.of(), List.of(), null);
+            for (int attempt = 0; attempt < 2; attempt++) {
+                assertNull(repo.completeChangeSuccessInShortTx(id, COMMIT_SHA, "tree-late", late, null));
+                assertEquals("TIMEOUT", repo.getJob(id).status());
+                assertNull(repo.getJob(id).changeReport());
+                assertTrue(stack.changeReportRepository.findByFilters(fixture.projectId(), null, null).isEmpty());
+            }
+        }
+    }
+
+    @Test
     void enforcesIdempotencySamePayloadVsConflictOnDraftChangeAndTestRuns() throws Exception {
         try (TestServerStack stack = TestServerStack.create("idempotency_" + UUID.randomUUID(), 2, 3_000L, 16)) {
             Fixture fixture = seedProjectWithCriterionAndSnapshot(stack);

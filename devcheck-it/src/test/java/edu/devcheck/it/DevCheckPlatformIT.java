@@ -73,7 +73,7 @@ class DevCheckPlatformIT {
         harness = new DevCheckRuntimeHarness();
         harness.ensurePostgresReady();
         // Boot WildFly 35 in default production mode (NO test handlers registered)
-        harness.startWildFly(Map.of("devcheck.draft.disabled","true"));
+        harness.startWildFly(Map.of("devcheck.draft.disabled","true", "devcheck.change.disabled","true"));
         http = new ItHttpClient(harness.baseUrl());
         db = new PostgresInspector(harness);
     }
@@ -747,6 +747,7 @@ class DevCheckPlatformIT {
         // against the same PostgreSQL 16 instance.
         harness.restartWildFly(Map.of(
                 "devcheck.draft.disabled", "true",
+                "devcheck.change.disabled", "true",
                 "devcheck.run.disabled", "true"));
 
         // Confirm fresh production JVM is live & ready, and test handlers are no longer active (503 guard restored)
@@ -774,6 +775,11 @@ class DevCheckPlatformIT {
                 realTestRunPayload("post-restart-run-" + runTag, snapshotIdV2, "AC-PRICE-01", 2),
                 503);
         assertEquals("NOT_IMPLEMENTED", runGuardRestored.path("code").asText());
+
+        JsonNode changeGuard = http.postJson("/api/projects/" + projectId + "/change-jobs",
+                "/api/projects/{projectId}/change-jobs",
+                sampleChangeJobPayload(BASELINE_SHA_1, "tree-after", "disabled-" + runTag), 503);
+        assertEquals("NOT_IMPLEMENTED", changeGuard.path("code").asText());
 
         JsonNode persistedEvalRun = http.get(
                 "/api/projects/" + projectId + "/acceptance-reports?runId=run-prod-eval-" + runTag,

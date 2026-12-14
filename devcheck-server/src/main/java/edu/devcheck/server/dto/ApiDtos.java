@@ -65,7 +65,11 @@ public final class ApiDtos {
     }
 
     @JsonPropertyOrder({"sourceId", "path", "startLine", "text"})
-    public record SourceChunkDto(String sourceId, String path, int startLine, String text) {
+    public record SourceChunkDto(String sourceId, String path, int startLine, String text,
+                                 @JsonInclude(JsonInclude.Include.NON_NULL) String side) {
+        public SourceChunkDto(String sourceId, String path, int startLine, String text) {
+            this(sourceId, path, startLine, text, null);
+        }
     }
 
     @JsonPropertyOrder({"manifest", "chunks"})
@@ -209,7 +213,13 @@ public final class ApiDtos {
             String type,
             List<String> layers,
             @JsonInclude(JsonInclude.Include.NON_NULL) String oldPath,
-            List<String> sourceRefs) {
+            List<String> sourceRefs,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String skipReason) {
+        public ChangeFactDto(String id, String path, String type, List<String> layers, String oldPath,
+                             List<String> refs) {
+            this(id, path, type, layers, oldPath, refs, null);
+        }
+
         public ChangeFactDto {
             layers = layers == null ? List.of() : List.copyOf(layers);
             sourceRefs = sourceRefs == null ? List.of() : List.copyOf(sourceRefs);
@@ -221,8 +231,14 @@ public final class ApiDtos {
             String impactId,
             String path,
             String reason,
-            List<String> sourceRefs) {
+            List<String> sourceRefs,
+            @JsonInclude(JsonInclude.Include.NON_NULL) List<String> changeIds) {
+        public ImpactDto(String id, String path, String reason, List<String> refs) {
+            this(id, path, reason, refs, null);
+        }
+
         public ImpactDto {
+            if (changeIds != null) changeIds = List.copyOf(changeIds);
             sourceRefs = sourceRefs == null ? List.of() : List.copyOf(sourceRefs);
         }
     }
@@ -252,8 +268,17 @@ public final class ApiDtos {
     }
 
     @JsonPropertyOrder({"text", "sourceRefs"})
-    public record SuggestionDto(String text, List<String> sourceRefs) {
+    public record SuggestionDto(String text, List<String> sourceRefs,
+                                @JsonInclude(JsonInclude.Include.NON_NULL) String reason,
+                                @JsonInclude(JsonInclude.Include.NON_NULL) List<String> changeIds,
+                                @JsonInclude(JsonInclude.Include.NON_NULL) List<String> possibleImpactIds) {
+        public SuggestionDto(String text, List<String> sourceRefs) {
+            this(text, sourceRefs, null, null, null);
+        }
+
         public SuggestionDto {
+            if (changeIds != null) changeIds = List.copyOf(changeIds);
+            if (possibleImpactIds != null) possibleImpactIds = List.copyOf(possibleImpactIds);
             sourceRefs = sourceRefs == null ? List.of() : List.copyOf(sourceRefs);
         }
     }
@@ -269,7 +294,9 @@ public final class ApiDtos {
             List<ImpactDto> impacts,
             List<SuggestionDto> suggestedChecks,
             List<SourceChunkDto> sources,
-            List<ChangeCriterionDto> criteria) {
+            List<ChangeCriterionDto> criteria,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String suggestionStatus,
+            @JsonInclude(JsonInclude.Include.NON_NULL) String suggestionReason) {
         public ChangeReportDto {
             sources = List.copyOf(sources);
             criteria = List.copyOf(criteria);

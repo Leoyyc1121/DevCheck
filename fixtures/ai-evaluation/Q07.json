@@ -1,0 +1,14 @@
+{
+  "acId": "AC-Q07",
+  "revision": 1,
+  "requirement": "库存非负。购买数量须为正且不超过库存，才可接受。",
+  "snapshotId": "snapshot-Q07",
+  "sources": [
+    {
+      "sourceId": "src-Q07",
+      "path": "src/main/java/eval/Inventory.java",
+      "startLine": 1,
+      "text": "package eval;\n\npublic final class Inventory {\n    public static boolean accepts(int stock, int quantity) {\n        return quantity > 0 && quantity <= stock;\n    }\n}\n"
+    }
+  ]
+}

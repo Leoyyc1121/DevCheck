@@ -7,6 +7,7 @@ import edu.devcheck.server.dto.ApiDtos.CriterionDto;
 import edu.devcheck.server.dto.ApiDtos.CriterionInputDto;
 import edu.devcheck.server.dto.ApiDtos.DraftJobDto;
 import edu.devcheck.server.spi.ModelAccess;
+import edu.devcheck.server.spi.ChangeAnalysis;
 import edu.devcheck.server.dto.ApiDtos.JobDto;
 import edu.devcheck.server.dto.ApiDtos.MappingDto;
 import edu.devcheck.server.dto.ApiDtos.ProjectDto;
@@ -257,7 +258,8 @@ public class ProjectResource {
         ChangeJobDto input = OpenApiSchemaValidator.parseAndValidate(rawJson, "ChangeJob", ChangeJobDto.class);
         requireStorageInitialized();
         JobDto job = jobCoordinator.submitChangeJob(
-                validProjectId, input, RestSupport.extractJobMetadata(headers));
+                validProjectId, input, RestSupport.extractJobMetadata(headers),
+                ChangeAnalysis.forRequest(headers, validProjectId + "/change-jobs:" + rawJson));
         return RestSupport.json(202, job);
     }
 

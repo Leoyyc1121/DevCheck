@@ -168,6 +168,7 @@ public class AnalysisJobRepository {
                 return new ChangeSubmissionOutcome(toJobDtoInTx(em, existing), false, null, List.of());
             }
 
+            edu.devcheck.server.spi.ChangeAnalysis.validate(request);
             Set<String> sources = new HashSet<>();
             for (var source : request.sources()) {
                 if (!sources.add(source.sourceId())) {
@@ -268,9 +269,19 @@ public class AnalysisJobRepository {
                                                           ChangeJobHandler.Candidate candidate,
                                                           JobFaultInjector faultInjector) {
         return tx.inNewTx(em -> {
-            AnalysisJobEntity job = em.find(AnalysisJobEntity.class, jobId);
+            AnalysisJobEntity job = em.find(AnalysisJobEntity.class, jobId, LockModeType.PESSIMISTIC_WRITE);
             if (job == null) {
                 throw new IllegalStateException("Job not found: " + jobId);
+            }
+            // The handler can finish on time while this transaction waits for the job lock.
+            if (!JobStatus.RUNNING.name().equals(job.getStatus())) return null;
+            Instant now = Instant.now();
+            if (!now.isBefore(job.getDeadlineAt())) {
+                String reason = "Change job deadline elapsed";
+                job.markTimeout("MODEL_TIMEOUT", reason, jobId, now);
+                auditEventRepository.persistInCurrentTx(em, job.getProjectId(), jobId,
+                        job.getJobType() + "_JOB_TIMEOUT", reason);
+                return null;
             }
             ChangeReportEntity report = changeReportRepository.persistInCurrentTx(
                     em, job.getProjectId(), jobId, baselineCommitSha, workingTreeSnapshotId, candidate);

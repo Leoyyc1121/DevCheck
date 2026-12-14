@@ -1,0 +1,14 @@
+{
+  "acId": "AC-Q01",
+  "revision": 1,
+  "requirement": "价格以分为单位。负数无效，零和正数均有效。",
+  "snapshotId": "snapshot-Q01",
+  "sources": [
+    {
+      "sourceId": "src-Q01",
+      "path": "src/main/java/eval/Price.java",
+      "startLine": 1,
+      "text": "package eval;\n\npublic final class Price {\n    public static boolean valid(int cents) {\n        return cents >= 0;\n    }\n}\n"
+    }
+  ]
+}

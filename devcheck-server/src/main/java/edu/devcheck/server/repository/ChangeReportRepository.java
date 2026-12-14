@@ -66,7 +66,9 @@ public class ChangeReportRepository {
                 DevCheckJson.toJson(candidate.suggestedChecks()),
                 DevCheckJson.toJson(allSourceRefs),
                 candidate.modelName(),
-                Instant.now());
+                Instant.now(),
+                candidate.suggestionStatus(),
+                candidate.suggestionReason());
         em.persist(entity);
         return entity;
     }
@@ -124,6 +126,8 @@ public class ChangeReportRepository {
                 DevCheckJson.fromJson(entity.getImpactsJson(), IMPACT_LIST_TYPE),
                 DevCheckJson.fromJson(entity.getSuggestedChecksJson(), SUGGESTION_LIST_TYPE),
                 request == null ? List.of() : request.sources(),
-                request == null ? List.of() : request.criteria());
+                request == null ? List.of() : request.criteria(),
+                entity.getSuggestionStatus(),
+                entity.getSuggestionReason());
     }
 }

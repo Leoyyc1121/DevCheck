@@ -7,3 +7,4 @@ evidence/M1/DEV-003/**/TEST-*.xml -text
 Start-DevCheck.cmd text eol=crlf
 Start-DevCheck.command text eol=lf
 Build-DevCheck.cmd text eol=crlf
+fixtures/ai-evaluation/*.json text eol=lf

@@ -1,0 +1,100 @@
+package edu.devcheck.server.spi;
+
+import edu.devcheck.ai.ChangeAdvice;
+import edu.devcheck.ai.ChatClient;
+import edu.devcheck.ai.ModelTasks;
+import edu.devcheck.server.dto.ApiDtos.ChangeFactDto;
+import edu.devcheck.server.dto.ApiDtos.ChangeJobDto;
+import edu.devcheck.server.dto.ApiDtos.SuggestionDto;
+import edu.devcheck.server.support.DevCheckApiException;
+import edu.devcheck.server.support.ServerConfig;
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.ws.rs.core.HttpHeaders;
+
+import java.util.*;
+
+/** CDI default is facts-only. A POST may instead supply a single-job instance with consent. */
+@ApplicationScoped
+public class ChangeAnalysis implements ChangeJobHandler {
+    private final ModelTasks model;
+    private final String unavailable;
+
+    public ChangeAnalysis() { this(null, null); }
+
+    ChangeAnalysis(ModelTasks model, String unavailable) {
+        this.model = model;
+        this.unavailable = unavailable;
+    }
+
+    public static ChangeJobHandler forRequest(HttpHeaders headers, String binding) {
+        if (Boolean.getBoolean("devcheck.change.disabled") || ServerConfig.testHandlersEnabled()) return null;
+        try {
+            var authorized = ModelAccess.resolveRequest(headers, binding);
+            return authorized == null ? null : new ChangeAnalysis(authorized, null);
+        } catch (DevCheckApiException invalidConfig) {
+            return new ChangeAnalysis(null, "MODEL_AUTH_UNAVAILABLE");
+        }
+    }
+
+    private static boolean active(ChangeFactDto c) {
+        return !"SKIPPED".equals(c.type()) && !"NO_NET_CHANGE".equals(c.type());
+    }
+
+    public static void validate(ChangeJobDto request) {
+        Set<String> ids = new HashSet<>(), activeIds = new HashSet<>(), impacts = new HashSet<>();
+        for (var change : request.changes()) {
+            if (!ids.add(change.changeId()) || ("SKIPPED".equals(change.type()) != (change.skipReason() != null))) {
+                throw DevCheckApiException.invalidInput("Invalid change ID or skip reason");
+            }
+            if (active(change)) activeIds.add(change.changeId());
+        }
+        for (var impact : request.impacts()) {
+            if (!impacts.add(impact.impactId()) || (impact.changeIds() != null &&
+                    (!activeIds.containsAll(impact.changeIds()) || impact.changeIds().isEmpty()
+                            || new HashSet<>(impact.changeIds()).size() != impact.changeIds().size()))) {
+                throw DevCheckApiException.invalidInput("Invalid impact or triggering change ID");
+            }
+        }
+        if (new HashSet<>(request.criteria()).size() != request.criteria().size()) {
+            throw DevCheckApiException.invalidInput("Duplicate change criterion");
+        }
+    }
+
+    @Override public Candidate analyze(Request<Input> job) throws InterruptedException {
+        var input = job.input();
+        var request = input.jobRequest();
+        if (request.changes().stream().noneMatch(ChangeAnalysis::active))
+            return facts(request, "NOT_REQUESTED", "NO_NET_CHANGE");
+        if (model == null)
+            return unavailable == null ? facts(request, "NOT_REQUESTED", "NO_CONSENT")
+                    : facts(request, "UNAVAILABLE", unavailable);
+
+        var changes = request.changes().stream().filter(ChangeAnalysis::active)
+                .filter(c -> !c.sourceRefs().isEmpty())
+                .map(c -> new ChangeAdvice.Change(c.changeId(), c.path(), c.type(), c.oldPath(), c.sourceRefs()))
+                .toList();
+        if (changes.isEmpty()) return facts(request, "UNAVAILABLE", "NO_SOURCED_CHANGES");
+        var ids = new HashSet<String>();
+        var sent = new HashSet<String>();
+        changes.forEach(c -> { ids.add(c.changeId()); sent.addAll(c.sourceRefs()); });
+        var impacts = request.impacts().stream()
+                .filter(i -> i.changeIds() != null && ids.containsAll(i.changeIds()) && !i.sourceRefs().isEmpty())
+                .map(i -> new ChangeAdvice.Impact(i.impactId(), i.path(), i.reason(), i.changeIds(), i.sourceRefs()))
+                .toList();
+        impacts.forEach(i -> sent.addAll(i.sourceRefs()));
+        var sources = request.sources().stream().filter(s -> sent.contains(s.sourceId()))
+                .map(s -> new ChangeAdvice.Source(s.sourceId(), s.path(), s.startLine(), s.text(), s.side())).toList();
+        var criteria = input.criteria().stream()
+                .map(ac -> new ChangeAdvice.Criterion(ac.acId(), ac.revision(), ac.text())).toList();
+        var result = model.advise(new ChangeAdvice.Input(request.baselineCommitSha(),
+                request.workingTreeSnapshotId(), changes, impacts, criteria, sources), job.deadline());
+        var checks = result.checks().stream().map(c -> new SuggestionDto(c.text(), c.sourceRefs(),
+                c.reason(), c.changeIds(), c.possibleImpactIds())).toList();
+        return new Candidate(null, request.changes(), request.impacts(), checks, ChatClient.PROFILE,
+                checks.isEmpty() ? "UNAVAILABLE" : "AVAILABLE", result.unavailableReason());
+    }
+
+    private static Candidate facts(ChangeJobDto job, String status, String reason) {
+        return new Candidate(null, job.changes(), job.impacts(), List.of(), null, status, reason);
+    }
+}

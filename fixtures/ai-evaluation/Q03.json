@@ -1,0 +1,14 @@
+{
+  "acId": "AC-Q03",
+  "revision": 1,
+  "requirement": "订单总额满 5000 分免运费，其余订单收 600 分。",
+  "snapshotId": "snapshot-Q03",
+  "sources": [
+    {
+      "sourceId": "src-Q03",
+      "path": "src/main/java/eval/Shipping.java",
+      "startLine": 1,
+      "text": "package eval;\n\npublic final class Shipping {\n    public static int fee(int total) {\n        return total >= 5000 ? 0 : 600;\n    }\n}\n"
+    }
+  ]
+}
