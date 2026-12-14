@@ -24,7 +24,7 @@
 
 ## 发布与领取
 
-基座已推送到公开的 [GitHub 仓库](https://github.com/Leoyyc1121/DevCheck)。11 个实施任务已挂入 [M1–M5](https://github.com/Leoyyc1121/DevCheck/milestones)。M1 的 DEV-002 和 DEV-003 均已合并。[M1 集成验收](../evidence/M1/acceptance.md)已通过。[M2 集成验收](../evidence/M2/acceptance.md)已通过。M3 的 [#6](https://github.com/Leoyyc1121/DevCheck/issues/6) 与 [#7](https://github.com/Leoyyc1121/DevCheck/issues/7) 可领取，M4 和 M5 等待各自的前一阶段验收。
+基座已推送到公开的 [GitHub 仓库](https://github.com/Leoyyc1121/DevCheck)。11 个实施任务已挂入 [M1–M5](https://github.com/Leoyyc1121/DevCheck/milestones)。M1 的 DEV-002 和 DEV-003 均已合并。[M1 集成验收](../evidence/M1/acceptance.md)已通过。[M2 集成验收](../evidence/M2/acceptance.md)已通过。M3 的 [#6](https://github.com/Leoyyc1121/DevCheck/issues/6) 正在实施，[#7](https://github.com/Leoyyc1121/DevCheck/issues/7) 已完成独立检查和 PR 复核，M4 和 M5 等待各自的前一阶段验收。
 
 1. 仓库负责人进入 [Settings → Collaborators](https://github.com/Leoyyc1121/DevCheck/settings/access)，用 **Add people** 邀请组员。组员接受邀请后，可领取 Issue 和推送工作分支。
 2. 组员打开 [可领取的 Issue](https://github.com/Leoyyc1121/DevCheck/issues?q=is%3Aissue%20is%3Aopen%20label%3Aready)，按自己的 `part1`–`part4` 标签筛选，在 **Assignees** 选自己，再从 `main` 创建 `feature/dev-xxx-short-name` 分支。
@@ -643,7 +643,7 @@ M4已具备最终真实变更功能、来源验证与历史数据，效果评估
 
 **完成变更报告界面与全产品异常体验**
 
-- 状态：REVIEW（独立检查已通过，待 part2 复核和 M3 真实联调）
+- 状态：VERIFIED（PR #20 代码与独立检查通过，待 part2 人工复核与 M3 真实联调）
 - 执行者：领取成员，可使用 AI 实施与验证
 - 实施人：`part1`。复核人：`part2`。
 - Milestone：M3
@@ -717,11 +717,11 @@ M4测试和真实模型评估面对完整UI与业务流程；无需先补图形�
 ### 真实完成记录
 
 - 实际改动：在同一工作台接入 Git 基准比较、来源导航和变更报告。启动器支持已运行的环回后端，切换目标清理旧状态。
-- 实际检查与结果：2026-12-14，常规 45 项、图形 5 项、启动器 6 项均通过。图形测试另复跑 5 项通过。见[命令、输出、截图与限制](../evidence/M3/DEV-008/verification.md)。
+- 实际检查与结果：2026-12-14，PR 复核修正后常规 47 项、图形 6 项、启动器 6 项均通过。见[命令、输出、截图与限制](../evidence/M3/DEV-008/verification.md)。
 - entryGate与输入检查：M2 已放行，核对主线 1519282 上的 DEV-004/005 验收流程、DEV-006 Git 引擎及 0.3 样本。
 - AC满足情况：覆盖本包列出的十项 AC 的桌面职责。AC-17 的真实持久化、AC-22 的跨组件演示和真实模型场景需 M3 复测。
-- 真实commit/PR：[e3c9cd6](https://github.com/Leoyyc1121/DevCheck/commit/e3c9cd6be80d59179ca7f42ed4b57d6e479a2612) · [补丁](../evidence/M3/DEV-008/e3c9cd6.patch) · [PR #20](https://github.com/Leoyyc1121/DevCheck/pull/20)
-- 人工复核与Milestone接受：待 part2 复核，待 M3 集成验收。
+- 真实commit/PR：[e3c9cd6](https://github.com/Leoyyc1121/DevCheck/commit/e3c9cd6be80d59179ca7f42ed4b57d6e479a2612) · [补丁](../evidence/M3/DEV-008/e3c9cd6.patch) · [复核修正 af145c6](https://github.com/Leoyyc1121/DevCheck/commit/af145c6c129dbe3b5f63f28954d9f14f4c34371b) · [修正补丁](../evidence/M3/DEV-008/af145c6.patch) · [PR #20](https://github.com/Leoyyc1121/DevCheck/pull/20)
+- 人工复核与Milestone接受：负责人指示完成复核并合并，已完成 [Codex 复核](../evidence/M3/DEV-008/verification.md#pr-复核)。part2 人工复核与 M3 集成验收尚未记录。
 - 遗留问题：需与 DEV-007 同版本验证真实建议、历史重启和异常场景。容器部署归 DEV-010。
 
 ## DEV-009

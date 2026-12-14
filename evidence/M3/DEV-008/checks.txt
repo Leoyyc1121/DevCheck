@@ -104,3 +104,67 @@ UI nav7 => 请先创建或恢复项目
 UI connect => 服务不可用，请启动目标服务后重试连接
 UI clearModelKey => 密钥仅在本次客户端会话中使用
 UI backToProject => 密钥仅在本次客户端会话中使用
+
+PR #20 review | 2026-12-14 | Asia/Shanghai | revision af145c6c129dbe3b5f63f28954d9f14f4c34371b
+Base 1519282 / PR before review 90d80f5. The initial failing group uses the new checks against the original production code.
+Test environment and sanitization as above. No external provider.
+
+reviewBefore
+> .\mvnw.cmd -B -ntp -pl devcheck-desktop -am test "-Dtest=ApiTest#requireOneRealModeOnEverySuccessfulResponse,ChangeReportTest#malformedHistoryEntryDoesNotHideOtherReports,WorkbenchIT#changeWorkbench" "-Dsurefire.failIfNoSpecifiedTests=false"
+[ERROR] Tests run: 1, Failures: 1, Errors: 0, Skipped: 0, Time elapsed: 1.217 s <<< FAILURE! -- in edu.devcheck.desktop.ApiTest
+[ERROR] Tests run: 1, Failures: 0, Errors: 1, Skipped: 0, Time elapsed: 0.153 s <<< FAILURE! -- in edu.devcheck.desktop.ChangeReportTest
+[ERROR] Tests run: 1, Failures: 1, Errors: 0, Skipped: 0, Time elapsed: 19.09 s <<< FAILURE! -- in edu.devcheck.desktop.WorkbenchIT
+[ERROR] Tests run: 3, Failures: 2, Errors: 1, Skipped: 0
+[INFO] BUILD FAILURE
+[INFO] Total time:  30.922 s
+[INFO] Finished at: 2026-12-14T19:57:37+08:00
+Exit 1
+
+reviewFocused
+> .\mvnw.cmd -B -ntp -pl devcheck-desktop -am test "-Dtest=ApiTest#requireOneRealModeOnEverySuccessfulResponse,ChangeReportTest#malformedHistoryEntryDoesNotHideOtherReports,WorkbenchIT#changeWorkbench" "-Dsurefire.failIfNoSpecifiedTests=false"
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.925 s -- in edu.devcheck.desktop.ApiTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.206 s -- in edu.devcheck.desktop.ChangeReportTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 35.90 s -- in edu.devcheck.desktop.WorkbenchIT
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+[INFO] Total time:  48.696 s
+[INFO] Finished at: 2026-12-14T19:59:23+08:00
+Exit 0
+
+reviewUnit
+> .\mvnw.cmd -B -ntp -pl devcheck-desktop -am test
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.684 s -- in edu.devcheck.contracts.ChangeContract03Test
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.024 s -- in edu.devcheck.contracts.ContentHashesTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.883 s -- in edu.devcheck.contracts.ContractSmokeTest
+[INFO] Tests run: 12, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 9, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 121.1 s -- in edu.devcheck.local.GitFactsTest
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 41.18 s -- in edu.devcheck.local.WorkspaceTest
+[INFO] Tests run: 17, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.809 s -- in edu.devcheck.desktop.ApiTest
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 24.00 s -- in edu.devcheck.desktop.ChangeReportTest
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.067 s -- in edu.devcheck.desktop.ModelProbeTest
+[INFO] Tests run: 18, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+[INFO] Total time:  03:24 min
+[INFO] Finished at: 2026-12-14T20:01:54+08:00
+Exit 0
+
+reviewGui
+> .\mvnw.cmd -B -ntp -pl devcheck-desktop -am test "-Dtest=WorkbenchIT" "-Dsurefire.failIfNoSpecifiedTests=false"
+External HTTP peer: cancelled=0, stale=0, approved=1 POST; archived facts retained
+HTTP test peer order B,A / final report-B / project A state cleared
+[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 76.08 s -- in edu.devcheck.desktop.WorkbenchIT
+[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+[INFO] Total time:  01:26 min
+[INFO] Finished at: 2026-12-14T20:01:27+08:00
+Exit 0
+
+reviewLauncher
+> .\mvnw.cmd -B -ntp -pl devcheck-it -am test "-Dtest=DevCheckLauncherTest" "-Dsurefire.failIfNoSpecifiedTests=false"
+[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 5.080 s -- in edu.devcheck.it.env.DevCheckLauncherTest
+[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+[INFO] Total time:  11.322 s
+[INFO] Finished at: 2026-12-14T20:00:15+08:00
+Exit 0
