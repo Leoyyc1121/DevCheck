@@ -59,3 +59,22 @@ JAVA_HOME=/Library/Java/JavaVirtualMachines/jdk-25.jdk/Contents/Home \
   - 配合 `devcheck-contracts` `FixtureServer`（请求头 `X-DevCheck-Fixture`）重放冻结的 `0.3` 响应场景：
     - `GET /api/projects/{projectId}/change-reports`：`success`（默认，`AVAILABLE`）、`empty`（`NOT_REQUESTED`）、`degraded`（`UNAVAILABLE`）、`legacy`（`0.2` 历史兼容）
     - `GET /api/jobs/{jobId}`：`change` / `changeSuccess`、`changeEmpty`、`changeDegraded`、`changeLegacy`、`changeQueued`、`changeTimeout`
+
+## M3 同一批事实重放
+
+从仓库根目录执行 `./mvnw -pl devcheck-contracts test-compile exec:java`，Windows 用 `.\mvnw.cmd`。另开终端请求本机 18080 端口。两条路径都设置同一 `X-DevCheck-Fixture` 请求头，每次响应应有 `X-DevCheck-Mode: FIXTURE`。
+
+~~~powershell
+$base = 'http://127.0.0.1:18080/api'
+foreach ($case in 'gitSuccess','gitEmpty','gitDegraded','gitLegacy') {
+    $headers = @{'X-DevCheck-Fixture' = $case}
+    $job = Invoke-RestMethod -Uri "$base/jobs/job-$case" -Headers $headers
+    $list = Invoke-RestMethod -Uri "$base/projects/project-demo/change-reports" -Headers $headers
+    if (($job.changeReport | ConvertTo-Json -Depth 20 -Compress) -ne ($list[0] | ConvertTo-Json -Depth 20 -Compress)) {
+        throw "Inconsistent report for $case"
+    }
+    Write-Output "$case $($job.status) $($job.changeReport.reportId)"
+}
+~~~
+
+gitSuccess 的建议是固定示例，引用 LegacyCoupon 重命名和 CouponCheckout 的导入。gitEmpty 读取空请求。gitDegraded 保留真实 Git 事实，建议为空。gitLegacy 移除归档来源、AC 引用和建议状态，页面应标注不可定位。原有的简化场景保留供旧版兼容测试使用。绑定由 `ChangeContract03Test.archivedGitRequestsAndHttpJobAndHistoryAgree` 校验。

@@ -1,8 +1,8 @@
 # DevCheck | 软件交付前验收与变更助手
 
-DevCheck 面向交付 Java/Maven 项目的开发者。用户录入验收条件并选取源码，AI 起草 JUnit 5 测试，用户审核后在本机运行。软件根据真实测试报告判定通过、失败或缺少证据。用户也能比较 Git 基准分支和当前工作区，查看改动、可能影响及验证建议。
+DevCheck 面向交付 Java/Maven 项目的开发者。用户录入验收条件并选取源码，AI 起草 JUnit 5 测试，用户审核后在本机运行。软件根据真实测试报告判定通过、失败或缺少证据。Git 引擎已可分析工作区变化和一跳影响。M3 将接入变更建议服务和桌面报告。
 
-需求分析和设计由项目负责人完成。[DEV-002 后端](https://github.com/Leoyyc1121/DevCheck/issues/1) 和 [DEV-003 桌面](https://github.com/Leoyyc1121/DevCheck/issues/2) 已合入主分支。见 [M1 集成验收](evidence/M1/acceptance.md) 和 [跨模块契约 0.2](docs/design.md#跨模块契约-02)。其余 Issue 按 [Milestone](https://github.com/Leoyyc1121/DevCheck/milestones) 验收结果开工。
+需求分析和设计由项目负责人完成。[M1 验收](evidence/M1/acceptance.md)和 [M2 验收](evidence/M2/acceptance.md)已通过。变更契约已扩展为 [0.3](docs/design.md#变更契约交接)，保留 0.2 历史兼容。
 
 | 文档 | 内容 |
 | --- | --- |
@@ -11,15 +11,14 @@ DevCheck 面向交付 Java/Maven 项目的开发者。用户录入验收条件�
 | [tasks.md](docs/tasks.md) | 11 个实施 Issue、5 个 Milestone 与发布/领取规则 |
 | [decisions.md](docs/decisions.md) | 五阶段 AI4SE 以及发布前工作和各 Issue 的对话摘要 |
 
-## M2 分工
+## M3 分工
 
-[M1 已通过](evidence/M1/acceptance.md)。以下三个工作包可独立开发，[DEV-006 已通过独立复测](evidence/M2/DEV-006/verification.md#pr-14-修正复核)。`part1` 负责复核 #4，并在三项合并后组织同一版本的[集成验收](docs/tasks.md#m2)。
+两个任务可以并行开始。先读 [M2 交接](evidence/M2/acceptance.md#m3-交接)，再用[同一组 Git 事实与 HTTP 样例](fixtures/git/README.md#m3-同一批事实重放)分别验证。
 
-| Issue | 实施 / 复核 | 交接结果 |
+| Issue | 实施 / 复核 | 交付目标 |
 | --- | --- | --- |
-| [#3 模型与草稿](https://github.com/Leoyyc1121/DevCheck/issues/3) | part3 / part4 | 客户端授权、真实后端草稿、合规解释与失败回退 |
-| [#4 验收引擎](https://github.com/Leoyyc1121/DevCheck/issues/4) | part4 / part1 | 真实 Surefire XML、逐条判定、版本与历史证据 |
-| [#5 Git 事实](https://github.com/Leoyyc1121/DevCheck/issues/5) | part2 / part3 | 净变化、一跳影响和 M3 前后端共用的契约与样本 |
+| [#6 · DEV-007](https://github.com/Leoyyc1121/DevCheck/issues/6) | part3 / part4 | 变更分析后端、来源校验、建议、历史和评估样本 |
+| [#7 · DEV-008](https://github.com/Leoyyc1121/DevCheck/issues/7) | part1 / part2 | 变更报告、来源导航、异常体验和桌面联调 |
 
 按 [领取说明](docs/tasks.md#发布与领取) 从最新 `main` 建分支，先核对[后续实施约定](docs/design.md#后续实施约定)。下文描述当前可用功能。各 Issue 中待新增的检查入口随对应实现交付。
 
@@ -33,7 +32,7 @@ DevCheck 面向交付 Java/Maven 项目的开发者。用户录入验收条件�
 | macOS | 双击 [Start-DevCheck.command](Start-DevCheck.command)，或在终端执行 `sh ./Start-DevCheck.command` |
 | Linux | 执行 `./Start-DevCheck.command`。从 ZIP 解压后如丢失执行权限，用 `sh ./Start-DevCheck.command` |
 
-启动器会查找 JDK。如果未找到，设置 `JAVA_HOME` 指向 JDK 根目录。启动期间保留终端，等窗口右上角出现 **REAL · 本机服务** 和项目数量。点击「浏览目录」选择自己的单模块 Maven 项目，填写名称并点「创建并进入」。已有项目用「恢复项目」。不需要 demo 或样例服务。M2 尚未实现的处理器仍会明确提示不可用。
+启动器会查找 JDK。如果未找到，设置 `JAVA_HOME` 指向 JDK 根目录。启动期间保留终端，等窗口右上角出现 **REAL · 本机服务** 和项目数量。点击「浏览目录」选择自己的单模块 Maven 项目，填写名称并点「创建并进入」。已有项目用「恢复项目」。不需要 demo 或样例服务。真实变更建议和桌面报告将在 M3 接入。
 
 Windows 启动器由[源码](devcheck-desktop/windows/DevCheck.cs)在本机编译，需要 .NET Framework 4.x 的 C# 编译器。EXE 与脚本共用同一套 JDK、数据库和项目配置，留在仓库根目录即可。可以发送快捷方式到桌面。下载源码后或启动器源码更新后重新生成，无需提交二进制文件。
 
@@ -55,7 +54,7 @@ Windows 启动器由[源码](devcheck-desktop/windows/DevCheck.cs)在本机编�
 
 使用后端密钥时，通过一键入口或 `devcheck-it/scripts/dev-env.sh` 启动。脚本在构建时移除模型配置，构建完成后单独启动后端。请勿把 Key 写进命令、项目文件或全局环境。手动运行 `mvnw` 的终端应当不含密钥。
 
-草稿保留 `REVIEW_REQUIRED`，检查代码和目标路径后再决定是否写入。[测试记录](evidence/M2/DEV-004/verification.md)包含本机 HTTP 替身回归、两种授权方式的真实 DeepSeek 草稿生成和固定判定解释。与验收引擎的联调由 M2 单独验证。
+草稿保留 `REVIEW_REQUIRED`，检查代码和目标路径后再决定是否写入。[测试记录](evidence/M2/DEV-004/verification.md)包含本机 HTTP 替身回归、两种授权方式的真实 DeepSeek 草稿生成和固定判定解释。同一套件的三态、重启历史与模型解释见 [M2 验收](evidence/M2/acceptance.md#真实桌面验收)。
 
 草稿必须包含与路径、包名和文件名相符的 Java 21 测试类和 JUnit 5 测试方法。收到 `INVALID_DRAFT` 时，本次草稿不会保存或写入。静态检查无法保证能编译或满足需求，批准前请核对断言和副作用。可选的报告解释共用 25 秒，超时的条件保留程序判定与说明。上传超时后客户端按运行编号查一次已有报告，不自动重发。
 

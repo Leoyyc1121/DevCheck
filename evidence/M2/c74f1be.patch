@@ -1,0 +1,90 @@
+commit c74f1be92a4cd951a0f6e90a457559b82ef22f9c
+Author:     Leoyyc1121 <redacted>
+AuthorDate: Mon Dec 14 18:48:43 2026 +0800
+Commit:     Leoyyc1121 <redacted>
+CommitDate: Mon Dec 14 18:48:43 2026 +0800
+
+    Preserve submitted criterion order on normal and concurrent run replays
+---
+ .../server/repository/TestRunRepository.java       | 45 ++++++++++++----------
+ .../edu/devcheck/server/RunEvidenceFlowTest.java   | 19 +++++++++
+ 2 files changed, 43 insertions(+), 21 deletions(-)
+
+diff --git a/devcheck-server/src/main/java/edu/devcheck/server/repository/TestRunRepository.java b/devcheck-server/src/main/java/edu/devcheck/server/repository/TestRunRepository.java
+index b47f7c5..dce4c28 100644
+--- a/devcheck-server/src/main/java/edu/devcheck/server/repository/TestRunRepository.java
++++ b/devcheck-server/src/main/java/edu/devcheck/server/repository/TestRunRepository.java
+@@ -26,0 +27 @@ import jakarta.inject.Inject;
++import jakarta.persistence.EntityManager;
+@@ -31,0 +33,2 @@ import java.util.ArrayList;
++import java.util.Comparator;
++import java.util.HashMap;
+@@ -112,11 +115,2 @@ public class TestRunRepository {
+-                List<AcceptanceReportDto> existing = em.createQuery(
+-                                "SELECT r FROM AcceptanceReportEntity r WHERE r.projectId = :pid AND r.runId = :rid "
+-                                        + "ORDER BY r.createdAt ASC, r.acId ASC, r.acRevision ASC",
+-                                AcceptanceReportEntity.class)
+-                        .setParameter("pid", projectId)
+-                        .setParameter("rid", input.runId())
+-                        .getResultList()
+-                        .stream()
+-                        .map(AcceptanceReportRepository::toAcceptanceReportDto)
+-                        .toList();
+-                return new ValidatedRunContext(existing, null, null, null, null);
++                var existing = replayReports(em, projectId, input);
++            return new ValidatedRunContext(existing, null, null, null, null);
+@@ -196,10 +190 @@ public class TestRunRepository {
+-                return em.createQuery(
+-                                "SELECT r FROM AcceptanceReportEntity r WHERE r.projectId = :pid AND r.runId = :rid "
+-                                        + "ORDER BY r.createdAt ASC, r.acId ASC, r.acRevision ASC",
+-                                AcceptanceReportEntity.class)
+-                        .setParameter("pid", projectId)
+-                        .setParameter("rid", input.runId())
+-                        .getResultList()
+-                        .stream()
+-                        .map(AcceptanceReportRepository::toAcceptanceReportDto)
+-                        .toList();
++                return replayReports(em, projectId, input);
+@@ -289,0 +275,18 @@ public class TestRunRepository {
++    private static List<AcceptanceReportDto> replayReports(EntityManager em, String projectId, TestRunDto input) {
++        // Fingerprint equality guarantees the original order. Database timestamps can tie.
++        record CriterionKey(String acId, int revision) {}
++        var order = new HashMap<CriterionKey, Integer>();
++        int index = 0;
++        for (var ref : input.criteria()) {
++            order.put(new CriterionKey(ref.acId(), ref.revision()), index++);
++        }
++        return em.createQuery("SELECT r FROM AcceptanceReportEntity r WHERE r.projectId = :pid AND r.runId = :rid",
++                        AcceptanceReportEntity.class)
++                .setParameter("pid", projectId)
++                .setParameter("rid", input.runId())
++                .getResultList().stream()
++                .map(AcceptanceReportRepository::toAcceptanceReportDto)
++                .sorted(Comparator.comparingInt(r -> order.get(new CriterionKey(r.acId(), r.revision()))))
++                .toList();
++    }
++
+diff --git a/devcheck-server/src/test/java/edu/devcheck/server/RunEvidenceFlowTest.java b/devcheck-server/src/test/java/edu/devcheck/server/RunEvidenceFlowTest.java
+index 24444de..0f226c5 100644
+--- a/devcheck-server/src/test/java/edu/devcheck/server/RunEvidenceFlowTest.java
++++ b/devcheck-server/src/test/java/edu/devcheck/server/RunEvidenceFlowTest.java
+@@ -212,0 +213,19 @@ class RunEvidenceFlowTest {
++    @Test
++    void replayPreservesRequestOrderEvenWhenAllDatabaseTimestampsTie() {
++        try (var stack = TestServerStack.create("replay_order_" + UUID.randomUUID())) {
++            var seed = seedProject(stack);
++            var request = run("run-order", seed.snapshotId(), 0, true,
++                    refs("AC-PASS", "AC-NONE", "AC-FAIL"), null, null,
++                    List.of(report("target/surefire-reports/TEST-demo.PriceTest.xml", reportXml(null, pass("ok")))));
++            var first = stack.testRunRepository.submitRun(seed.projectId(), request);
++            assertEquals(List.of("AC-PASS", "AC-NONE", "AC-FAIL"),
++                    first.stream().map(AcceptanceReportDto::acId).toList());
++            int changed = stack.txRunner.inNewTx(em -> em.createQuery(
++                    "UPDATE AcceptanceReportEntity r SET r.createdAt = :stamp WHERE r.runId = :rid")
++                    .setParameter("stamp", Instant.parse("2026-01-01T00:00:00Z"))
++                    .setParameter("rid", request.runId()).executeUpdate());
++            assertEquals(3, changed);
++            assertEquals(first, stack.testRunRepository.submitRun(seed.projectId(), request));
++        }
++    }
++

@@ -4,7 +4,7 @@
 
 ## 阶段开工规则
 
-[M1 已验收](../evidence/M1/acceptance.md)，M2 三个 Issue 可独立开发，领取情况以 GitHub 为准。后续阶段按同一规则放行。判断条件是上阶段**完整关口通过**，包含代码、契约、真实集成、测试替身、环境与下阶段交付检查，不能只看Issue已合并。
+[M1](../evidence/M1/acceptance.md) 和 [M2](../evidence/M2/acceptance.md) 已通过。M3 的 DEV-007 与 DEV-008 可以并行领取，实际状态以 GitHub 为准。后续阶段在上一阶段的代码、契约、真实联调与交接检查全部通过后开放。
 
 同阶段没有Issue之间的启动或独立检查依赖。AI可在单个工作包内顺序实施多项子步骤，不再为每个小步骤建Issue。独立开发可用前阶段已交付的固定契约/测试替身；真实功能验收必须接入真实组件，不能用替身替代。
 
@@ -24,7 +24,7 @@
 
 ## 发布与领取
 
-基座已推送到公开的 [GitHub 仓库](https://github.com/Leoyyc1121/DevCheck)。11 个实施任务已挂入 [M1–M5](https://github.com/Leoyyc1121/DevCheck/milestones)。M1 的 DEV-002 和 DEV-003 均已合并。[M1 集成验收](../evidence/M1/acceptance.md)已通过。M2 的 [#3](https://github.com/Leoyyc1121/DevCheck/issues/3)、[#4](https://github.com/Leoyyc1121/DevCheck/issues/4)、[#5](https://github.com/Leoyyc1121/DevCheck/issues/5) 以各自的 PR 和验证记录为准，M3–M5 继续等待各自前一阶段验收。
+基座已推送到公开的 [GitHub 仓库](https://github.com/Leoyyc1121/DevCheck)。11 个实施任务已挂入 [M1–M5](https://github.com/Leoyyc1121/DevCheck/milestones)。M1 的 DEV-002 和 DEV-003 均已合并。[M1 集成验收](../evidence/M1/acceptance.md)已通过。[M2 集成验收](../evidence/M2/acceptance.md)已通过。M3 的 [#6](https://github.com/Leoyyc1121/DevCheck/issues/6) 与 [#7](https://github.com/Leoyyc1121/DevCheck/issues/7) 可领取，M4 和 M5 等待各自的前一阶段验收。
 
 1. 仓库负责人进入 [Settings → Collaborators](https://github.com/Leoyyc1121/DevCheck/settings/access)，用 **Add people** 邀请组员。组员接受邀请后，可领取 Issue 和推送工作分支。
 2. 组员打开 [可领取的 Issue](https://github.com/Leoyyc1121/DevCheck/issues?q=is%3Aissue%20is%3Aopen%20label%3Aready)，按自己的 `part1`–`part4` 标签筛选，在 **Assignees** 选自己，再从 `main` 创建 `feature/dev-xxx-short-name` 分支。
@@ -97,23 +97,23 @@ M1 验收记录保留当时的分工。自 M2 领取起，DEV-006 调整为 `par
 
 **真实验收闭环与Git事实**
 
-工作包为 [DEV-004](#dev-004)、[DEV-005](#dev-005)、[DEV-006](#dev-006)。M1 验收通过后开始。
+工作包为 [DEV-004](#dev-004)、[DEV-005](#dev-005)、[DEV-006](#dev-006)。[候选版本 62a0f40 验收通过](../evidence/M2/acceptance.md)。负责人亲自完成桌面确认并审阅结果，授权本轮由本人替代原定的 part3 Git 复核与 part4 模型复核。
 
-- [ ] `part1` 组织同一候选版本验收。用可外发的单模块项目，从客户端授权、选 AC 与源码，到真实后端返回待审草稿。核对拒绝无副作用，再人工批准、确认映射、运行 Maven 和上传 XML。仅连接检查 200 不能过关。
-- [ ] 同一轮用 AC、映射版本、快照、测试摘要、runId、XML 和数据库对应证明三态。覆盖失败加缺项、重复 key、空映射、跳过、坏旧报告、编译失败、超时及运行中改动。解释不可用或声称假通过时仍能查到原判定。
-- [ ] 对照处理器已注册与显式缺失两种部署，分别检查草稿、运行、重启和历史。验证环境授权与会话授权互不串用，密钥不进入存储、日志、截图或 Maven。
-- [ ] `part2` 交付固定 SHA 至工作树的净变化、四层来源和一跳影响，`part3` 复核。用临时仓库重建并核对跳过、抵消、删除与重命名。
+- [x] `part1` 组织同一候选版本验收。用可外发的单模块项目，从客户端授权、选 AC 与源码，到真实后端返回待审草稿。核对拒绝无副作用，再人工批准、确认映射、运行 Maven 和上传 XML。仅连接检查 200 不能过关。
+- [x] 同一轮用 AC、映射版本、快照、测试摘要、runId、XML 和数据库对应证明三态。覆盖失败加缺项、重复 key、空映射、跳过、坏旧报告、编译失败、超时及运行中改动。解释不可用或声称假通过时仍能查到原判定。
+- [x] 对照处理器已注册与显式缺失两种部署，分别检查草稿、运行、重启和历史。验证环境授权与会话授权互不串用，密钥不进入存储、日志、截图或 Maven。
+- [x] `part2` 交付固定 SHA 至工作树的净变化、四层来源和一跳影响，本次由负责人复核。用临时仓库重建并核对跳过、抵消、删除与重命名。
 
 下一阶段就绪条件
 
-- [ ] DEV-007 可直接使用真实 Git 请求、0.3 契约、模型授权、作业和历史存储。记录文件路径、样本摘要和可运行命令。
-- [ ] DEV-008 可用同一批事实和 HTTP 替身重放成功、空、降级及旧版历史。两包均能独立测试，才放行 M3。
+- [x] DEV-007 可直接使用真实 Git 请求、0.3 契约、模型授权、作业和历史存储。记录文件路径、样本摘要和可运行命令。
+- [x] DEV-008 可用同一批事实和 HTTP 替身重放成功、空、降级及旧版历史。两包均能独立测试，才放行 M3。
 
 ### M3
 
 **完整变更报告与产品体验**
 
-工作包为 [DEV-007](#dev-007)、[DEV-008](#dev-008)。M2 验收通过后开始。
+工作包为 [DEV-007](#dev-007)、[DEV-008](#dev-008)。[M2 已通过](../evidence/M2/acceptance.md#m3-交接)，两个工作包可以并行开工。
 
 - [ ] 将 M2 样本接到真实 Git、模型、REST、数据库和 JavaFX。验证四层变化、空差异、非法分支、来源导航、历史与重启。拒绝越界引用，建议服务故障时仍能读到事实和原因。
 - [ ] 验证两个流程中的过期、取消、重试、超时和切换项目。旧请求晚到不覆盖新项目。最小窗口可操作，指定非默认服务时不启动第二套后端。
@@ -309,7 +309,7 @@ M2已有完整调用界面、人工审核/映射、真实本地执行与报告�
 
 **完成真实模型接入、测试草稿与合规解释**
 
-- 状态：VERIFIED（独立技术验证已完成，part4 人工复核及 M2 集成验收待办）
+- 状态：VERIFIED（独立验证、负责人复核与 M2 集成已通过）
 - 执行者：领取成员，可使用 AI 实施与验证
 - 实施人：`part3`。复核人：`part4`。
 - Milestone：M2
@@ -344,7 +344,7 @@ M1通过；作业SPI/仓储、M1 桌面入口及本地执行已存在；证据�
 
 ### 完成条件
 
-以下勾选汇总本包的[分项证据](../evidence/M2/DEV-004/verification.md#合并后修正复核)。真实模型记录来自 `39e54a9`，本轮修正用本地模型替身、一键启动和合成凭据复测。同一候选版本的全流程由 M2 另验。
+以下勾选汇总本包的[分项证据](../evidence/M2/DEV-004/verification.md#合并后修正复核)。真实模型记录来自 `39e54a9`，本轮修正用本地模型替身、一键启动和合成凭据复测。同一候选版本的全流程见 [M2 集成](../evidence/M2/acceptance.md)。
 
 - [x] 实现真实 HTTP ModelClient 和可脚本化 Fake。分开解析供应商响应与业务 JSON，按明确选择使用会话授权或后端环境配置，限制超时、并发和长度。
 - [x] 单AC+选定源码片段生成JUnit 5测试草稿；严格校验字段、类型、枚举、AC/快照、路径和本次发送的sourceRefs；合法草稿仍REVIEW_REQUIRED。
@@ -385,14 +385,14 @@ DEV-007 可复用模型授权、真实和 Fake 客户端、输出校验及有界
 
 - [实现 05998b6](../evidence/M2/DEV-004/05998b6.patch) 已接入模型客户端、单次授权、草稿与受限解释。M1 输入和交接已核对。
 - [验证记录](../evidence/M2/DEV-004/verification.md) 记录了 50 项常规测试、9 项集成测试及独立图形回归。另用真实 DeepSeek 验证了两种授权的草稿生成和固定判定解释。
-- [PR #15](https://github.com/Leoyyc1121/DevCheck/pull/15) 和[真实验证 PR #16](https://github.com/Leoyyc1121/DevCheck/pull/16) 已合并，Issue #3 已关闭。part4 人工复核和 M2 集成验收待完成。
+- [PR #15](https://github.com/Leoyyc1121/DevCheck/pull/15) 和[真实验证 PR #16](https://github.com/Leoyyc1121/DevCheck/pull/16) 已合并，Issue #3 已关闭。本轮采用负责人复核，见 [M2 决定](../evidence/M2/acceptance.md)。
 - [修正 506d215](../evidence/M2/DEV-004/506d215.patch) 隔离构建凭据、解析草稿语法、限制整次解释时间并支持按 runId 恢复。Windows 复核通过 72 项常规测试、9 项后端集成测试和 3 项 JavaFX 回归，另验一键连接。
 
 ## DEV-005
 
 **完成真实测试证据解析与确定性验收引擎**
 
-- 状态：VERIFIED（PR #18 独立技术复核通过，M2 集成验收待办）
+- 状态：VERIFIED（PR #18 独立复核与 M2 集成已通过）
 - 执行者：领取成员，可使用 AI 实施与验证
 - 实施人：`part4`。复核人：`part1`。
 - Milestone：M2
@@ -432,7 +432,7 @@ M1通过；真实Runner、报告存储、映射与桌面入口已存在；解释
 - [x] 按约定顺序区分无效运行、明确失败、证据不全和全部通过。旧快照不计为当前结论，历史保留原值和原因。
 - [x] 实现原始报告上传后的服务端重算、持久化和报告查询。先提交确定性状态，再按固定接口给解释 Provider；缺失、超时或返回非法引用时提供确定性文案。保留相同 runId 的幂等结果，状态与证据不受模型回复影响。
 - [x] 故障与修复demo由独立oracle确认：同一回归测试先失败后通过；针对单包的真实REST/DB/Runner检查可使用固定草稿及解释替身。
-- [ ] M2 集成关口另验真实 AI → 桌面 → Maven → 证据闭环。这项不作为 DEV-005 独立检查的前置。
+- [x] [M2 集成](../evidence/M2/acceptance.md#真实桌面验收)已验证真实 AI → 桌面 → Maven → 证据闭环及真实模型解释。
 - [x] 用同一次真实运行给出 VERIFIED、FAILED、NEEDS_EVIDENCE 三种结果，逐条附原 XML、映射版本、精确 key、证据 ID 和原因。无关失败不能推翻已完整通过的 AC。
 - [x] 表驱动复测明确失败加缺项、重复 key、只跳过、相似名称、参数化测试、过期 XML、摘要被改及未完成运行。可信失败加缺项判 FAILED，重复 key 本身不能证明成败。
 - [x] 补 `EvidenceFlowIT` 及 `DevCheckPlatformIT`、`WorkbenchIT` 的 `/runs` 分支。查库验证同 runId 同内容重放只取原报告，冲突 409，回滚无半条证据，解释异常不改状态、不重复调用。
@@ -469,13 +469,13 @@ M3/M4已能获得不可被模型覆盖的真实AC状态、证据与历史；M2�
 - entryGate与输入检查：[M1 交接](../evidence/M1/acceptance.md#m2-交接)已通过（基线 `main` `9176128`），仓储、`RunEvaluationHandler`、`MavenRunner` 与真实 XML 样本均可用；本包不依赖 `DEV-004` 独立完成。
 - AC满足情况：`AC-04`、`AC-10`、`AC-11`、`AC-12`、`AC-13`、`AC-22` 的 DEV-005 部分全部实测通过（详见验证记录判定用例对照表）；`AC-22` 的完整桌面闭环列入 M2/M3 关口。
 - [PR #18](https://github.com/Leoyyc1121/DevCheck/pull/18) 保留组员[实现 2787fec](../evidence/M2/DEV-005/2787fec.patch)及两次证据提交，追加[修正 fcf105c](../evidence/M2/DEV-005/fcf105c.patch)。[Windows 复核与 XML 对照](../evidence/M2/DEV-005/verification.md#pr-18-修正复核)记录 117 项常规、12 项集成、3 项 JavaFX 测试通过。
-- 项目负责人授权修正和合并。AI 协助的技术验证与成员本人复核分开记录。M2 的真实模型和桌面全流程验收另行组织。
+- 项目负责人授权修正和合并。AI 协助的技术验证与成员本人复核分开记录。真实联调与放行见 [M2 验收](../evidence/M2/acceptance.md)。
 
 ## DEV-006
 
 **完成 Git 工作区差异与可追溯影响事实引擎**
 
-- 状态：VERIFIED（PR #14 复核修正后独立验证通过，M2 集成待验收）
+- 状态：VERIFIED（PR #14 独立复核与 M2 集成已通过）
 - 执行者：领取成员，可使用 AI 实施与验证
 - 实施人：`part2`。复核人：`part3`。
 - Milestone：M2
@@ -552,19 +552,19 @@ M3的变更建议后端与桌面报告页可同时使用真实差异引擎、固
 - M3交接样本与摘要：[fixtures/git/README.md](../fixtures/git/README.md)（`59437882a6ae8386e3a386ef120240b332eb9422e8bf8aa81bde3ea757a579e2`）、[fixtures/git/expected-oracle.json](../fixtures/git/expected-oracle.json)（`caf4217de3f3c4e3d7afe92f0e07fa4b8623d8b2dd622a6780a52d18db4a85db`）、[fixtures/git/change-job-request.json](../fixtures/git/change-job-request.json)（`1f73b2227604a0c7957cbb15a1ad8fa6bd82905ad3486c6f38c1f3659bccc152`，`baselineCommitSha = aa6401324ab023dd5d74d8faa2da1712fc9806b0`，`workingTreeSnapshotId = 8515e6fdc4e687118f3aadd1ce4a79bb27722289a07b6e8591e70581c5423c9b`）、[fixtures/git/empty-change-job-request.json](../fixtures/git/empty-change-job-request.json)（`5bf18058f6c3fc660975649faba2501ab1cf168e0a52a12448e193ac4aec1fd0`，`workingTreeSnapshotId = 3bfeedaaa5a30913b0ccb8ccdd77fb94a3525e8d0eca7464b123e07d292e6699`）及 `http-fixtures.json` 冻结的 `success`/`empty`/`degraded`/`legacy`（含 `GET /jobs/{jobId}` 对应 `change*` 场景）均已就绪，供 `DEV-007` 与 `DEV-008` 直接调用。
 - AC满足情况：`AC-02`、`AC-14`、`AC-15`、`AC-16` 在 `DEV-006` 本地 Git 四层差异引擎、1-hop Java 静态影响分析及 `0.3` 契约/替身范围内全部实测通过；服务端变更建议处理器与持久化（`DEV-007`）、JavaFX 变更报告界面与导航（`DEV-008`）按计划在 M3 接入验收。
 - 真实commit/PR：[PR #14](https://github.com/Leoyyc1121/DevCheck/pull/14) 关联 #5，保留 part2 实现 `44b462f` 及证据 `02e03b2`，追加修正 `93fcd34`。见[原实现补丁](../evidence/M2/DEV-006/44b462f.patch)和[修正补丁](../evidence/M2/DEV-006/93fcd34.patch)。
-- 人工复核与Milestone接受：项目负责人授权修正后合并。Codex 完成独立技术复核，未代记 part3 人工审核。M2 集成由 part1 另行组织。
+- 人工复核与Milestone接受：项目负责人授权修正后合并。Codex 完成独立技术复核，未代记 part3 人工审核。后续阶段决定见 [M2 验收](../evidence/M2/acceptance.md)。
 - 遗留问题：本次复现的三个缺陷已修正。DEV-007 的真实变更建议服务和 DEV-008 的桌面报告页仍由 M3 实施。
 
 ## DEV-007
 
 **完成变更分析后端、来源约束与验证建议**
 
-- 状态：OPEN（计划，未实施/未验收）
+- 状态：READY（M2 已通过，可领取，尚未实施）
 - 执行者：领取成员，可使用 AI 实施与验证
 - 实施人：`part3`。复核人：`part4`。
 - Milestone：M3
 - entryGate：M2完整验收通过
-- 前阶段工作包：[DEV-004](#dev-004)、[DEV-005](#dev-005)、[DEV-006](#dev-006)。即使这些包已合并，仍需entryGate真实集成和就绪检查通过。
+- 前阶段工作包：[DEV-004](#dev-004)、[DEV-005](#dev-005)、[DEV-006](#dev-006)。[M2 交接与复现](../evidence/M2/acceptance.md#m3-交接)提供同一批 Git 请求、作业和历史响应。
 - 同阶段Issue依赖：无
 - AC：AC-04、AC-05、AC-06、AC-13、AC-14、AC-16、AC-17、AC-18、AC-20，定义见 [Issue 总表的验收条件](spec.md#逐条验收条件)
 - 远程 Issue：[GitHub #6](https://github.com/Leoyyc1121/DevCheck/issues/6)。
@@ -643,12 +643,12 @@ M4已具备最终真实变更功能、来源验证与历史数据，效果评估
 
 **完成变更报告界面与全产品异常体验**
 
-- 状态：OPEN（计划，未实施/未验收）
+- 状态：READY（M2 已通过，可领取，尚未实施）
 - 执行者：领取成员，可使用 AI 实施与验证
 - 实施人：`part1`。复核人：`part2`。
 - Milestone：M3
 - entryGate：M2完整验收通过
-- 前阶段工作包：[DEV-004](#dev-004)、[DEV-005](#dev-005)、[DEV-006](#dev-006)。即使这些包已合并，仍需entryGate真实集成和就绪检查通过。
+- 前阶段工作包：[DEV-004](#dev-004)、[DEV-005](#dev-005)、[DEV-006](#dev-006)。[M2 交接与复现](../evidence/M2/acceptance.md#m3-交接)提供同一批 Git 请求、作业和历史响应。
 - 同阶段Issue依赖：无
 - AC：AC-01、AC-04、AC-08、AC-12、AC-14、AC-16、AC-17、AC-18、AC-20、AC-22，定义见 [Issue 总表的验收条件](spec.md#逐条验收条件)
 - 远程 Issue：[GitHub #7](https://github.com/Leoyyc1121/DevCheck/issues/7)。

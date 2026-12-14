@@ -1,0 +1,98 @@
+M2 Windows | Candidate 62a0f40 | JavaFX / WildFly / PostgreSQL 16 | 2026-12-14
+jobId job-draft-3d3b280b-06a6-40ee-87a8-6975966cc0cf SUCCEEDED deepseek-flash
+draftId draft-728981dc-0b21-4ba4-b916-d870c5222011 REVIEW_REQUIRED
+draft SHA256 ddb119110bc16918970d28cd0b791040156ba201bcdedaac0f33f935e3753b07
+{"requestHash":"a895f1d5aa74f0a6530df8fd46da496e7137cf19ab89f1fc7b323bc13cea604d","responseHash":"9462feb7d603f9bc3f2a9a9788c693547b92083735ae61d6a2a2647602f3387d","revision":1,"sourceIds":["src-ebd33d943676f7ad"]}
+runId 90f0633b-1a6c-4eaf-92e1-7a1a33a63173 FINISHED Maven exit=1 expected
+snapshotId snap-3ddabddc-1b58-4c25-a8dd-418a0296ffbd
+sourceHashBefore = sourceHashAfter = 946d3d10a89390070190256c55dc7ffbc6c3119dccbfc5ca772ccd7c2fd0abb1
+testHashBefore = testHashAfter = testSuiteHash = cba1382b9f708a8e298b77d18a03b996abf83f8525aeb9493e1842ea9343fdc1
+2026-12-14T10:57:34.618314+00:00 - 2026-12-14T10:57:41.047977+00:00
+target/surefire-reports/TEST-demo.LimitTest.xml raw_SHA256=09ec32a34be07bec41c4d92ac6769afd5353fdeabf737195c42fabf5abb417ad demo.LimitTest#rejectsAboveLimit
+target/surefire-reports/TEST-demo.PriceTest.xml raw_SHA256=ec246d93ba84a87b8510da55dc0ab89ff1c908818697365372a7bf6218892dce demo.PriceTest#rejectsNegative
+target/surefire-reports/TEST-demo.ZeroTest.xml raw_SHA256=ed17fa8aaee1f67f849756ef1cb0dcf22d986dfa1e16c43198a33f661576a6ee demo.ZeroTest#acceptsZero
+AC-LIMIT r1 v1 ['demo.LimitTest#rejectsAboveLimit'] FAILED ["TEST_FAILED"] ["evidence-db921049-5fc6-416e-9901-a9925be79d33"] DETERMINISTIC_FALLBACK
+AC-NEGATIVE r1 v1 ['demo.PriceTest#rejectsNegative'] VERIFIED [] ["evidence-ec34ccaa-0c40-4e88-becb-5c0377a57b50"] DETERMINISTIC_FALLBACK
+AC-ROUND r1 v0 [] NEEDS_EVIDENCE ["NO_MAPPING"] [] DETERMINISTIC_FALLBACK
+
+Second run 8c365ebe-8f6e-4fc1-9387-d1465fe76b11 · explicit session consent for explanation
+snapshotId snap-3ddabddc-1b58-4c25-a8dd-418a0296ffbd
+testSuiteHash cba1382b9f708a8e298b77d18a03b996abf83f8525aeb9493e1842ea9343fdc1
+target/surefire-reports/TEST-demo.LimitTest.xml raw_SHA256=49dd5f5cb04840821bc09dd7842f17e0e3cf4a8710ea1ae7dc47850923ca03f6
+target/surefire-reports/TEST-demo.PriceTest.xml raw_SHA256=ec246d93ba84a87b8510da55dc0ab89ff1c908818697365372a7bf6218892dce
+target/surefire-reports/TEST-demo.ZeroTest.xml raw_SHA256=6c7552cb5d3481033daa512d545df3f3a91f79f58dd0fffb7089010ad89e0ee5
+AC-LIMIT FAILED ["TEST_FAILED"] ["evidence-9da55468-7ee1-47f8-964b-57eb2931ca0a"] VALIDATED_PROVIDER A mapped test failed.
+AC-NEGATIVE VERIFIED [] ["evidence-2f8f18f8-1ea1-4b10-a069-0b9e9c08ef59"] VALIDATED_PROVIDER 映射测试已通过。
+AC-ROUND NEEDS_EVIDENCE ["NO_MAPPING"] [] VALIDATED_PROVIDER 测试证据不足。
+
+Both runs: 2 test_runs, 12 test_evidences, 6 acceptance_reports. REST/DB matched.
+First run: file digests before/after rejection matched. No target directory.
+After restart: project, mappings, draft list, job and run-filtered reports matched the original GET responses.
+Second run: same snapshot, test suite, criteria versions, verdicts and reasons. First-run history unchanged.
+Both: six original Surefire files matched their upload hashes and database raw XML (before public redaction).
+No credential-shaped values detected across 11 tables and the inspected logs. No raw headers exported.
+
+Regression chronology
+7a0253e EvidenceFlowIT.replayIsIdempotentAndConflictingReplayIsRejected failed on AC-FAIL vs AC-ERROR.
+Forced timestamp tie on original server: PASS/NONE/FAIL replayed as FAIL/NONE/PASS (exit 1).
+c74f1be original suite plus deterministic tie check passed. Both replay branches share the same ordering.
+Windows launcher profile: one build attempted to overwrite an in-use JAR. Full rerun below after releasing it.
+
+PASS authorized=45 wrongBindingRejected=30 synthetic only, no HTTP
+PASS Runner and Surefire children did not receive synthetic model or launch secret
+
+GitFixtureBuilder --verify fixtures/git (exit 0, comparison of parsed JSON)
+VERIFIED: Reconstructed Git fixtures match committed JSON payloads 100%.
+baselineCommitSha=aa6401324ab023dd5d74d8faa2da1712fc9806b0
+workingTreeSnapshotId=8515e6fdc4e687118f3aadd1ce4a79bb27722289a07b6e8591e70581c5423c9b
+
+SHA-256 of Git blobs (LF)
+1f73b2227604a0c7957cbb15a1ad8fa6bd82905ad3486c6f38c1f3659bccc152  fixtures/git/change-job-request.json
+5bf18058f6c3fc660975649faba2501ab1cf168e0a52a12448e193ac4aec1fd0  fixtures/git/empty-change-job-request.json
+caf4217de3f3c4e3d7afe92f0e07fa4b8623d8b2dd622a6780a52d18db4a85db  fixtures/git/expected-oracle.json
+46ec7e4ea136facb4279847caec1de5eeeda308974b8283184aa0ea2e0ba6dc9  devcheck-contracts/src/main/resources/openapi.json
+84b2c83f2c5302d496b5484d59eae630626acd80c5b03c1da1db1cc225fb431b  devcheck-contracts/src/test/resources/http-fixtures.json
+a8306996e83ef65da7de13e366ce825dd1218cf6e6839f2702f83ef3ad042e16  devcheck-contracts/src/test/java/edu/devcheck/contracts/FixtureServer.java
+
+Final verify -Pintegration,launcher (exit 0)
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.718 s -- in edu.devcheck.contracts.ChangeContract03Test
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.007 s -- in edu.devcheck.contracts.ContentHashesTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.408 s -- in edu.devcheck.contracts.ContractSmokeTest
+[INFO] Tests run: 22, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.234 s -- in edu.devcheck.core.EvidenceEngineTest
+[INFO] Tests run: 11, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.044 s -- in edu.devcheck.core.SurefireParserTest
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.558 s -- in edu.devcheck.ai.ModelTasksTest
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 5.013 s -- in edu.devcheck.server.BoundedJobAndAtomicRollbackTest
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.077 s -- in edu.devcheck.server.OpenApiAndDtoValidationTest
+[INFO] Tests run: 12, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.623 s -- in edu.devcheck.server.RunEvidenceFlowTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.958 s -- in edu.devcheck.server.VersionedStorageAndRestContractTest
+[INFO] Tests run: 9, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 63.61 s -- in edu.devcheck.local.GitFactsTest
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 20.11 s -- in edu.devcheck.local.WorkspaceTest
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.335 s -- in edu.devcheck.it.env.DevCheckLauncherTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.075 s -- in edu.devcheck.it.env.DevCheckRuntimeHarnessTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.088 s -- in edu.devcheck.it.env.WildFlyConfigPatcherTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.037 s -- in edu.devcheck.it.support.OpenApiContractValidatorTest
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 42.96 s -- in edu.devcheck.it.DevCheckPlatformIT
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 21.43 s -- in edu.devcheck.it.DraftFlowIT
+DEV005-FILE mixed target/surefire-reports/TEST-demo.FailingTest.xml 65cae6c2f194f18605a3ef9b5e007616be2d27d3a859d40813e55862a43e1f55
+DEV005-FILE mixed target/surefire-reports/TEST-demo.PriceTest.xml a6ec9f25ec64850df21717ecac60292990da5c419538ccacd38ad6e051cd5f1f
+DEV005-FILE mixed target/surefire-reports/TEST-demo.ZeroTest.xml 52963dd06ecb10b303b24d9fd5a53941d996200fdac5c5aeb41d1183995f08f5
+DEV005-RUN mixed 89a1b1f5-dc72-48d3-9331-1e3a02f2825e snap-33af5cfa-a709-40fd-b0a3-e289f2bd0d79 946d3d10a89390070190256c55dc7ffbc6c3119dccbfc5ca772ccd7c2fd0abb1 69664a2358a2a5dab54f1882c991fd96495e5b9521c192a2e0d02a5daf52bfd4 1
+DEV005-AC mixed AC-PASS 1 demo.PriceTest#rejectsNegative VERIFIED ["evidence-d2d2ea7a-6e79-4718-b4f7-ba9418d7146f"] []
+DEV005-AC mixed AC-FAIL 1 demo.FailingTest#plantedRegression FAILED ["evidence-d6c04828-7386-4458-b55f-f66447446f3e"] ["TEST_FAILED"]
+DEV005-AC mixed AC-NONE 0 null NEEDS_EVIDENCE [] ["NO_MAPPING"]
+DEV005-AC mixed AC-ERROR 1 demo.FailingTest#unexpectedError FAILED ["evidence-f8020f05-150f-4067-abad-1005a942dadd"] ["TEST_FAILED"]
+DEV005-AC mixed AC-SKIP 1 demo.FailingTest#notRun NEEDS_EVIDENCE ["evidence-3dde3c3a-75c3-462d-8897-cbbb6146e010"] ["SKIPPED"]
+DEV005-FILE broken target/surefire-reports/TEST-demo.PriceTest.xml 82621a11041c7e5287dc9abcd0841e8a3b5994fafd20c339616b7358ed5692d9
+DEV005-FILE broken target/surefire-reports/TEST-demo.ZeroTest.xml 9e2930dc3f0cb1c96379daa9c687d0adfd55755f8bb01c628edeb6dffd34f04b
+DEV005-RUN broken 48e35e39-60e2-4051-8f58-76a63544c69b snap-e9a88b46-3adf-46a7-8049-aa4fe0ebaf12 cddf0829adfccecc9cdf130356eb77965faafdcf2058f837a97175285585aa1c 956ad05ad0bda3dc41262d840c5676dc65ff22cba40e27c1f1fb4dfa54100d45 1
+DEV005-AC broken AC-REG 1 demo.PriceTest#rejectsNegative FAILED ["evidence-af7e5670-cc25-4452-83d6-34cb52bdc709"] ["TEST_FAILED"]
+DEV005-FILE fixed target/surefire-reports/TEST-demo.PriceTest.xml d4659f074d04a05234c766ba2e5adbf7b357b2419220f031ce8e12b85fa6b208
+DEV005-FILE fixed target/surefire-reports/TEST-demo.ZeroTest.xml 9e2930dc3f0cb1c96379daa9c687d0adfd55755f8bb01c628edeb6dffd34f04b
+DEV005-RUN fixed 8ca7150d-25d6-4751-8d67-2626ff130b7c snap-c6f1ac81-906d-4d00-a730-c42e1a3eebda 946d3d10a89390070190256c55dc7ffbc6c3119dccbfc5ca772ccd7c2fd0abb1 956ad05ad0bda3dc41262d840c5676dc65ff22cba40e27c1f1fb4dfa54100d45 0
+DEV005-AC fixed AC-REG 1 demo.PriceTest#rejectsNegative VERIFIED ["evidence-8a5f8083-2f1b-4d47-a879-ee1f47fdb70c"] []
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 29.69 s -- in edu.devcheck.it.EvidenceFlowIT
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.160 s -- in edu.devcheck.desktop.ApiTest
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.048 s -- in edu.devcheck.desktop.ModelProbeTest
+[INFO] BUILD SUCCESS
+[INFO] Total time:  03:24 min
+[INFO] Finished at: 2026-12-14T19:02:49+08:00
