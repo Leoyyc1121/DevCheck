@@ -20,6 +20,18 @@ public final class ChatClient implements ModelClient {
     private final URI endpoint;
     private final String key;
 
+    /** Safe to pass through the job boundary. Never retain provider bodies or HTTP headers. */
+    public static final class Rejected extends IOException {
+        private final int status;
+
+        private Rejected(int status) {
+            super("Model HTTP " + status);
+            this.status = status;
+        }
+
+        public int status() { return status; }
+    }
+
     public ChatClient(String key) { this(ENDPOINT, key); }
 
     private ChatClient(URI endpoint, String key) {
@@ -48,11 +60,11 @@ public final class ChatClient implements ModelClient {
             HttpResponse<byte[]> response;
             try { response = future.get(ms,TimeUnit.MILLISECONDS); }
             finally { future.cancel(true); }
-            if (response.statusCode()!=200) throw new IOException();
+            if (response.statusCode()!=200) throw new Rejected(response.statusCode());
             var content = JSON.readTree(response.body()).at("/choices/0/message/content");
             if (!content.isTextual() || content.asText().contains(key)) throw new IOException();
             return content.textValue();
-        } catch (InterruptedException | TimeoutException e) {
+        } catch (InterruptedException | TimeoutException | Rejected e) {
             throw e;
         } catch (ExecutionException failed) {
             if (failed.getCause() instanceof HttpTimeoutException) throw new TimeoutException();

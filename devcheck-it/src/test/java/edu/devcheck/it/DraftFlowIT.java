@@ -18,6 +18,7 @@ class DraftFlowIT {
         var model = HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);
         var count = new AtomicInteger();
         var malformed = new java.util.concurrent.atomic.AtomicBoolean();
+        var unauthorized = new java.util.concurrent.atomic.AtomicBoolean();
         var json = new ObjectMapper();
         model.createContext("/chat/completions", exchange -> {
             try (exchange) {
@@ -26,6 +27,12 @@ class DraftFlowIT {
                 var data = json.readTree(request.at("/messages/1/content").asText());
                 if (data.path("sources").size()!=1 || !data.at("/sources/0/sourceId").asText().equals("source1")) {
                     exchange.sendResponseHeaders(400,-1);
+                    return;
+                }
+                if (unauthorized.get()) {
+                    byte[] error = "private-provider-message".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                    exchange.sendResponseHeaders(401,error.length);
+                    exchange.getResponseBody().write(error);
                     return;
                 }
                 var answer = Map.of("acId","AC1","snapshotId",data.path("snapshotId").asText(),
@@ -106,6 +113,16 @@ class DraftFlowIT {
                 assertEquals(job,http.postJson(route,schema,body,headers,202).path("jobId").asText());
                 assertEquals(result.path("draft"),http.get(path+"/drafts",tpl+"/drafts",200).get(0));
                 assertEquals(3,count.get());
+                unauthorized.set(true);
+                var denied = new HashMap<String,Object>(body);
+                denied.put("idempotencyKey","denied-"+UUID.randomUUID());
+                var deniedId = http.postJson(route,schema,denied,headers,202).path("jobId").asText();
+                var failure = http.pollJobUntilTerminal(deniedId,Duration.ofSeconds(35));
+                assertEquals("FAILED", failure.path("status").asText());
+                assertEquals("MODEL_HTTP_401", failure.at("/error/code").asText());
+                assertFalse(failure.toString().contains("private-provider-message"));
+                assertEquals(2,http.get(path+"/drafts",tpl+"/drafts",200).size());
+                assertEquals(4,count.get());
             }
         } finally { model.stop(0); }
     }

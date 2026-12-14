@@ -45,6 +45,8 @@ public final class ModelAccess {
         return request -> {
             try {
                 return generate(tasks,request);
+            } catch (ChatClient.Rejected rejected) {
+                throw new DevCheckApiException(502,"MODEL_HTTP_" + rejected.status(), rejected.getMessage());
             } catch (IllegalArgumentException invalid) {
                 throw new DevCheckApiException(400,"INVALID_DRAFT","Draft or source validation failed");
             }

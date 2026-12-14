@@ -81,6 +81,13 @@ class ApiTest {
         Files.writeString(dir.resolve("pom.xml"),"<!-- change -->",StandardOpenOption.APPEND);
         assertFalse(saved.reportCurrent(report,ws));
     }
+    @Test void draftErrorsShowOnlyValidatedStatusAndLocalAdvice() {
+        assertTrue(Api.draftFailure("MODEL_HTTP_401").contains("401 · 认证未通过"));
+        assertTrue(Api.draftFailure("MODEL_HTTP_429").contains("调用频率"));
+        assertTrue(Api.draftFailure("INVALID_DRAFT").contains("未写入"));
+        assertEquals("草稿作业失败，请检查服务", Api.draftFailure("MODEL_HTTP_401 private-demo"));
+    }
+
     @Test void neverAttachModelConsentToOtherRequests() {
         var client = new Api(18080,false);
         var consent = new Api.Consent("synthetic-marker",()->true);

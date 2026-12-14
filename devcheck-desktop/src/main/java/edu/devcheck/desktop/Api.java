@@ -185,6 +185,16 @@ final class Api {
                 .map(e -> Map.of("path",e.getKey(),"sha256",e.getValue())).toList();
         post(state.base()+"/snapshots", Map.of("manifest",manifest,"chunks",preview.chunks()));
     }
+    static String draftFailure(String code) {
+        if ("INVALID_DRAFT".equals(code))
+            return "INVALID_DRAFT · 草稿格式、引用或 JUnit 5 源码校验未通过，未写入文件";
+        if (code.matches("MODEL_HTTP_[1-5][0-9]{2}")) {
+            int http = Integer.parseInt(code.substring("MODEL_HTTP_".length()));
+            return "生成草稿失败 · " + ModelProbe.result(http, new byte[0]);
+        }
+        return "草稿作业失败，请检查服务";
+    }
+
     JsonNode draft(State state,String ac,BooleanSupplier cancelled,String scenario) throws Exception {
         return draft(state,ac,cancelled,scenario,null);
     }
@@ -206,11 +216,7 @@ final class Api {
                 }
                 case "RUNNING","QUEUED" -> Thread.sleep(450);
                 case "TIMEOUT" -> throw new IOException("MODEL_TIMEOUT");
-                default -> {
-                    if ("INVALID_DRAFT".equals(status.at("/error/code").asText()))
-                        throw new IOException("INVALID_DRAFT · 草稿格式、引用或 JUnit 5 源码校验未通过，未写入文件");
-                    throw new IOException("草稿作业失败，请检查服务");
-                }
+                default -> throw new IOException(draftFailure(status.at("/error/code").asText()));
             }
         }
         throw new IOException(cancelled.getAsBoolean()?"CANCELLED":"MODEL_TIMEOUT");
