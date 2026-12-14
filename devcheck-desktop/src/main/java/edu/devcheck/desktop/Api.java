@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.*;
 import edu.devcheck.local.*;
 import edu.devcheck.contracts.ContentHashes;
 import edu.devcheck.contracts.ModelSession;
+import edu.devcheck.contracts.BackendTarget;
 import java.io.IOException;
 import java.net.*;
 import java.net.http.*;
@@ -20,6 +21,17 @@ final class Api {
     private final String endpoint;
     private final Duration uploadTimeout;
     final boolean fixture;
+    final boolean external;
+
+    Api(BackendTarget target) {
+        this.endpoint = target.origin() + "/api";
+        this.uploadTimeout = Duration.ofSeconds(45);
+        this.fixture = false;
+        this.external = target.external();
+    }
+
+    String address() { return URI.create(endpoint).getRawAuthority(); }
+
     Api(int port, boolean fixture) {
         this(port, fixture, Duration.ofSeconds(45));
     }
@@ -27,6 +39,7 @@ final class Api {
         this.uploadTimeout = uploadTimeout;
         this.endpoint = "http://127.0.0.1:" + port + "/api";
         this.fixture = fixture;
+        this.external = true;
     }
     static String id(String value) {
         return URLEncoder.encode(value, StandardCharsets.UTF_8).replace("+","%20");
@@ -50,14 +63,14 @@ final class Api {
             String payload = JSON.writeValueAsString(body);
             Workspace.checkPublicText(payload);
             if (consent!=null) {
-                if (fixture || !path.matches("/projects/[^/]+/(draft-jobs|runs)"))
+                if (fixture || !path.matches("/projects/[^/]+/(draft-jobs|runs|change-jobs)"))
                     throw new IOException("此请求不允许模型授权");
                 builder.header("X-DevCheck-Model-Profile","deepseek-flash");
                 if (consent.key==null) {
                     builder.header("X-DevCheck-Model-Mode","backend");
                 } else {
                     String secret=System.getenv(ModelSession.ENV);
-                    if (secret==null || !endpoint.equals("http://127.0.0.1:8080/api"))
+                    if (external || secret==null || !endpoint.equals("http://127.0.0.1:8080/api"))
                         throw new IOException("会话模式需要一键启动的本机后端");
                     String challenge=ModelSession.nonce();
                     String proof=request("/health/model-proof?challenge="+challenge,null,"").path("proof").asText();
@@ -77,8 +90,9 @@ final class Api {
         }
         if (fixture && !scenario.isBlank()) builder.header("X-DevCheck-Fixture",scenario);
         var response = HTTP.send(builder.build(),HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-        boolean marked = response.headers().firstValue("X-DevCheck-Mode").orElse("").equals("FIXTURE");
-        if (marked != fixture) throw new IOException("服务模式不匹配，请重新连接");
+        var modes=response.headers().allValues("X-DevCheck-Mode");
+        if (!modes.equals(List.of(fixture ? "FIXTURE" : "REAL")))
+            throw new IOException("服务模式缺失或不匹配，请重新连接");
         JsonNode data;
         try { data = JSON.readTree(response.body()); }
         catch (IOException e) { throw new IOException("服务响应格式错误"); }
@@ -88,6 +102,8 @@ final class Api {
             if (!code.matches("[A-Z_]{2,40}")) code = "HTTP_ERROR";
             throw new IOException(code + " · HTTP " + response.statusCode() + switch (code) {
                 case "NOT_IMPLEMENTED" -> " · 当前后端未接入此处理器";
+                case "QUEUE_FULL" -> " · 服务繁忙，请稍后重试";
+                case "INVALID_INPUT" -> " · 请核对输入、所选服务及模型授权";
                 case "SNAPSHOT_CONFLICT" -> " · 版本冲突，请刷新后重新确认";
                 default -> " · 请求未完成";
             });
@@ -101,7 +117,9 @@ final class Api {
         if (!health.path("status").asText().equals("UP")
                 || !health.path("mode").asText().equals(fixture?"FIXTURE":"REAL"))
             throw new IOException("服务尚未就绪或模式不符");
-        return get("/projects");
+        var list=get("/projects");
+        if (!list.isArray()) throw new IOException("项目列表格式错误");
+        return list;
     }
     static String path(String project) { return "/projects/" + id(project); }
 
@@ -185,6 +203,44 @@ final class Api {
                 .map(e -> Map.of("path",e.getKey(),"sha256",e.getValue())).toList();
         post(state.base()+"/snapshots", Map.of("manifest",manifest,"chunks",preview.chunks()));
     }
+    ChangeReport.History changeHistory(String base,String sample) throws Exception {
+        return ChangeReport.history(request(base+"/change-reports",null,sample));
+    }
+
+    JsonNode analyzeChanges(String base, JsonNode payload, Consent consent,
+                            String sample, BooleanSupplier cancelled) throws Exception {
+        if (cancelled.getAsBoolean()) throw new InterruptedException();
+        if (fixture && (!payload.isEmpty() || consent!=null))
+            throw new IOException("固定样例禁止提交本地变更或授权");
+        if (!fixture && items(payload.path("changes")).stream().anyMatch(ChangeReport::active) && consent==null)
+            throw new IOException("请先授权本次变更建议");
+        var job=request(base+"/change-jobs",payload,"",consent);
+        String jobId=job.path("jobId").asText();
+        if (jobId.isBlank() || !"CHANGE".equals(job.path("kind").asText()))
+            throw new IOException("变更作业响应不完整");
+        long until=System.nanoTime()+Duration.ofSeconds(65).toNanos();
+        while (!cancelled.getAsBoolean() && System.nanoTime()<until) {
+            var status=request("/jobs/"+id(jobId),null,sample);
+            if (cancelled.getAsBoolean() || System.nanoTime()>=until) break;
+            if (!"CHANGE".equals(status.path("kind").asText())
+                    || (!fixture && !jobId.equals(status.path("jobId").asText())))
+                throw new IOException("变更作业不匹配，结果已忽略");
+            switch (status.path("status").asText()) {
+                case "RUNNING","QUEUED" -> Thread.sleep(350);
+                case "SUCCEEDED" -> {
+                    var result=status.path("changeReport");
+                    ChangeReport.checkShape(result);
+                    if (!fixture) ChangeReport.checkBinding(payload,result);
+                    return result;
+                }
+                case "TIMEOUT" -> throw new IOException("MODEL_TIMEOUT · 变更分析超时，保留本地事实");
+                case "CANCELLED" -> throw new IOException("服务已取消本次变更作业");
+                default -> throw new IOException("变更作业失败，请检查服务或授权后重试");
+            }
+        }
+        throw new IOException(cancelled.getAsBoolean()?"已取消等待":"变更作业等待超时，可查询历史");
+    }
+
     static String draftFailure(String code) {
         if ("INVALID_DRAFT".equals(code))
             return "INVALID_DRAFT · 草稿格式、引用或 JUnit 5 源码校验未通过，未写入文件";

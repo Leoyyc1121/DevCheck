@@ -1254,7 +1254,7 @@ public final class GitAnalyzer {
         cmd.addAll(List.of(args));
 
         ProcessBuilder pb = new ProcessBuilder(cmd).redirectError(ProcessBuilder.Redirect.DISCARD);
-        pb.environment().keySet().removeIf(k -> k.startsWith("GIT_"));
+        pb.environment().keySet().removeIf(k -> k.startsWith("GIT_") || k.startsWith("DEV_CHECK_"));
         pb.environment().put("LC_ALL", "C");
         Process proc = pb.start();
         ByteArrayOutputStream buffer = new ByteArrayOutputStream();
@@ -1294,7 +1294,7 @@ public final class GitAnalyzer {
         cmd.addAll(List.of(args));
 
         ProcessBuilder pb = new ProcessBuilder(cmd).redirectError(ProcessBuilder.Redirect.DISCARD);
-        pb.environment().keySet().removeIf(k -> k.startsWith("GIT_"));
+        pb.environment().keySet().removeIf(k -> k.startsWith("GIT_") || k.startsWith("DEV_CHECK_"));
         pb.environment().put("LC_ALL", "C");
         Process proc = pb.start();
         try (InputStream in = proc.getInputStream()) {

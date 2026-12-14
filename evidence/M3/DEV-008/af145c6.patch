@@ -1,0 +1,255 @@
+commit af145c6c129dbe3b5f63f28954d9f14f4c34371b
+Author:     part1 <redacted>
+AuthorDate: Mon Dec 14 20:02:06 2026 +0800
+Commit:     part1 <redacted>
+CommitDate: Mon Dec 14 20:02:06 2026 +0800
+
+    DEV-008 Recheck archive freshness, isolate invalid reports and enforce service mode
+---
+ .../src/main/java/edu/devcheck/desktop/Api.java    | 13 ++--
+ .../main/java/edu/devcheck/desktop/ChangePane.java | 27 +++++--
+ .../java/edu/devcheck/desktop/ChangeReport.java    | 16 ++++
+ .../test/java/edu/devcheck/desktop/ApiTest.java    | 24 ++++++
+ .../edu/devcheck/desktop/ChangeReportTest.java     | 27 +++++++
+ .../java/edu/devcheck/desktop/WorkbenchIT.java     | 89 +++++++++++++++++++++-
+ 6 files changed, 180 insertions(+), 16 deletions(-)
+
+diff --git a/devcheck-desktop/src/main/java/edu/devcheck/desktop/Api.java b/devcheck-desktop/src/main/java/edu/devcheck/desktop/Api.java
+index 4e3b814..f4c1433 100644
+--- a/devcheck-desktop/src/main/java/edu/devcheck/desktop/Api.java
++++ b/devcheck-desktop/src/main/java/edu/devcheck/desktop/Api.java
+@@ -93,3 +93,3 @@ final class Api {
+-        var marker = response.headers().firstValue("X-DevCheck-Mode")
+-                .orElse(path.equals("/health/ready") || fixture ? "" : "REAL");
+-        if (!marker.equals(fixture ? "FIXTURE" : "REAL")) throw new IOException("服务模式不匹配，请重新连接");
++        var modes=response.headers().allValues("X-DevCheck-Mode");
++        if (!modes.equals(List.of(fixture ? "FIXTURE" : "REAL")))
++            throw new IOException("服务模式缺失或不匹配，请重新连接");
+@@ -206,5 +206,2 @@ final class Api {
+-    JsonNode changeHistory(String base, String sample) throws Exception {
+-        JsonNode list=request(base+"/change-reports",null,sample);
+-        if (!list.isArray()) throw new IOException("变更历史格式错误");
+-        for (var report:list) ChangeReport.checkShape(report);
+-        return list;
++    ChangeReport.History changeHistory(String base,String sample) throws Exception {
++        return ChangeReport.history(request(base+"/change-reports",null,sample));
+diff --git a/devcheck-desktop/src/main/java/edu/devcheck/desktop/ChangePane.java b/devcheck-desktop/src/main/java/edu/devcheck/desktop/ChangePane.java
+index 98288f1..5544d6c 100644
+--- a/devcheck-desktop/src/main/java/edu/devcheck/desktop/ChangePane.java
++++ b/devcheck-desktop/src/main/java/edu/devcheck/desktop/ChangePane.java
+@@ -37,0 +38,2 @@ final class ChangePane {
++    private JsonNode archived;
++    private int rejected;
+@@ -125 +127,4 @@ final class ChangePane {
+-        if (initialized || session==null || ticket!=null) return;
++        if (session==null || ticket!=null) return;
++        // Another page may have written a test or changed the project since the last view.
++        if (archived!=null) { open(archived); return; }
++        if (initialized) return;
+@@ -199,0 +205,2 @@ final class ChangePane {
++        archived=null;
++        rejected=0;
+@@ -215,3 +222,4 @@ final class ChangePane {
+-        run("正在读取变更历史…",this::history,()->items(current.api().changeHistory(current.state().base(),name)),list->{
+-            records=list;
+-            history.getItems().setAll(list.stream().map(r->r.path("reportId").asText()+"  ·  "
++        run("正在读取变更历史…",this::history,()->current.api().changeHistory(current.state().base(),name),list->{
++            records=list.reports();
++            rejected=list.rejected();
++            history.getItems().setAll(records.stream().map(r->r.path("reportId").asText()+"  ·  "
+@@ -219,2 +227,4 @@ final class ChangePane {
+-            if (list.isEmpty()) indicate("暂无变更报告，请先完成一次分析",false);
+-            else history.getSelectionModel().selectFirst();
++            if (records.isEmpty()) {
++                if (rejected>0) indicate("无法核对 "+rejected+" 份报告的版本或引用，未显示这些报告",true);
++                else indicate("暂无变更报告，请先完成一次分析",false);
++            } else history.getSelectionModel().selectFirst();
+@@ -225,0 +236 @@ final class ChangePane {
++        archived=report;
+@@ -241,0 +253 @@ final class ChangePane {
++        archived=report;
+@@ -250 +262,2 @@ final class ChangePane {
+-        indicate(report.path("reportId").asText()+" · "+detail,false);
++        String skipped=rejected==0?"":" · 已跳过 "+rejected+" 份版本或引用无效的报告";
++        indicate(report.path("reportId").asText()+" · "+detail+skipped,rejected>0);
+diff --git a/devcheck-desktop/src/main/java/edu/devcheck/desktop/ChangeReport.java b/devcheck-desktop/src/main/java/edu/devcheck/desktop/ChangeReport.java
+index ba0a45c..455adcd 100644
+--- a/devcheck-desktop/src/main/java/edu/devcheck/desktop/ChangeReport.java
++++ b/devcheck-desktop/src/main/java/edu/devcheck/desktop/ChangeReport.java
+@@ -24,0 +25,16 @@ final class ChangeReport {
++    record History(List<JsonNode> reports,int rejected) {}
++
++    static History history(JsonNode list) throws IOException {
++        if (!list.isArray()) throw new IOException("变更历史格式错误");
++        List<JsonNode> reports=new ArrayList<>();
++        for (var report:list) {
++            try {
++                checkShape(report);
++                reports.add(report);
++            } catch (IOException damaged) {
++                // A bad reference invalidates this report, not its neighbours.
++            }
++        }
++        return new History(List.copyOf(reports),list.size()-reports.size());
++    }
++
+diff --git a/devcheck-desktop/src/test/java/edu/devcheck/desktop/ApiTest.java b/devcheck-desktop/src/test/java/edu/devcheck/desktop/ApiTest.java
+index 2282949..37b9100 100644
+--- a/devcheck-desktop/src/test/java/edu/devcheck/desktop/ApiTest.java
++++ b/devcheck-desktop/src/test/java/edu/devcheck/desktop/ApiTest.java
+@@ -36,0 +37 @@ class ApiTest {
++                e.getResponseHeaders().set("X-DevCheck-Mode","REAL");
+@@ -110,0 +112 @@ class ApiTest {
++            e.getResponseHeaders().set("X-DevCheck-Mode","REAL");
+@@ -123,0 +126,22 @@ class ApiTest {
++
++    @Test void requireOneRealModeOnEverySuccessfulResponse() throws Exception {
++        var server=HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);
++        server.createContext("/api/",e->{
++            try(e) {
++                if (e.getRequestURI().getPath().endsWith("/ambiguous")) {
++                    e.getResponseHeaders().add("X-DevCheck-Mode","REAL");
++                    e.getResponseHeaders().add("X-DevCheck-Mode","FIXTURE");
++                }
++                e.sendResponseHeaders(200,2);
++                e.getResponseBody().write("[]".getBytes(java.nio.charset.StandardCharsets.UTF_8));
++            }
++        });
++        server.start();
++        try {
++            var api=new Api(server.getAddress().getPort(),false);
++            for (var path:java.util.List.of("/projects","/jobs/j","/projects/p/change-reports","/ambiguous")) {
++                var error=assertThrows(IOException.class,()->api.get(path),path);
++                assertTrue(error.getMessage().contains("模式"),error.getMessage());
++            }
++        } finally { server.stop(0); }
++    }
+diff --git a/devcheck-desktop/src/test/java/edu/devcheck/desktop/ChangeReportTest.java b/devcheck-desktop/src/test/java/edu/devcheck/desktop/ChangeReportTest.java
+index bd7c7a1..5e88843 100644
+--- a/devcheck-desktop/src/test/java/edu/devcheck/desktop/ChangeReportTest.java
++++ b/devcheck-desktop/src/test/java/edu/devcheck/desktop/ChangeReportTest.java
+@@ -134,0 +135,27 @@ class ChangeReportTest {
++
++    @Test void malformedHistoryEntryDoesNotHideOtherReports() throws Exception {
++        var server=HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);
++        var valid=sample();
++        valid.remove("idempotencyKey");
++        valid.put("reportId","retained").put("suggestionStatus","UNAVAILABLE").putArray("suggestedChecks");
++        var damaged=valid.deepCopy();
++        damaged.put("reportId","damaged");
++        ((ObjectNode)damaged.at("/impacts/0")).putArray("sourceRefs").add("unknown");
++        server.createContext("/api/projects/p/change-reports",e->{
++            try(e) {
++                byte[] bytes=JSON.writeValueAsBytes(List.of(damaged,valid));
++                e.getResponseHeaders().set("X-DevCheck-Mode","REAL");
++                e.sendResponseHeaders(200,bytes.length);
++                e.getResponseBody().write(bytes);
++            }
++        });
++        server.start();
++        try {
++            var history=new Api(server.getAddress().getPort(),false).changeHistory("/projects/p","");
++            assertEquals(1,history.rejected());
++            assertEquals(List.of(valid),history.reports());
++            var invalid=ChangeReport.history(JSON.createArrayNode().add(damaged));
++            assertEquals(1,invalid.rejected());
++            assertTrue(invalid.reports().isEmpty());
++        } finally { server.stop(0); }
++    }
+diff --git a/devcheck-desktop/src/test/java/edu/devcheck/desktop/WorkbenchIT.java b/devcheck-desktop/src/test/java/edu/devcheck/desktop/WorkbenchIT.java
+index 95102ea..20cc019 100644
+--- a/devcheck-desktop/src/test/java/edu/devcheck/desktop/WorkbenchIT.java
++++ b/devcheck-desktop/src/test/java/edu/devcheck/desktop/WorkbenchIT.java
+@@ -427,0 +428,4 @@ class WorkbenchIT {
++        step("nav1");
++        step("nav7");
++        changeIdle();
++        assertTrue(text("changeVersion").contains("工作区已变更"),text("changeVersion"));
+@@ -524 +528 @@ class WorkbenchIT {
+-                    data=List.of(Map.of("reportId","report-"+id,"baselineCommitSha","a".repeat(40),
++                    data=List.of(Map.of("reportId","broken"),Map.of("reportId","report-"+id,"baselineCommitSha","a".repeat(40),
+@@ -576,0 +581,2 @@ class WorkbenchIT {
++            assertTrue(text("changeStatus").contains("已跳过 1 份"),text("changeStatus"));
++            assertEquals(1,fx(()->((ComboBox<?>)find("changeHistory")).getItems().size()));
+@@ -589,0 +596,81 @@ class WorkbenchIT {
++
++    @org.junit.jupiter.api.condition.DisabledIfSystemProperty(named="dc.real",matches="true")
++    @Test void externalChangeSubmissionRequiresFreshApproval() throws Exception {
++        // Exercise the production UI route against an isolated HTTP peer, without a provider or key.
++        var repo=GitFixtureBuilder.buildCleanBaselineRepo(dir);
++        Files.writeString(repo.repoRoot().resolve("src/main/java/demo/pricing/PriceService.java"),
++                "\n// integration edit\n",StandardOpenOption.APPEND);
++        var peer=com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1",0),0);
++        var sent=new CopyOnWriteArrayList<com.fasterxml.jackson.databind.JsonNode>();
++        var revision=new java.util.concurrent.atomic.AtomicInteger(1);
++        var unexpected=new CopyOnWriteArrayList<String>();
++        peer.createContext("/api/",e->{
++            try (e) {
++                var headers=e.getRequestHeaders();
++                String path=e.getRequestURI().getPath();
++                boolean post=path.equals("/api/projects/p/change-jobs");
++                if (headers.containsKey("X-DevCheck-Model-Key") || headers.containsKey("X-DevCheck-Fixture")
++                        || !Objects.equals(post?"backend":null,headers.getFirst("X-DevCheck-Model-Mode")))
++                    unexpected.add(path);
++                Object response=switch (path) {
++                    case "/api/health/ready" -> Map.of("status","UP","mode","REAL");
++                    case "/api/projects" -> List.of(Map.of("projectId","p","name","Synthetic"));
++                    case "/api/projects/p" -> Map.of("project",Map.of("projectId","p","name","Synthetic"),
++                            "criteria",List.of(Map.of("acId","AC-1","revision",revision.get(),"text","review price")));
++                    case "/api/projects/p/change-jobs" -> {
++                        sent.add(Api.JSON.readTree(e.getRequestBody()));
++                        yield Map.of("jobId","j","kind","CHANGE","status","QUEUED");
++                    }
++                    case "/api/jobs/j" -> {
++                        com.fasterxml.jackson.databind.node.ObjectNode report=sent.getFirst().deepCopy();
++                        report.remove("idempotencyKey");
++                        report.put("reportId","verified-binding").put("suggestionStatus","UNAVAILABLE")
++                                .put("suggestionReason","Synthetic timeout").putArray("suggestedChecks");
++                        yield Map.of("jobId","j","kind","CHANGE","status","SUCCEEDED","changeReport",report);
++                    }
++                    default -> List.of();
++                };
++                byte[] bytes=Api.JSON.writeValueAsBytes(response);
++                e.getResponseHeaders().set("X-DevCheck-Mode","REAL");
++                e.sendResponseHeaders(post?202:200,bytes.length);
++                e.getResponseBody().write(bytes);
++            }
++        });
++        peer.start();
++        try {
++            fx(()->{ stage=new Stage(); app=new Workbench(); app.start(stage); return null; });
++            input("backendUrl","http://127.0.0.1:"+peer.getAddress().getPort());
++            input("directory",repo.repoRoot().toString());
++            step("connect"); step("restore"); step("nav6"); select("access",2); step("nav7");
++            changeIdle();
++            branch("main");
++            fx(()->{
++                var item=(CheckMenuItem)((MenuButton)find("changeCriteria")).getItems().getFirst();
++                item.setSelected(true);
++                item.fire();
++                return null;
++            });
++            change("compare");
++            assertFalse(fx(()->find("analyze").isDisabled()),text("changeStatus"));
++            click("analyze"); answer(true); answer(false);
++            assertTrue(text("changeStatus").contains("取消"),text("changeStatus"));
++            assertTrue(sent.isEmpty());
++            click("analyze"); answer(true);
++            revision.set(2);
++            answer(true); changeIdle();
++            assertTrue(text("changeStatus").contains("过期"),text("changeStatus"));
++            assertTrue(sent.isEmpty());
++            revision.set(1);
++            click("retryChange"); answer(true); answer(true); changeIdle();
++            assertEquals(1,sent.size(),text("changeStatus"));
++            var request=sent.getFirst();
++            assertEquals(repo.baselineCommitSha(),request.path("baselineCommitSha").asText());
++            assertEquals(Api.JSON.readTree("[{\"acId\":\"AC-1\",\"revision\":1}]"),request.path("criteria"));
++            assertTrue(text("changeStatus").contains("已降级"),text("changeStatus"));
++            assertTrue(text("changeVersion").contains("版本一致"));
++            assertTrue(count("facts")>0);
++            assertEquals(0,count("checks"));
++            assertTrue(unexpected.isEmpty(),unexpected.toString());
++            System.out.println("External HTTP peer: cancelled=0, stale=0, approved=1 POST; archived facts retained");
++        } finally { peer.stop(0); }
++    }

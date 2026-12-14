@@ -1,6 +1,6 @@
 # DevCheck | 软件交付前验收与变更助手
 
-DevCheck 面向交付 Java/Maven 项目的开发者。用户录入验收条件并选取源码，AI 起草 JUnit 5 测试，用户审核后在本机运行。软件根据真实测试报告判定通过、失败或缺少证据。Git 引擎已可分析工作区变化和一跳影响。M3 将接入变更建议服务和桌面报告。
+DevCheck 面向交付 Java/Maven 项目的开发者。用户录入验收条件并选取源码，AI 起草 JUnit 5 测试，用户审核后在本机运行。软件根据真实测试报告判定通过、失败或缺少证据。「变更分析」可用本地 Git 比较分支、查看一跳可能影响和来源。建议服务和持久化历史将在 M3 与 DEV-007 联调。
 
 需求分析和设计由项目负责人完成。[M1 验收](evidence/M1/acceptance.md)和 [M2 验收](evidence/M2/acceptance.md)已通过。变更契约已扩展为 [0.3](docs/design.md#变更契约交接)，保留 0.2 历史兼容。
 
@@ -32,7 +32,7 @@ DevCheck 面向交付 Java/Maven 项目的开发者。用户录入验收条件�
 | macOS | 双击 [Start-DevCheck.command](Start-DevCheck.command)，或在终端执行 `sh ./Start-DevCheck.command` |
 | Linux | 执行 `./Start-DevCheck.command`。从 ZIP 解压后如丢失执行权限，用 `sh ./Start-DevCheck.command` |
 
-启动器会查找 JDK。如果未找到，设置 `JAVA_HOME` 指向 JDK 根目录。启动期间保留终端，等窗口右上角出现 **REAL · 本机服务** 和项目数量。点击「浏览目录」选择自己的单模块 Maven 项目，填写名称并点「创建并进入」。已有项目用「恢复项目」。不需要 demo 或样例服务。真实变更建议和桌面报告将在 M3 接入。
+启动器会查找 JDK。如果未找到，设置 `JAVA_HOME` 指向 JDK 根目录。启动期间保留终端，等窗口右上角出现 **REAL · 127.0.0.1:8080** 或指定地址 和项目数量。点击「浏览目录」选择自己的单模块 Maven 项目，填写名称并点「创建并进入」。已有项目用「恢复项目」。不需要 demo 或样例服务。真实建议需要安装 DEV-007 处理器的后端。
 
 Windows 启动器由[源码](devcheck-desktop/windows/DevCheck.cs)在本机编译，需要 .NET Framework 4.x 的 C# 编译器。EXE 与脚本共用同一套 JDK、数据库和项目配置，留在仓库根目录即可。可以发送快捷方式到桌面。下载源码后或启动器源码更新后重新生成，无需提交二进制文件。
 
@@ -58,7 +58,29 @@ Windows 启动器由[源码](devcheck-desktop/windows/DevCheck.cs)在本机编�
 
 草稿必须包含与路径、包名和文件名相符的 Java 21 测试类和 JUnit 5 测试方法。收到 `INVALID_DRAFT` 时，本次草稿不会保存或写入。静态检查无法保证能编译或满足需求，批准前请核对断言和副作用。可选的报告解释共用 25 秒，超时的条件保留程序判定与说明。上传超时后客户端按运行编号查一次已有报告，不自动重发。
 
+### 07 变更分析
+
+1. 创建或恢复项目，工作目录选带根级 pom.xml 的单模块 Git 仓库。进入「变更分析」，选择本地分支或输入 40 位提交 SHA。勾选需要关联的条件，再点「本地比较」。这一步只读取本地文件。项目没有独立 Git 根目录时仍可查看已有报告。
+2. 对照固定基准、工作区快照和 AC 修订。左栏列出改动、抵消和跳过原因，中栏显示 Java 静态依赖的一跳可能影响。点击带行号的来源可查看当时的片段。静态分析无法覆盖反射或动态配置。
+3. 在 REAL 下点「提交分析」，检查地址、项目、条件和实际请求。存在净变化时还须单独授权模型。拒绝、超时或降级时保留可核对的事实。工作区或条件改变后，请重新比较。右栏仅供参考，不会执行建议或代替验收结果。
+4. 点「查询历史」并选择报告。按报告原始 SHA 复核版本。旧版缺少来源时显示无法定位，缺少侧别时不推测。取消只停止本机等待，已提交的作业请先查历史再决定是否重试。
+
+本分支可独立验证本地比较及 FIXTURE 重放。固定样例的「重放样例」只发送空对象，展示 DEV-006 的冻结响应，不会将本机 Git 差异发给样例服务。样例项目的条件与冻结报告不同，出现过期提示符合预期。详见 [DEV-008 实测与截图](evidence/M3/DEV-008/verification.md)。
+
+### 使用已运行的后端
+
+启动前在当前进程设置 `DEV_CHECK_BACKEND_URL`。Windows 可在仓库根目录执行以下命令，端口替换为已映射到宿主机的实际端口。
+
+~~~powershell
+$env:DEV_CHECK_BACKEND_URL = "http://127.0.0.1:18081"
+.\Start-DevCheck.cmd
+~~~
+
+EXE、脚本和手动 JavaFX 入口使用同一规则。连接页手填地址优先，其次读取环境变量，两者均留空才使用默认本机后端。接受带端口的 HTTP 环回地址（127.0.0.1、localhost、[::1]），可带 /api。18080 仅通过「固定样例」选择。指定外部地址后启动器跳过数据库和后端启动，连接失败时核对右上角目标并点「重试连接」。切换目标会清除密钥和项目状态。显式地址即使是 8080 也只允许后端配置授权。PowerShell 可用 `Remove-Item Env:DEV_CHECK_BACKEND_URL` 清除当前会话设置后重启。
+
 ### 服务、端口与数据
+
+以下流程适用于未指定外部地址的一键启动。
 
 1. 首先检查 `127.0.0.1:8080/api/health/ready`。只复用状态为 UP 且模式为 REAL 的后端。端口被其他应用占用时会停止启动并提示，不会终止该应用或回退到固定样例。
 2. 没有后端时，默认由 Docker 运行 PostgreSQL 16，容器名为 `devcheck-desktop-postgres`，仅绑定 `127.0.0.1:55433`。数据持久化在 `devcheck-desktop-data` 卷。请保留当前用户目录下的 `.devcheck/desktop-db.key` 随机口令文件，勿共享或提交到 Git。该库与下面开发 Compose 的 55432 数据库独立。
@@ -108,7 +130,7 @@ curl.exe -H "X-DevCheck-Fixture: failed" http://127.0.0.1:18080/api/projects/pro
 
 只运行受信任的单模块项目。项目的构建插件和测试拥有本机进程权限。执行器使用启动工作台的 Maven，默认上限 120 秒。旧报告移到所选项目的 `target/devcheck-previous-<runId>`，新 XML 限 10 MiB。源码上传前、XML 上传前均应检查敏感内容。桌面端只连接本机。
 
-图形回归需可用的桌面会话。下面两条命令分别需要运行中的固定样例和默认模式真实后端。真实检查会创建项目，请使用独立测试库。命令、截图、XML 和验证结果见 [DEV-003 验证记录](evidence/M1/DEV-003/verification.md)。
+图形回归需可用的桌面会话。第一条命令按需启动并回收固定样例，已有样例会先检查模式。第二条需按 DEV-003 的隔离配置准备真实后端，跳过两项仅面向测试替身的场景。真实检查会创建项目，请使用独立测试库。命令、截图、XML 和验证结果见 [DEV-003 验证记录](evidence/M1/DEV-003/verification.md)。
 
 ~~~powershell
 .\mvnw.cmd -pl devcheck-desktop -am test "-Dtest=WorkbenchIT" "-Dsurefire.failIfNoSpecifiedTests=false"
@@ -117,7 +139,7 @@ curl.exe -H "X-DevCheck-Fixture: failed" http://127.0.0.1:18080/api/projects/pro
 
 ### 真实后端
 
-按 [运行环境说明](devcheck-it/README.md) 配置开发数据库，在 Git Bash 运行 `./devcheck-it/scripts/dev-env.sh start`。桌面端选择「本机后端」，连接后可创建项目、保存需求和快照、更新映射并重新加载。联调完成后用 `./devcheck-it/scripts/dev-env.sh stop` 停止。请求格式、正常数据和错误场景见 [OpenAPI](devcheck-contracts/src/main/resources/openapi.json) 与 [HTTP 样例](devcheck-contracts/src/test/resources/http-fixtures.json)。维护后端时按契约用真实 REST/PostgreSQL 复验。
+按 [运行环境说明](devcheck-it/README.md) 配置开发数据库，在 Git Bash 运行 `./devcheck-it/scripts/dev-env.sh start`。桌面端选择「REAL · 本机或容器后端」，连接后可创建项目、保存需求和快照、更新映射并重新加载。联调完成后用 `./devcheck-it/scripts/dev-env.sh stop` 停止。请求格式、正常数据和错误场景见 [OpenAPI](devcheck-contracts/src/main/resources/openapi.json) 与 [HTTP 样例](devcheck-contracts/src/test/resources/http-fixtures.json)。维护后端时按契约用真实 REST/PostgreSQL 复验。
 
 后端开发可使用既有的 PostgreSQL 16，或使用 Docker Compose 启动独立数据库。从 PowerShell 将本地开发密码读入进程环境，再运行 Compose：
 

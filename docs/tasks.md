@@ -24,7 +24,7 @@
 
 ## 发布与领取
 
-基座已推送到公开的 [GitHub 仓库](https://github.com/Leoyyc1121/DevCheck)。11 个实施任务已挂入 [M1–M5](https://github.com/Leoyyc1121/DevCheck/milestones)。M1 的 DEV-002 和 DEV-003 均已合并。[M1 集成验收](../evidence/M1/acceptance.md)已通过。[M2 集成验收](../evidence/M2/acceptance.md)已通过。M3 的 [#6](https://github.com/Leoyyc1121/DevCheck/issues/6) 与 [#7](https://github.com/Leoyyc1121/DevCheck/issues/7) 可领取，M4 和 M5 等待各自的前一阶段验收。
+基座已推送到公开的 [GitHub 仓库](https://github.com/Leoyyc1121/DevCheck)。11 个实施任务已挂入 [M1–M5](https://github.com/Leoyyc1121/DevCheck/milestones)。M1 的 DEV-002 和 DEV-003 均已合并。[M1 集成验收](../evidence/M1/acceptance.md)已通过。[M2 集成验收](../evidence/M2/acceptance.md)已通过。M3 的 [#6](https://github.com/Leoyyc1121/DevCheck/issues/6) 正在实施，[#7](https://github.com/Leoyyc1121/DevCheck/issues/7) 已完成独立检查和 PR 复核，M4 和 M5 等待各自的前一阶段验收。
 
 1. 仓库负责人进入 [Settings → Collaborators](https://github.com/Leoyyc1121/DevCheck/settings/access)，用 **Add people** 邀请组员。组员接受邀请后，可领取 Issue 和推送工作分支。
 2. 组员打开 [可领取的 Issue](https://github.com/Leoyyc1121/DevCheck/issues?q=is%3Aissue%20is%3Aopen%20label%3Aready)，按自己的 `part1`–`part4` 标签筛选，在 **Assignees** 选自己，再从 `main` 创建 `feature/dev-xxx-short-name` 分支。
@@ -643,7 +643,7 @@ M4已具备最终真实变更功能、来源验证与历史数据，效果评估
 
 **完成变更报告界面与全产品异常体验**
 
-- 状态：READY（M2 已通过，可领取，尚未实施）
+- 状态：VERIFIED（PR #20 代码与独立检查通过，待 part2 人工复核与 M3 真实联调）
 - 执行者：领取成员，可使用 AI 实施与验证
 - 实施人：`part1`。复核人：`part2`。
 - Milestone：M3
@@ -678,14 +678,16 @@ M2通过；真实Git/影响引擎、已有验收闭环与基座变更REST契约�
 
 ### 完成条件
 
-- [ ] 实现分支选择、基准SHA、当前工作区快照、改动事实/可能影响/验证建议的分栏和文件/行/片段来源导航。
-- [ ] 历史报告明确版本与过期，展示推断局限、空差异、无证据、非法分支和跳过文件理由。
-- [ ] 打磨全部验收界面的断网、模型超时、后端错误、过期审批/证据、取消等状态；保持输入、不冻结UI、不误报完成。
-- [ ] 以契约替身独立检查建议/历史界面，以真实DEV-006引擎检查事实；功能生产模式只接真实服务，替身必须明确隔离。
-- [ ] 提供可重放的桌面检查步骤与实际截图；完整真实后端报告接线在M3关口统一验证。
-- [ ] 验收与变更共用项目、模式、版本、步骤导航和状态提示。最小窗口 980×650 下关键操作可达。覆盖加载、空结果、超时、重试、取消、降级、过期及无法定位。
-- [ ] 切换项目或服务后清除旧项目的草稿、审批、映射、报告和选择。模拟 A 请求晚于 B 返回，B 界面不得显示 A 的结果。同项目重试保留合法输入，过期审批不能继续写入。
-- [ ] EXE、脚本和手动启动使用相同的 `DEV_CHECK_BACKEND_URL` 规则。用非默认环回端口验证连接、模式错误和服务不可用，不额外启动后端。显式外部服务不接收桌面密钥。
+下列勾选记录本包的独立检查。真实组件联调和非作者复核仍待完成，见[验收证据](../evidence/M3/DEV-008/verification.md)。
+
+- [x] 实现分支选择、基准SHA、当前工作区快照、改动事实/可能影响/验证建议的分栏和文件/行/片段来源导航。
+- [x] 历史报告明确版本与过期，展示推断局限、空差异、无证据、非法分支和跳过文件理由。
+- [x] 打磨全部验收界面的断网、模型超时、后端错误、过期审批/证据、取消等状态；保持输入、不冻结UI、不误报完成。
+- [x] 以契约替身独立检查建议/历史界面，以真实DEV-006引擎检查事实；功能生产模式只接真实服务，替身必须明确隔离。
+- [x] 提供可重放的桌面检查步骤与实际截图；完整真实后端报告接线在M3关口统一验证。
+- [x] 验收与变更共用项目、模式、版本、步骤导航和状态提示。最小窗口 980×650 下关键操作可达。覆盖加载、空结果、超时、重试、取消、降级、过期及无法定位。
+- [x] 切换项目或服务后清除旧项目的草稿、审批、映射、报告和选择。模拟 A 请求晚于 B 返回，B 界面不得显示 A 的结果。同项目重试保留合法输入，过期审批不能继续写入。
+- [x] EXE、脚本和手动启动使用相同的 `DEV_CHECK_BACKEND_URL` 规则。用非默认环回端口验证连接、模式错误和服务不可用，不额外启动后端。显式外部服务不接收桌面密钥。
 
 ### 独立检查方式
 
@@ -714,13 +716,13 @@ M4测试和真实模型评估面对完整UI与业务流程；无需先补图形�
 
 ### 真实完成记录
 
-- 实际改动：未开始
-- 实际检查与结果：未运行
-- entryGate与输入检查：未验收
-- AC满足情况：未验收
-- 真实commit/PR：未产生
-- 人工复核与Milestone接受：未进行
-- 遗留问题：待记录
+- 实际改动：在同一工作台接入 Git 基准比较、来源导航和变更报告。启动器支持已运行的环回后端，切换目标清理旧状态。
+- 实际检查与结果：2026-12-14，PR 复核修正后常规 47 项、图形 6 项、启动器 6 项均通过。见[命令、输出、截图与限制](../evidence/M3/DEV-008/verification.md)。
+- entryGate与输入检查：M2 已放行，核对主线 1519282 上的 DEV-004/005 验收流程、DEV-006 Git 引擎及 0.3 样本。
+- AC满足情况：覆盖本包列出的十项 AC 的桌面职责。AC-17 的真实持久化、AC-22 的跨组件演示和真实模型场景需 M3 复测。
+- 真实commit/PR：[e3c9cd6](https://github.com/Leoyyc1121/DevCheck/commit/e3c9cd6be80d59179ca7f42ed4b57d6e479a2612) · [补丁](../evidence/M3/DEV-008/e3c9cd6.patch) · [复核修正 af145c6](https://github.com/Leoyyc1121/DevCheck/commit/af145c6c129dbe3b5f63f28954d9f14f4c34371b) · [修正补丁](../evidence/M3/DEV-008/af145c6.patch) · [PR #20](https://github.com/Leoyyc1121/DevCheck/pull/20)
+- 人工复核与Milestone接受：负责人指示完成复核并合并，已完成 [Codex 复核](../evidence/M3/DEV-008/verification.md#pr-复核)。part2 人工复核与 M3 集成验收尚未记录。
+- 遗留问题：需与 DEV-007 同版本验证真实建议、历史重启和异常场景。容器部署归 DEV-010。
 
 ## DEV-009
 
