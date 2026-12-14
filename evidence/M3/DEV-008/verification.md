@@ -2,7 +2,7 @@
 
 2026-12-14，part1 实施，Codex 协助开发和执行测试。**独立检查通过，待 part2 复核。** 本记录仅覆盖 [#7](https://github.com/Leoyyc1121/DevCheck/issues/7)。[M2 交接](../../M2/acceptance.md#m3-交接)已通过。开发基线为 `main@1519282`，已有验收工作台、DEV-006 Git 引擎、0.3 请求、0.2 历史和 HTTP 替身。
 
-[实现提交 e3c9cd6](https://github.com/Leoyyc1121/DevCheck/commit/e3c9cd6be80d59179ca7f42ed4b57d6e479a2612) · [脱敏补丁](e3c9cd6.patch) · [测试输出与方法清单](checks.txt) · [AI4SE 摘要](../../../docs/decisions.md#issue-dev-008) · [验收清单](../../../docs/tasks.md#dev-008)
+[PR #20](https://github.com/Leoyyc1121/DevCheck/pull/20) · [实现提交 e3c9cd6](https://github.com/Leoyyc1121/DevCheck/commit/e3c9cd6be80d59179ca7f42ed4b57d6e479a2612) · [脱敏补丁](e3c9cd6.patch) · [测试输出与方法清单](checks.txt) · [AI4SE 摘要](../../../docs/decisions.md#issue-dev-008) · [验收清单](../../../docs/tasks.md#dev-008)
 
 ## 实际检查
 

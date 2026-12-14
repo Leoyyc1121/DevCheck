@@ -159,7 +159,7 @@ part2 的原始交付见 [44b462f](https://github.com/Leoyyc1121/DevCheck/commit
 
 实施中发现空选条件会被序列化省略，改为显式发送空数组，避免被理解为全选。条件版本核对改为只读 AC 修订。整组回归发现选中草稿后正文偶尔未刷新，改为监听选中索引。另用延迟的 A 项目请求验证 B 的结果不会被覆盖，并在源码已被修改后核对原始第 3 行导入。显式配置的后端即便使用 8080 也不能接收个人密钥。
 
-[实现 e3c9cd6](https://github.com/Leoyyc1121/DevCheck/commit/e3c9cd6be80d59179ca7f42ed4b57d6e479a2612) 和[脱敏补丁](../evidence/M3/DEV-008/e3c9cd6.patch)对应 45 项常规、5 项图形、6 项启动器检查，最终均通过，图形整组复跑通过。见[完整验收记录](../evidence/M3/DEV-008/verification.md)。本轮未调用真实模型。负责人要求先提交 PR，part2 非作者复核与 M3 同版本真实报告、重启和双流程验收仍待完成，未代签人工结论。
+[实现 e3c9cd6](https://github.com/Leoyyc1121/DevCheck/commit/e3c9cd6be80d59179ca7f42ed4b57d6e479a2612) 和[脱敏补丁](../evidence/M3/DEV-008/e3c9cd6.patch)对应 45 项常规、5 项图形、6 项启动器检查，最终均通过，图形整组复跑通过。见[完整验收记录](../evidence/M3/DEV-008/verification.md)。本轮未调用真实模型。已向 main 提交 [PR #20](https://github.com/Leoyyc1121/DevCheck/pull/20)，part2 非作者复核与 M3 同版本真实报告、重启和双流程验收仍待完成，未代签人工结论。
 
 ### Issue DEV-009
 

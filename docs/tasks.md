@@ -720,7 +720,7 @@ M4测试和真实模型评估面对完整UI与业务流程；无需先补图形�
 - 实际检查与结果：2026-12-14，常规 45 项、图形 5 项、启动器 6 项均通过。图形测试另复跑 5 项通过。见[命令、输出、截图与限制](../evidence/M3/DEV-008/verification.md)。
 - entryGate与输入检查：M2 已放行，核对主线 1519282 上的 DEV-004/005 验收流程、DEV-006 Git 引擎及 0.3 样本。
 - AC满足情况：覆盖本包列出的十项 AC 的桌面职责。AC-17 的真实持久化、AC-22 的跨组件演示和真实模型场景需 M3 复测。
-- 真实commit/PR：[e3c9cd6](https://github.com/Leoyyc1121/DevCheck/commit/e3c9cd6be80d59179ca7f42ed4b57d6e479a2612) · [补丁](../evidence/M3/DEV-008/e3c9cd6.patch) · [#7 关联分支](https://github.com/Leoyyc1121/DevCheck/tree/feature/dev-008-change-workbench)
+- 真实commit/PR：[e3c9cd6](https://github.com/Leoyyc1121/DevCheck/commit/e3c9cd6be80d59179ca7f42ed4b57d6e479a2612) · [补丁](../evidence/M3/DEV-008/e3c9cd6.patch) · [PR #20](https://github.com/Leoyyc1121/DevCheck/pull/20)
 - 人工复核与Milestone接受：待 part2 复核，待 M3 集成验收。
 - 遗留问题：需与 DEV-007 同版本验证真实建议、历史重启和异常场景。容器部署归 DEV-010。
 
