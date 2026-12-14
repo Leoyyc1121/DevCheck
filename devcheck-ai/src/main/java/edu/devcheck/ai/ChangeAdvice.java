@@ -39,12 +39,40 @@ public final class ChangeAdvice {
             possibleImpactIds (array, may be empty), sourceRefs (nonempty array).
             All arrays contain exact ID strings, not paths. Use only supplied IDs. Cite a source for each selected change and each selected possible impact.
             Cite only those sources. A possible impact must be triggered by at least one selected change.
-            Use conditional reasoning; static impact is uncertain. Do not invent files or tests.
+            When citationOptions is present, choose one entry per proposed check. Copy its three arrays exactly
+            into the check and add only text and reason. Focus on the cited code. No filenames outside the
+            selected changes and impacts. Keep each string on one line. Use conditional reasoning.
+            Static impact is uncertain. Do not invent files or tests.
             """;
+
+    // Provide a small set of valid joins as hints. Never repair a missing or invalid citation in a reply.
+    private record Citation(List<String> changeIds, List<String> possibleImpactIds, List<String> sourceRefs) {}
+
+    private static byte[] prompt(Input input) throws IOException {
+        byte[] original = JSON.writeValueAsBytes(input);
+        if (original.length > 64 * 1024) return original;
+        Map<String,Change> byId = new LinkedHashMap<>();
+        input.changes.forEach(c -> byId.put(c.changeId, c));
+        List<Citation> options = new ArrayList<>();
+        for (var edge : input.possibleImpacts) {
+            if (options.size() == 4) break;
+            var sources = new LinkedHashSet<>(edge.sourceRefs);
+            for (var id : edge.changeIds) sources.addAll(byId.get(id).sourceRefs);
+            options.add(new Citation(edge.changeIds, List.of(edge.impactId), List.copyOf(sources)));
+        }
+        for (var change : input.changes) {
+            if (options.size() == 8) break;
+            options.add(new Citation(List.of(change.changeId), List.of(), change.sourceRefs));
+        }
+        var data = JSON.readValue(original, com.fasterxml.jackson.databind.node.ObjectNode.class);
+        data.set("citationOptions", JSON.valueToTree(options));
+        byte[] enriched = JSON.writeValueAsBytes(data);
+        return enriched.length <= 64 * 1024 ? enriched : original;
+    }
 
     static Result generate(ModelClient model, Input input, Instant jobDeadline) throws InterruptedException {
         try {
-            byte[] bytes = JSON.writeValueAsBytes(input);
+            byte[] bytes = prompt(input);
             if (bytes.length > 64 * 1024) return missing("INPUT_LIMIT");
             Instant limit = Instant.now().plusSeconds(25);
             Instant cutoff = jobDeadline.minusMillis(350);

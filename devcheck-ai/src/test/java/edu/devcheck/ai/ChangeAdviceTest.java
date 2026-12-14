@@ -29,6 +29,25 @@ class ChangeAdviceTest {
                 .advise(input("class A {}"), Instant.now().plusSeconds(30));
     }
 
+    @Test void hintsAllowExactCitationCopyButDoNotSubstituteForValidation() throws Exception {
+        var json = new com.fasterxml.jackson.databind.ObjectMapper();
+        var tasks = new ModelTasks((instruction, data, deadline) -> {
+            var options = json.readTree(data).path("citationOptions");
+            assertEquals(3, options.size());
+            var option = (com.fasterxml.jackson.databind.node.ObjectNode) options.get(0);
+            assertEquals(json.readTree("[\"a\"]"), option.get("changeIds"));
+            assertEquals(json.readTree("[\"i\"]"), option.get("possibleImpactIds"));
+            assertEquals(json.readTree("[\"s2\",\"s1\"]"), option.get("sourceRefs"));
+            assertTrue(options.get(1).get("possibleImpactIds").isEmpty());
+            option.put("text","Check the limit.").put("reason","A may affect B.");
+            return json.createObjectNode().set("suggestedChecks", json.createArrayNode().add(option)).toString();
+        });
+        var result = tasks.advise(input("class A {}"), Instant.now().plusSeconds(30));
+        assertNull(result.unavailableReason());
+        assertEquals(List.of("s2","s1"), result.checks().getFirst().sourceRefs());
+        assertEquals("INVALID_SUGGESTION", model(VALID.replace("s2","s3")).unavailableReason());
+    }
+
     @Test void acceptsChecksWithOrWithoutPossibleImpacts() throws Exception {
         assertEquals(List.of("i"), model(VALID).checks().getFirst().possibleImpactIds());
         var direct = model(VALID.replace("[\"i\"]","[]").replace(",\"s2\"",""));

@@ -121,6 +121,12 @@ class ChangeFlowIT {
                     assertEquals(request.get(key),report.get(key),key);
                 assertEquals(6,received.get().path("changes").size());
                 assertEquals(4,received.get().path("possibleImpacts").size());
+                var hint=received.get().at("/citationOptions/0");
+                assertEquals(impact.path("changeIds"),hint.get("changeIds"));
+                assertEquals(impact.get("impactId"),hint.at("/possibleImpactIds/0"));
+                var expectedRefs=JSON.createArrayNode().addAll((com.fasterxml.jackson.databind.node.ArrayNode)impact.get("sourceRefs"))
+                        .addAll((com.fasterxml.jackson.databind.node.ArrayNode)change.get("sourceRefs"));
+                assertEquals(expectedRefs,hint.get("sourceRefs"));
                 assertEquals("Check the original price limit",received.get().at("/criteria/0/text").asText());
                 assertFalse(received.get().has("idempotencyKey"));
                 assertEquals(0,db.countDraftsForJob(id));
