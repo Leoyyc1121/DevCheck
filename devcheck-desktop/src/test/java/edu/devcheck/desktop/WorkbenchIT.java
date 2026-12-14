@@ -27,14 +27,33 @@ class WorkbenchIT {
     private static final String TEST="src/test/java/demo/PriceTest.java";
     @TempDir Path dir;
 
+    private static com.sun.net.httpserver.HttpServer fixture;
+    private static java.net.URLClassLoader fixtureClasses;
+
     @BeforeAll static void start() throws Exception {
+        if (!REAL) {
+            // Only the opt-in test can see the contracts test classpath. Never package a mock in the app.
+            var classes=Path.of("../devcheck-contracts/target/test-classes").toUri().toURL();
+            fixtureClasses=new java.net.URLClassLoader(new java.net.URL[]{classes},WorkbenchIT.class.getClassLoader());
+            try {
+                var type=fixtureClasses.loadClass("edu.devcheck.contracts.FixtureServer");
+                fixture=(com.sun.net.httpserver.HttpServer)type.getMethod("start",int.class).invoke(null,18080);
+            } catch (java.lang.reflect.InvocationTargetException e) {
+                if (!(e.getCause() instanceof java.net.BindException)) throw e;
+                new Api(18080,true).projects(); // a separately launched FIXTURE must also pass the handshake
+            }
+        }
         Files.createDirectories(ARTIFACTS);
         Files.writeString(ARTIFACTS.resolve("actions.txt"),"");
         var started=new CompletableFuture<Void>();
         Platform.startup(()->{ Platform.setImplicitExit(false); started.complete(null); });
         started.get(20,TimeUnit.SECONDS);
     }
-    @AfterAll static void finish() { Platform.exit(); }
+    @AfterAll static void finish() throws Exception {
+        Platform.exit();
+        if (fixture!=null) fixture.stop(0);
+        if (fixtureClasses!=null) fixtureClasses.close();
+    }
     private static <T> T fx(Callable<T> op) throws Exception {
         var job=new FutureTask<>(op);
         Platform.runLater(job);
@@ -341,5 +360,231 @@ class WorkbenchIT {
         step("write");
         assertTrue(text("notice").contains("PATH_OUTSIDE_PROJECT"));
         assertFalse(Files.exists(dir.resolve(TEST)));
+    }
+
+    private static void changeIdle() throws Exception {
+        waitFor(()->!find("loadChanges").isDisabled());
+    }
+    private static void change(String id) throws Exception {
+        click(id);
+        changeIdle();
+        System.out.println("change "+id+" => "+text("changeStatus"));
+    }
+    private static void branch(String name) throws Exception {
+        fx(()->{ ((ComboBox<?>)find("branch")).getEditor().setText(name); return null; });
+    }
+    private static int count(String id) throws Exception {
+        return fx(()->((ListView<?>)find(id)).getItems().size());
+    }
+    private static void requireWidth(String... ids) throws Exception {
+        for (String id:ids) fx(()->{
+            var node=find(id);
+            var bounds=node.localToScene(node.getBoundsInLocal());
+            assertTrue(bounds.getMinX()>=0 && bounds.getMaxX()<=stage.getScene().getWidth(),id+" "+bounds);
+            if (id.startsWith("nav")) assertTrue(bounds.getMaxY()<=stage.getScene().getHeight(),id);
+            return null;
+        });
+    }
+    @org.junit.jupiter.api.condition.DisabledIfSystemProperty(named="dc.real",matches="true")
+    @Test void changeWorkbench() throws Exception {
+        var built=GitFixtureBuilder.buildMultiLayerRepo(dir);
+        launch(new MavenRunner());
+        input("directory",built.repoRoot().toString());
+        step("restore");
+        assertTrue(fx(()->find("conditions")!=null),text("notice"));
+        fx(()->{ stage.setWidth(980); stage.setHeight(650); return null; });
+        step("nav7");
+        changeIdle();
+        assertTrue(fx(()->((ComboBox<?>)find("branch")).getItems().contains("main")),text("changeStatus"));
+        requireWidth("nav6","nav7","branch","changeCriteria","compare","analyze","loadChanges");
+        branch("missing-branch");
+        change("compare");
+        assertTrue(text("changeStatus").contains("INVALID_INPUT"),text("changeStatus"));
+        branch(built.baselineCommitSha());
+        fx(()->{
+            var item=(CheckMenuItem)((MenuButton)find("changeCriteria")).getItems().getFirst();
+            item.setSelected(true);
+            item.fire();
+            return null;
+        });
+        change("retryChange");
+        assertTrue(fx(()->find("changeHashes")!=null),text("changeStatus"));
+        assertTrue(text("changeHashes").contains(built.baselineCommitSha()));
+        assertTrue(text("changeHashes").contains("AC-DEMO-01 · r1"));
+        assertEquals(11,count("facts"));
+        assertEquals(4,count("impacts"));
+        assertEquals(0,count("checks"));
+        shot("git-minimum");
+        fx(()->{ stage.setWidth(1220); stage.setHeight(930); return null; });
+        change("analyze");
+        assertTrue(text("changeStatus").contains("report-gitSuccess"),text("changeStatus"));
+        assertEquals(1,count("checks"));
+        assertTrue(text("changeVersion").contains("过期"));
+        assertTrue(text("mode").contains("FIXTURE") && text("mode").contains("127.0.0.1:18080"));
+        shot("git-success");
+        // Change a real file. History must still show the archived L3 import and original snapshot.
+        Path changed=built.repoRoot().resolve("src/main/java/demo/order/CouponCheckout.java");
+        Files.writeString(changed,"// CURRENT FILE CHANGED\n");
+        change("loadChanges");
+        assertTrue(text("changeVersion").contains("工作区已变更"),text("changeVersion"));
+        assertEquals(1,count("checks"));
+        shot("git-stale");
+        fx(()->{
+            var link=(Hyperlink)find("checks").lookupAll(".citation").stream()
+                    .filter(node->((Hyperlink)node).getText().contains("CouponCheckout.java")).findFirst().orElseThrow();
+            assertNotNull(link);
+            Platform.runLater(link::fire);
+            return null;
+        });
+        waitFor(()->dialog()!=null);
+        fx(()->{
+            var pane=dialog();
+            assertTrue(pane.getHeaderText().contains("L"));
+            String archived=((TextArea)pane.lookup("#sourceSnippet")).getText();
+            assertTrue(archived.contains("LegacyCoupon") && archived.startsWith("3   "),archived);
+            assertFalse(archived.contains("CURRENT FILE CHANGED"));
+            ((Button)pane.lookupButton(ButtonType.CLOSE)).fire();
+            return null;
+        });
+        for (int i=1;i<=3;i++) {
+            select("changeSample",i);
+            change("loadChanges");
+            String tag=List.of("","gitEmpty","gitDegraded","gitLegacy").get(i);
+            assertTrue(text("changeStatus").contains(tag),text("changeStatus"));
+            assertEquals(0,count("checks"));
+            assertEquals(i==1?0:11,count("facts"));
+            if (i==2) assertTrue(text("changeStatus").contains("降级"));
+            if (i==3) {
+                assertTrue(text("changeVersion").contains("旧版"));
+                waitFor(()->find("impacts").lookup(".missingSource")!=null);
+            }
+            shot(tag);
+        }
+        select("changeSample",4);
+        change("analyze");
+        assertTrue(text("changeStatus").contains("MODEL_TIMEOUT"),text("changeStatus"));
+        shot("git-timeout");
+        select("changeSample",5);
+        click("retryChange");
+        waitFor(()->find("cancelChange").isVisible());
+        assertFalse(fx(()->find("nav0").isDisabled()));
+        click("cancelChange");
+        changeIdle();
+        assertTrue(text("changeStatus").contains("取消"));
+        assertEquals(built.baselineCommitSha(),fx(()->((ComboBox<?>)find("branch")).getEditor().getText()));
+        select("changeSample",0);
+        change("retryChange");
+        assertEquals(1,count("checks"));
+        select("changeSample",6);
+        change("loadChanges");
+        assertEquals(2,fx(()->((ComboBox<?>)find("changeHistory")).getItems().size()),text("changeStatus"));
+        select("changeHistory",1);
+        changeIdle();
+        assertTrue(fx(()->find("changeVersion")!=null),text("changeStatus"));
+        assertTrue(fx(()->stage.getScene().getRoot().lookupAll(".citation").stream()
+                .anyMatch(x->((Hyperlink)x).getText().contains("侧别未知"))));
+    }
+
+    @org.junit.jupiter.api.condition.DisabledIfSystemProperty(named="dc.real",matches="true")
+    @Test void externalTargetAndLateProjectResponse() throws Exception {
+        demo();
+        // Test-only loopback HTTP peer. No model, session key, Docker or database.
+        var peer=com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1",0),0);
+        String target="127.0.0.1:"+peer.getAddress().getPort();
+        var mode=new java.util.concurrent.atomic.AtomicReference<>("FIXTURE");
+        var slow=new CountDownLatch(1);
+        var release=new CountDownLatch(1);
+        var sent=new CountDownLatch(1);
+        var order=new CopyOnWriteArrayList<String>();
+        var exposed=new java.util.concurrent.atomic.AtomicBoolean();
+        var executor=Executors.newVirtualThreadPerTaskExecutor();
+        peer.setExecutor(executor);
+        peer.createContext("/api/",e->{
+            try (e) {
+                if (e.getRequestHeaders().containsKey("X-DevCheck-Model-Key")
+                        || e.getRequestHeaders().containsKey("X-DevCheck-Fixture")) exposed.set(true);
+                var path=e.getRequestURI().getPath();
+                boolean a=path.startsWith("/api/projects/A");
+                String id=a?"A":"B";
+                Object data=List.of();
+                if (path.endsWith("/ready")) data=Map.of("status","UP","mode",mode.get());
+                if (path.endsWith("/projects")) data=List.of(Map.of("projectId","A","name","A"),Map.of("projectId","B","name","B"));
+                if (path.endsWith("/"+id)) data=Map.of("project",Map.of("name",id),"criteria",
+                        a?List.of(Map.of("acId","AC-A","revision",1,"text","first project")):List.of());
+                if (a && path.endsWith("/drafts")) data=List.of(Map.of("draftId","d","code","first","acId","AC-A","revision",1));
+                if (a && path.endsWith("/mappings")) data=List.of(Map.of("acId","AC-A","revision",1,
+                        "requiredTestcaseKeys",List.of("Old#method"),"mappingVersion",1));
+                boolean report=path.endsWith("/change-reports");
+                if (report) {
+                    if (a) {
+                        slow.countDown();
+                        try { release.await(30,TimeUnit.SECONDS); }
+                        catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); }
+                    }
+                    data=List.of(Map.of("reportId","report-"+id,"baselineCommitSha","a".repeat(40),
+                            "workingTreeSnapshotId","tree-"+id,"changes",List.of(),"impacts",List.of(),"suggestedChecks",List.of()));
+                    order.add(id);
+                }
+                byte[] bytes=Api.JSON.writeValueAsBytes(data);
+                e.getResponseHeaders().set("X-DevCheck-Mode",mode.get());
+                e.sendResponseHeaders(200,bytes.length);
+                e.getResponseBody().write(bytes);
+                if (report && a) sent.countDown();
+            }
+        });
+        peer.start();
+        try {
+            fx(()->{ stage=new Stage(); app=new Workbench(); app.start(stage);
+                stage.setWidth(980); stage.setHeight(650); return null; });
+            input("directory",dir.toString());
+            input("backendUrl","http://"+target);
+            step("connect");
+            assertTrue(text("notice").contains("模式"),text("notice"));
+            assertTrue(text("mode").contains(target));
+            mode.set("REAL");
+            step("connect");
+            assertTrue(text("mode").contains("REAL") && text("mode").contains(target));
+            requireWidth("connect","restore","create","backendUrl");
+            step("restore");
+            step("nav2");
+            assertEquals(1,fx(()->((ComboBox<?>)find("drafts")).getItems().size()),text("notice"));
+            select("drafts",0);
+            assertEquals("first",fx(()->((TextArea)find("code")).getText()));
+            step("nav3");
+            assertEquals("Old#method",fx(()->((TextArea)find("keys")).getText()));
+            input("reviewer","A-reviewer");
+            step("nav7");
+            assertFalse(fx(()->find("changeSample").isVisible()));
+            click("loadChanges");
+            assertTrue(slow.await(8,TimeUnit.SECONDS));
+            step("nav0"); select("existing",1); step("restore");
+            assertTrue(fx(()->((TextField)find("ac")).getText().isEmpty()));
+            step("nav2");
+            assertTrue(fx(()->((TextArea)find("code")).getText().isEmpty()
+                    && ((ComboBox<?>)find("drafts")).getItems().isEmpty()));
+            step("nav3");
+            assertTrue(fx(()->((TextField)find("reviewer")).getText().isEmpty()
+                    && ((TextArea)find("keys")).getText().isEmpty()));
+            step("nav7");
+            change("loadChanges");
+            assertTrue(text("changeStatus").contains("report-B"),text("changeStatus"));
+            release.countDown();
+            assertTrue(sent.await(8,TimeUnit.SECONDS));
+            Thread.sleep(350);
+            assertEquals(List.of("B","A"),order);
+            assertTrue(text("changeStatus").contains("report-B"));
+            assertTrue(text("changeHashes").contains("tree-B"));
+            System.out.println("HTTP test peer order B,A / final report-B / project A state cleared");
+            step("nav6"); input("modelKey","synthetic"); step("nav0"); select("service",1);
+            step("nav6"); assertTrue(fx(()->((PasswordField)find("modelKey")).getText().isEmpty()));
+            step("nav0"); step("nav7");
+            assertTrue(text("notice").contains("先创建"));
+            select("service",0);
+        } finally { release.countDown(); peer.stop(0); executor.close(); }
+        step("connect");
+        assertTrue(text("mode").contains(target) && text("mode").contains("未连接"));
+        assertTrue(text("notice").contains("不可用"),text("notice"));
+        assertEquals("http://"+target,fx(()->((TextField)find("backendUrl")).getText()));
+        assertFalse(exposed.get());
     }
 }

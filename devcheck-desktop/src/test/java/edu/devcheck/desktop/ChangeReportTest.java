@@ -1,0 +1,135 @@
+package edu.devcheck.desktop;
+
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.sun.net.httpserver.HttpServer;
+import edu.devcheck.contracts.BackendTarget;
+import edu.devcheck.local.*;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.nio.file.*;
+import java.util.*;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import static edu.devcheck.desktop.Api.JSON;
+import static org.junit.jupiter.api.Assertions.*;
+
+class ChangeReportTest {
+    private static ObjectNode sample() throws IOException {
+        return (ObjectNode)JSON.readTree(Files.readString(Path.of("../fixtures/git/change-job-request.json")));
+    }
+
+    @Test void targetPrecedenceAndUntrustedOrigins() {
+        String other="http://localhost:18081/api/";
+        var fallback=BackendTarget.resolve(null,null);
+        assertEquals(BackendTarget.DEFAULT,fallback.origin().toString());
+        assertFalse(fallback.external());
+        assertTrue(BackendTarget.resolve(null,BackendTarget.DEFAULT).external());
+        assertEquals("127.0.0.1:18081",new Api(BackendTarget.resolve("",other)).address());
+        assertEquals("[::1]:18082",new Api(BackendTarget.resolve("http://[::1]:18082",other)).address());
+        for (var invalid:List.of("http://127.0.0.1:18080","http://localhost:0","http://localhost:99999",
+                "http://dev.example:8080","file:///demo","http://localhost:8080/?key=x","http://x@127.0.0.1:8080",
+                "http://127.0.0.1:8080/api/projects","http://127.0.0.1:8080#fragment")) {
+            assertThrows(IllegalArgumentException.class,()->BackendTarget.resolve(invalid,other));
+        }
+    }
+
+    @Test void selectedCriteriaAndPinnedArchive(@TempDir Path dir) throws Exception {
+        var built=GitFixtureBuilder.buildCleanBaselineRepo(dir);
+        var disk=new Workspace(built.repoRoot());
+        var set=new GitAnalyzer().compareToWorktree(disk,"main");
+        var empty=ChangeReport.request(set,List.of());
+        assertTrue(empty.path("criteria").isArray() && empty.path("criteria").isEmpty());
+        assertFalse(set.hasAnalyzableNetChanges());
+        var payload=ChangeReport.request(set,List.of(new DiffFacts.CriterionRef("AC2",2)));
+        assertEquals(JSON.readTree("[{\"acId\":\"AC2\",\"revision\":2}]"),payload.path("criteria"));
+        var data=JSON.readTree("""
+                {"criteria":[{"acId":"AC1","revision":1},{"acId":"AC2","revision":2}]}
+                """);
+        var state=new Api.State("X",data,null,null,null);
+        assertTrue(ChangeReport.criteriaCurrent(payload,state));
+        assertTrue(ChangeReport.freshness(payload,state,disk).contains("一致"));
+        ((ObjectNode)data.at("/criteria/1")).put("revision",3);
+        assertFalse(ChangeReport.criteriaCurrent(payload,state));
+        assertTrue(ChangeReport.freshness(payload,state,disk).contains("条件已变更"));
+        Files.writeString(disk.root().resolve("src/main/java/demo/pricing/PriceService.java"),"// modified\n");
+        assertTrue(ChangeReport.freshness(payload,state,disk).contains("工作区已变更"));
+        assertEquals(built.baselineCommitSha(),payload.path("baselineCommitSha").asText());
+    }
+
+    @Test void rejectsSubstitutedReportsOrUnboundAdvice() throws Exception {
+        ObjectNode request=sample(), result=request.deepCopy();
+        result.remove("idempotencyKey");
+        result.put("reportId","report-x").put("suggestionStatus","UNAVAILABLE");
+        result.putArray("suggestedChecks");
+        ChangeReport.checkShape(result);
+        ChangeReport.checkBinding(request,result);
+        for (String field:List.of("baselineCommitSha","workingTreeSnapshotId","sources","changes","impacts","criteria")) {
+            var corrupt=result.deepCopy();
+            corrupt.remove(field);
+            assertThrows(IOException.class,()->ChangeReport.checkBinding(request,corrupt));
+        }
+        result.put("suggestionStatus","AVAILABLE");
+        var check=result.withArray("suggestedChecks").addObject().put("text","review").put("reason","test");
+        check.putArray("sourceRefs").add("unrelated-source");
+        check.putArray("changeIds").add(request.at("/changes/0/changeId").asText());
+        check.putArray("possibleImpactIds");
+        assertThrows(IOException.class,()->ChangeReport.checkShape(result));
+        check.putArray("sourceRefs").add(request.at("/sources/0/sourceId").asText());
+        assertFalse(ChangeReport.validSuggestions(result)); // SKIPPED is not an active change
+    }
+
+    @Test void externalJobReceivesOnlyBackendConsentAndBoundFacts() throws Exception {
+        var server=HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);
+        var posted=new AtomicInteger();
+        var problems=new java.util.concurrent.ConcurrentLinkedQueue<String>();
+        var request=sample();
+        var report=request.deepCopy();
+        report.remove("idempotencyKey");
+        report.put("reportId","bound").put("suggestionStatus","UNAVAILABLE").putArray("suggestedChecks");
+        server.createContext("/api/",exchange->{
+            try (exchange) {
+                boolean post=exchange.getRequestMethod().equals("POST");
+                var headers=exchange.getRequestHeaders();
+                if (headers.containsKey("X-DevCheck-Model-Key") || headers.containsKey("X-DevCheck-Fixture"))
+                    problems.add("unexpected header");
+                var body=JSON.createObjectNode().put("jobId","j").put("kind","CHANGE");
+                if (post) {
+                    posted.incrementAndGet();
+                    if (!"backend".equals(headers.getFirst("X-DevCheck-Model-Mode"))
+                            || !exchange.getRequestURI().getPath().equals("/api/projects/p/change-jobs")
+                            || !request.equals(JSON.readTree(exchange.getRequestBody()))) problems.add("invalid payload");
+                    body.put("status","QUEUED");
+                } else {
+                    if (headers.containsKey("X-DevCheck-Model-Mode") || !exchange.getRequestURI().getPath().equals("/api/jobs/j"))
+                        problems.add("invalid poll");
+                    body.put("status","SUCCEEDED").set("changeReport",report);
+                }
+                var bytes=JSON.writeValueAsBytes(body);
+                exchange.getResponseHeaders().set("X-DevCheck-Mode","REAL");
+                exchange.sendResponseHeaders(post?202:200,bytes.length);
+                exchange.getResponseBody().write(bytes);
+            }
+        });
+        server.start();
+        try {
+            String explicit="http://127.0.0.1:"+server.getAddress().getPort();
+            var api=new Api(BackendTarget.resolve(explicit,null));
+            var key=new Api.Consent("synthetic",()->true);
+            for (var url:List.of(explicit,BackendTarget.DEFAULT)) {
+                var peer=new Api(BackendTarget.resolve(url,null));
+                assertThrows(IOException.class,()->peer.analyzeChanges("/projects/p",request,key,"",()->false));
+            }
+            assertThrows(IOException.class,()->api.analyzeChanges("/projects/p",request,null,"",()->false));
+            assertThrows(IOException.class,()->new Api(18080,true).analyzeChanges("/projects/p",request,null,"",()->false));
+            var revoked=new Api.Consent(null,()->false);
+            assertThrows(IOException.class,()->api.analyzeChanges("/projects/p",request,revoked,"",()->false));
+            var backend=new Api.Consent(null,()->true);
+            assertEquals(report,api.analyzeChanges("/projects/p",request,backend,"gitSuccess",()->false));
+            assertEquals(1,posted.get());
+            assertTrue(problems.isEmpty(),problems.toString());
+        } finally { server.stop(0); }
+    }
+}

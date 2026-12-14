@@ -2,6 +2,7 @@ package edu.devcheck.desktop;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import edu.devcheck.local.*;
+import edu.devcheck.contracts.BackendTarget;
 import javafx.application.*;
 import javafx.geometry.*;
 import javafx.scene.*;
@@ -17,9 +18,9 @@ import java.util.function.Consumer;
 import static edu.devcheck.desktop.Api.*;
 
 public final class Workbench extends Application {
-    private final String[] names = {"连接项目","需求与快照","审核草稿","测试映射","本地运行","验收报告","模型设置"};
+    private final String[] names = {"连接项目","需求与快照","审核草稿","测试映射","本地运行","验收报告","模型设置","变更分析"};
     private final String[] cues = {"连接本机服务，选择一个受信任的 Maven 项目。","录入可验证的条件，只上传你确认过的内容。",
-            "逐行检查测试代码、写入目标和来源。","指定每条条件必须通过的测试方法。","在本机执行固定的 Maven test 命令。","对照当次证据与当前文件，查看逐条结论。","使用自己的账号测试模型服务，无需先连接项目。"};
+            "逐行检查测试代码、写入目标和来源。","指定每条条件必须通过的测试方法。","在本机执行固定的 Maven test 命令。","对照当次证据与当前文件，查看逐条结论。","使用自己的账号测试模型服务，无需先连接项目。","按基准比较当前工作区。影响只追踪一跳静态依赖，无法覆盖反射和动态配置。"};
     private final List<Button> nav = new ArrayList<>();
     private final List<Node> pages = new ArrayList<>();
     private final BorderPane root = new BorderPane();
@@ -29,6 +30,7 @@ public final class Workbench extends Application {
     private final Label version = label("","sub"), folder = label("","sub");
     private final TextField directory = input("directory","包含 pom.xml 的项目目录");
     private final TextField projectName = input("name","新项目名称");
+    private final Button connectButton = button("connect","连接并列出项目",false,this::connect);
     private final ComboBox<String> service = combo("service"), existing = combo("existing");
     private final ComboBox<String> conditions = combo("conditions"), drafts = combo("drafts"), mappingAc = combo("mappingAc");
     private final TextField ac = input("ac","AC-PRICE-01"), reviewer = input("reviewer","确认人，例如 part1");
@@ -56,24 +58,31 @@ public final class Workbench extends Application {
     private int page;
     private boolean busy;
 
+    private final ChangePane changes = new ChangePane(this);
+    private final String configured = System.getenv(BackendTarget.ENV);
+    private final TextField address = input("backendUrl","默认 " + BackendTarget.DEFAULT + "  ·  手填地址仅连接已有服务");
+    private final ScrollPane scroll = new ScrollPane(content);
+    private boolean sourceStale;
     private final MavenRunner runner;
     public Workbench() { this(new MavenRunner()); }
     Workbench(MavenRunner runner) { this.runner = runner; }
 
-    private static Label label(String text,String css) {
+    static Label label(String text,String css) {
         Label label = new Label(text);
         label.getStyleClass().add(css);
         label.setWrapText(true);
+        label.setMinWidth(0);
         return label;
     }
-    private static TextField input(String id,String prompt) {
+    static TextField input(String id,String prompt) {
         var field = new TextField();
         field.setId(id);
         field.setPromptText(prompt);
+        field.setMinWidth(0);
         HBox.setHgrow(field,Priority.ALWAYS);
         return field;
     }
-    private static TextArea area(String id,int rows,boolean edit) {
+    static TextArea area(String id,int rows,boolean edit) {
         var field = new TextArea();
         field.setId(id);
         field.setEditable(edit);
@@ -82,15 +91,16 @@ public final class Workbench extends Application {
         if (!edit) field.getStyleClass().add("code");
         return field;
     }
-    private static ComboBox<String> combo(String id) {
+    static ComboBox<String> combo(String id) {
         ComboBox<String> box = new ComboBox<>();
         box.setId(id);
         box.setMaxWidth(Double.MAX_VALUE);
         box.setPrefWidth(300);
+        box.setMinWidth(0);
         HBox.setHgrow(box,Priority.ALWAYS);
         return box;
     }
-    private static Button button(String id,String text,boolean primary,Runnable action) {
+    static Button button(String id,String text,boolean primary,Runnable action) {
         var b = new Button(text);
         b.setId(id);
         b.setMinWidth(Region.USE_PREF_SIZE);
@@ -98,18 +108,18 @@ public final class Workbench extends Application {
         b.setOnAction(e->action.run());
         return b;
     }
-    private static HBox row(Node... children) {
+    static HBox row(Node... children) {
         var row = new HBox(10,children);
         row.setAlignment(Pos.CENTER_LEFT);
         return row;
     }
-    private static VBox card(String header,Node... children) {
+    static VBox card(String header,Node... children) {
         var box = new VBox(12,label(header,"heading"));
         box.getChildren().addAll(children);
         box.getStyleClass().add("card");
         return box;
     }
-    private static Region spacer() {
+    static Region spacer() {
         Region r = new Region();
         HBox.setHgrow(r,Priority.ALWAYS);
         VBox.setVgrow(r,Priority.ALWAYS);
@@ -118,13 +128,15 @@ public final class Workbench extends Application {
     @Override public void start(Stage stage) {
         this.stage = stage;
         var logo = row(label("✓","symbol"),label("DevCheck","brand"));
-        var side = new VBox(8,logo,label("交付验收工作台","tagline"));
+        var side = new VBox(4,logo,label("交付验收工作台","tagline"));
         side.getStyleClass().add("sidebar");
-        side.setPrefWidth(208);
+        side.setPrefWidth(198);
+        side.setMinWidth(198);
+        project.setMaxHeight(54);
         side.getChildren().add(label("WORKFLOW","eyebrow"));
-        for (int i=0;i<names.length;i++) {
+        for (int i:new int[]{0,1,2,3,4,5,7,6}) {
             int index=i;
-            Button link = button("nav"+i,i==6?"⚙     模型设置":"0"+(i+1)+"     "+names[i],false,()->show(index));
+            Button link = button("nav"+i,i==6?"⚙     模型设置":"0"+(i==7?7:i+1)+"     "+names[i],false,()->show(index));
             link.setMaxWidth(Double.MAX_VALUE);
             link.getStyleClass().setAll("button","nav");
             nav.add(link);
@@ -133,11 +145,11 @@ public final class Workbench extends Application {
         side.getChildren().addAll(spacer(),label("CURRENT PROJECT","eyebrow"),project,label("Java 21  /  Maven  /  JUnit 5","tagline"));
         root.setLeft(side);
         buildPages();
-        var scroll = new ScrollPane(content);
+        content.setMinWidth(0);
         scroll.setFitToWidth(true);
         scroll.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         var header = new VBox(5,row(title,spacer(),mode),hint);
-        header.setPadding(new Insets(28,30,12,30));
+        header.setPadding(new Insets(18,24,8,24));
         var main = new BorderPane(scroll,header,null,null,null);
         progress.setMaxSize(18,18);
         notice.setId("notice");
@@ -148,7 +160,7 @@ public final class Workbench extends Application {
         var footer = row(progress,notice,spacer(),cancel,button("refresh","刷新项目",false,this::refresh));
         footer.getStyleClass().add("footer");
         main.setBottom(footer);
-        content.setPadding(new Insets(8,30,24,30));
+        content.setPadding(new Insets(8,24,24,24));
         root.setCenter(main);
         var scene = new Scene(root,1110,780);
         scene.getStylesheets().add(Objects.requireNonNull(getClass().getResource("/workbench.css")).toExternalForm());
@@ -157,6 +169,7 @@ public final class Workbench extends Application {
         stage.setMinHeight(650);
         stage.setScene(scene);
         stage.setOnCloseRequest(e -> {
+            changes.clear();
             stopDrafts();
             if (busy) { e.consume(); stopRequested.set(true); message("正在取消任务，请稍后关闭",false); }
         });
@@ -170,16 +183,27 @@ public final class Workbench extends Application {
     }
 
     private static boolean autoConnect() {
-        return "true".equals(System.getenv("DEV_CHECK_AUTO_CONNECT"));
+        return "true".equals(System.getenv("DEV_CHECK_AUTO_CONNECT"))
+                || !Objects.toString(System.getenv(BackendTarget.ENV),"").isBlank();
     }
 
     private void buildPages() {
-        service.getItems().addAll("本机后端  ·  127.0.0.1:8080","固定样例  ·  127.0.0.1:18080");
+        service.getItems().addAll("REAL  ·  本机或容器后端","固定样例  ·  127.0.0.1:18080");
         service.getSelectionModel().selectFirst();
+        if (configured!=null) {
+            try { address.setText(BackendTarget.resolve(null,configured).origin().toString()); }
+            catch (IllegalArgumentException invalid) { address.setPromptText(invalid.getMessage()); }
+        }
         service.setOnAction(e -> {
-            existing.getItems().clear();
-            projects=List.of();
-            disconnect();
+            address.setDisable(service.getSelectionModel().getSelectedIndex()==1);
+            changeTarget();
+        });
+        address.textProperty().addListener((o,a,b)->changeTarget());
+        directory.textProperty().addListener((o,a,b)->{
+            if (state!=null && !busy) {
+                clearProject();
+                message("工作目录已更改，请重新打开项目",false);
+            }
         });
         existing.setPromptText("连接后选择已保存的项目");
         pages.add(new VBox(16,
@@ -189,8 +213,9 @@ public final class Workbench extends Application {
                     var file = pick.showDialog(stage);
                     if (file != null) { directory.setText(file.toString()); projectName.setText(file.getName()); }
                 })),label("仅支持单模块 Maven 工程。导入不会执行构建，也不会自动上传文件。","sub")),
-                card("02    连接服务",row(service,button("connect","连接并列出项目",false,this::connect)),
-                        row(existing,button("restore","恢复项目",false,()->open(true))),
+                card("02    连接服务",row(service,connectButton),
+                        address,label("仅支持本机 HTTP 环回地址。外部后端使用服务端模型配置。","sub"),
+            row(existing,button("restore","恢复项目",false,()->open(true))),
                         new Separator(),row(projectName,button("create","创建并进入  →",true,()->open(false)))),
                 card("首次体验",label("选择自己的单模块 Maven 项目，填写名称后点击「创建并进入」。已有项目可从列表恢复。固定样例仅用于演示，需要另行启动样例服务。","sub"),folder)));
         conditions.setPromptText("选择已有条件");
@@ -204,8 +229,8 @@ public final class Workbench extends Application {
                 card("关联源码",label("按 Ctrl / ⌘ 多选，最多 8 个文件，共 32 KiB。上传前会显示完整清单与正文。","sub"),
                         sources,row(button("snapshot","预览并上传快照",true,this::snapshot),button("nextDraft","审核草稿  →",false,()->show(2))))));
         drafts.setPromptText("选择历史草稿");
-        drafts.setOnAction(e->{
-            int i=drafts.getSelectionModel().getSelectedIndex();
+        drafts.getSelectionModel().selectedIndexProperty().addListener((observable,previous,index)->{
+            int i=index.intValue();
             if (i>=0 && i<savedDrafts.size()) displayDraft(savedDrafts.get(i));
         });
         draftScenario.getItems().addAll("样例 · 正常","样例 · 排队","样例 · 超时");
@@ -232,6 +257,7 @@ public final class Workbench extends Application {
         pages.add(card("逐条验收结果",row(scenario,button("reports","查询最新与历史",true,this::reports)),
                 label("通过仅表示对应的映射测试已通过。旧版本和缺失元数据的报告仅供追溯。","sub"),results));
         pages.add(modelPage());
+        pages.add(changes.view());
     }
 
     private final ComboBox<String> access = combo("access");
@@ -241,12 +267,13 @@ public final class Workbench extends Application {
     private final TextField providerModel = input("modelId","模型 ID");
     private volatile long consentRevision;
 
-    private Consent authorize(String purpose,String scope) throws IOException {
+    Consent authorize(String purpose,String scope) throws IOException {
         int option=access.getSelectionModel().getSelectedIndex();
         if (option<1) throw new IOException("请在模型设置选择本次授权方式");
         long revision=consentRevision;
         String key=null;
         if (option==1) {
+            if (client==null || client.external) throw new IOException("当前目标不接收客户端密钥，请选择服务端授权");
             if (!providerBase.getText().strip().equals("https://api.deepseek.com")
                     || !providerModel.getText().strip().equals("deepseek-flash") || sessionKey.getText().isBlank())
                 throw new IOException("会话授权需要 https://api.deepseek.com、deepseek-flash 和本次会话密钥");
@@ -324,15 +351,21 @@ public final class Workbench extends Application {
 
     private void show(int index) { show(index,true); }
     private void show(int index,boolean query) {
-        if (index>0 && index!=6 && state==null) { message("请先创建或恢复项目",true); return; }
+        if (index>0 && index!=6 && (state==null || client==null)) { message("请先创建或恢复项目",true); return; }
+        scroll.setVvalue(0);
         page=index;
         title.setText(names[index]);
         hint.setText(cues[index]);
         for (int i=0;i<nav.size();i++) {
             nav.get(i).getStyleClass().remove("current");
-            if (i==index) nav.get(i).getStyleClass().add("current");
+            if (nav.get(i).getId().equals("nav"+index)) nav.get(i).getStyleClass().add("current");
         }
         content.getChildren().setAll(pages.get(index));
+        if (index==7) {
+            message("当前项目 · "+state.info().path("project").path("name").asText(),false);
+            changes.onShown();
+            return;
+        }
         if (index==5 && query && !busy) reports();
         if(index==6) message("密钥仅在本次客户端会话中使用",false);
         else if (index!=5 && !busy && state!=null) message("当前项目 · "+state.info().path("project").path("name").asText(),false);
@@ -346,16 +379,32 @@ public final class Workbench extends Application {
         cancel.setVisible(value && cancellable);
         cancel.setManaged(value && cancellable);
     }
-    private void message(String text,boolean error) {
+    void message(String text,boolean error) {
         notice.setText(text);
         notice.setStyle(error?"-fx-text-fill: #b63126;":"");
     }
-    private void warn(Exception error) {
-        String text = error instanceof java.net.ConnectException ? "连接失败，请先启动所选本机服务" :
-                error instanceof java.net.http.HttpTimeoutException ? "HTTP 请求超时" :
-                error.getClass()==IOException.class ? error.getMessage() : "操作失败 · " + error.getClass().getSimpleName();
-        message(Objects.toString(text,"操作失败"),true);
+    void changeNotice(String text, boolean error) {
+        if (page==7 && !busy) {
+            String projectName=state.info().path("project").path("name").asText();
+            message(error?text:"当前项目 · "+projectName+"   /   变更分析",error);
+        }
     }
+    static String errorText(Exception error) {
+        if (error instanceof java.net.ConnectException) return "服务不可用，请启动目标服务后重试连接";
+        if (error instanceof java.net.http.HttpTimeoutException) return "HTTP 请求超时，请检查连接后重试";
+        if (error instanceof InterruptedException) return "已取消等待";
+        if (error instanceof GitAnalyzer.GitAnalysisException git) return git.getMessage();
+        if (error.getClass()==IOException.class) {
+            String detail=Objects.toString(error.getMessage(),"操作失败");
+            return switch (detail) {
+                case "MODEL_TIMEOUT" -> "MODEL_TIMEOUT · 模型超时，请检查历史后重试";
+                case "CANCELLED" -> "已取消等待";
+                default -> detail;
+            };
+        }
+        return "操作失败 · " + error.getClass().getSimpleName()+"，请检查服务或输入后重试";
+    }
+    private void warn(Exception error) { message(errorText(error),true); }
     private <T> void task(String caption,Callable<T> work,Consumer<T> done) { task(caption,false,work,done); }
     private <T> void task(String caption,boolean cancellable,Callable<T> work,Consumer<T> done) {
         if (busy) return;
@@ -368,7 +417,7 @@ public final class Workbench extends Application {
                 Platform.runLater(()->{
                     setBusy(false,false);
                     if (stopRequested.get() && !(result instanceof MavenRunner.Result)) { message("操作已取消",false); return; }
-                    message("已完成",false);
+                    message("操作已返回",false);
                     try { done.accept(result); } catch (RuntimeException e) { warn(e); }
                 });
             } catch (Exception e) {
@@ -377,10 +426,11 @@ public final class Workbench extends Application {
         });
     }
 
-    private boolean confirm(String heading,String text) {
+    boolean confirm(String heading,String text) {
         var alert=new Alert(Alert.AlertType.CONFIRMATION,"",ButtonType.CANCEL,ButtonType.OK);
         alert.initOwner(stage);
         alert.setTitle("DevCheck · 请确认");
+        alert.setResizable(true);
         alert.setHeaderText(heading);
         var preview=area("preview",Math.min(18,Math.max(5,text.lines().toList().size()+1)),false);
         preview.setPrefWidth(670);
@@ -390,16 +440,45 @@ public final class Workbench extends Application {
         return alert.showAndWait().orElse(ButtonType.CANCEL)==ButtonType.OK;
     }
 
-    private void disconnect() {
+    private void changeTarget() {
+        sessionKey.clear();
+        access.getSelectionModel().selectFirst();
+        explain.setSelected(false);
+        disconnect();
+        connectButton.setText("连接并列出项目");
+        message("连接目标已变更，请重新连接",false);
+    }
+    private void clearProject() {
         stopDrafts();
-        client=null;
+        consentRevision++;
+        changes.clear();
         state=null;
         ws=null;
-        last=null;
+        sourceStale=false;
         project.setText("尚未载入项目");
-        mode.setText("未连接");
         folder.setText("");
+        savedDrafts=List.of();
+        for (var field:List.of(conditions,drafts,mappingAc)) {
+            field.setValue(null);
+            field.getItems().clear();
+        }
+        sources.getItems().clear();
+        clearAc();
+        reviewer.clear();
+        keys.clear();
+        mapInfo.setText("");
+        scenario.getSelectionModel().selectFirst();
+        draftScenario.getSelectionModel().selectFirst();
         resetOutput();
+    }
+    private void disconnect() {
+        clearProject();
+        client=null;
+        existing.setValue(null);
+        existing.getItems().clear();
+        projects=List.of();
+        mode.setText("未连接");
+        mode.setStyle("");
     }
     private void resetOutput() {
         displayDraft(null);
@@ -409,15 +488,25 @@ public final class Workbench extends Application {
         last=null;
     }
     private void connect() {
-        disconnect();
+        connectButton.setText("重试连接");
         boolean fixed=service.getSelectionModel().getSelectedIndex()==1;
-        var api=new Api(fixed?18080:8080,fixed);
+        Api api;
+        try {
+            api=fixed?new Api(BackendTarget.FIXTURE_PORT,true):new Api(BackendTarget.resolve(address.getText(),configured));
+        } catch (IllegalArgumentException invalid) { message(invalid.getMessage(),true); return; }
+        mode.setText("未连接  ·  "+api.address());
+        mode.setStyle("-fx-background-color:#fff0cc;-fx-text-fill:#87520b;");
+        String previous=existing.getValue();
+        client=null;
+        stopDrafts();
         task("连接服务…",api::projects,data->{
             client=api;
             projects=items(data);
             existing.getItems().setAll(projects.stream().map(n->n.path("name").asText()+"   /   "+n.path("projectId").asText()).toList());
-            existing.getSelectionModel().selectFirst();
-            mode.setText(fixed?"FIXTURE  ·  固定样例，非真实判定":"REAL  ·  本机服务");
+            connectButton.setText("重新连接");
+            if (previous!=null && existing.getItems().contains(previous)) existing.setValue(previous);
+            else existing.getSelectionModel().selectFirst();
+            mode.setText((fixed?"FIXTURE  ·  固定样例  ·  ":"REAL  ·  ")+api.address());
             mode.setStyle(fixed?"-fx-background-color: #fff0cc; -fx-text-fill: #87520b;":"");
             message("已连接 · "+projects.size()+" 个项目",false);
             if (!fixed && autoConnect()) {
@@ -434,14 +523,14 @@ public final class Workbench extends Application {
         int index=existing.getSelectionModel().getSelectedIndex();
         String dir=directory.getText().strip(), name=projectName.getText().strip();
         if (dir.isEmpty() || (restore? index<0 : name.isEmpty())) { message("请输入目录并选择项目或填写名称",true); return; }
+        if (!restore || state==null || !state.project().equals(projects.get(index).path("projectId").asText()))
+            clearProject();
         task("检查目录和项目版本…",()->{
             var disk=new Workspace(Path.of(dir));
             disk.snapshot(Workspace.Scope.SOURCE);
             String id=(restore?projects.get(index):client.post("/projects",Map.of("name",name))).path("projectId").asText();
             return load(disk,id);
         },loaded->{
-            resetOutput();
-            reviewer.clear();
             install(loaded,null);
             show(1);
             if (!state.sid().isBlank() && !state.hash().equals(loaded.local().hash())) message("源码已变更 · 请重新上传快照",true);
@@ -451,6 +540,9 @@ public final class Workbench extends Application {
         stopDrafts();
         ws=loaded.disk();
         state=loaded.remote();
+        sourceStale=!state.sid().isBlank() && !state.hash().equals(loaded.local().hash());
+        changes.bind(client,state,ws,loaded.git());
+        if (page==7) changes.onShown();
         project.setText(state.info().path("project").path("name").asText()+"\n"+(loaded.git()?"Git  ·  已识别":"本地目录"));
         folder.setText(ws.root().toString());
         sources.getItems().setAll(loaded.local().files().keySet());
@@ -467,7 +559,7 @@ public final class Workbench extends Application {
             selectCondition();
         }
         savedDrafts=items(state.drafts());
-        drafts.getItems().setAll(savedDrafts.stream().map(d->(state.current(d)?"":"过期 · ")+d.path("acId").asText()
+        drafts.getItems().setAll(savedDrafts.stream().map(d->(!sourceStale && state.current(d)?"":"过期 · ")+d.path("acId").asText()
                 +" / r"+d.path("revision").asInt()+" / "+d.path("draftId").asText()).toList());
         drafts.getSelectionModel().clearSelection();
         displayDraft(null);
@@ -476,11 +568,10 @@ public final class Workbench extends Application {
         draftScenario.setManaged(client.fixture);
         scenario.setVisible(client.fixture);
         scenario.setManaged(client.fixture);
-        boolean stale=!state.sid().isBlank() && !state.hash().equals(loaded.local().hash());
-        message(stale?"源码已变更 · 请重新上传快照":"已同步 · "+ids.size()+" 条条件，"+savedDrafts.size()+" 份草稿",stale);
+        message(sourceStale?"源码已变更 · 请重新上传快照":"已同步 · "+ids.size()+" 条条件，"+savedDrafts.size()+" 份草稿",sourceStale);
     }
     private void refresh() {
-        if (state==null || busy) return;
+        if (state==null || client==null || busy) return;
         String selected=conditions.getValue();
         task("刷新中…",()->load(ws,state.project()),loaded->install(loaded,selected));
     }
@@ -588,7 +679,7 @@ public final class Workbench extends Application {
         pending.values().forEach(flag->flag.set(true));
         pending.clear();
         pendingStatus();
-        message("已取消本机等待",false);
+        if (!busy) message("已取消本机等待",false);
     }
     private static JsonNode requestDraft(Api client,State state,Workspace ws,String selected,
                                           AtomicBoolean stopped,String sample,Consent consent) throws Exception {
@@ -606,7 +697,7 @@ public final class Workbench extends Application {
         draft=item;
         code.setText(item==null?"":item.path("code").asText());
         if (item==null) { draftInfo.setText("当前条件  ·  "+Objects.toString(conditions.getValue(),"未选择")); return; }
-        draftInfo.setText((state.current(item)?item.path("status").asText():"过期 · 禁止写入")+"   /   "+item.path("relativeTestPath").asText()
+        draftInfo.setText((!sourceStale && state.current(item)?item.path("status").asText():"过期 · 禁止写入")+"   /   "+item.path("relativeTestPath").asText()
                 +"\n"+item.path("acId").asText()+" · r"+item.path("revision").asInt()+" · 来源 "+item.path("sourceRefs"));
     }
     private void reject() {
@@ -650,6 +741,7 @@ public final class Workbench extends Application {
         boolean writing=action==Review.Action.WRITE;
         JsonNode chosen=writing?draft:null;
         task("检查审批对象…",()->{
+            if (writing && sourceStale) throw new IOException("草稿已过期，请刷新并重新上传快照");
             if (writing && chosen==null) throw new IOException("请先选择待审核草稿");
             Review.Draft source=writing?state.checkedDraft(chosen):null;
             return new Review(ws,action,state.context(),source);

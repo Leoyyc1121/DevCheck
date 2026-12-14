@@ -37,6 +37,7 @@ class DevCheckLauncherTest {
                     public static void main(String[] args) {
                         if (!"launch".equals(args[0]) || !"synthetic".equals(System.getenv("DEV_CHECK_MODEL_KEY"))
                                 || !"profile".equals(System.getenv("DEV_CHECK_MODEL_PROFILE"))
+                                || !"http://127.0.0.1:18081".equals(System.getenv("DEV_CHECK_BACKEND_URL"))
                                 || System.getenv("DEV_CHECK_SESSION_SECRET")!=null) System.exit(44);
                     }
                 }
@@ -48,6 +49,7 @@ class DevCheckLauncherTest {
         cmd.environment().putAll(Map.of("JAVA_HOME",System.getProperty("java.home"),
                 "DEV_CHECK_MODEL_KEY","synthetic","DEV_CHECK_MODEL_PROFILE","profile",
                 "DEV_CHECK_SESSION_SECRET","expired","DEV_CHECK_NONINTERACTIVE","1"));
+        cmd.environment().put("DEV_CHECK_BACKEND_URL","http://127.0.0.1:18081");
         var process = cmd.directory(home.toFile()).redirectErrorStream(true).start();
         try {
             assertTrue(process.waitFor(30,java.util.concurrent.TimeUnit.SECONDS));
@@ -114,5 +116,42 @@ class DevCheckLauncherTest {
         } finally {
             server.stop(0);
         }
+    }
+
+    @Test void explicitBackendSkipsBootstrapAndSendsNoSecretsToDesktop() throws Exception {
+        // Run the same Java entry as the EXE and scripts, substituting a probe only for JavaFX.
+        Path output=Files.createDirectories(home.resolve("devcheck-desktop/target"));
+        Path source=home.resolve("Launcher.java");
+        Files.writeString(source,"""
+                package edu.devcheck.desktop;
+                public final class Launcher {
+                    public static void main(String[] args) throws Exception {
+                        if (!"true".equals(System.getenv("DEV_CHECK_AUTO_CONNECT"))
+                                || !"http://127.0.0.1:18081".equals(System.getenv("DEV_CHECK_BACKEND_URL"))
+                                || System.getenv("DEV_CHECK_SESSION_SECRET")!=null
+                                || System.getenv("DEV_CHECK_MODEL_KEY")!=null
+                                || System.getenv("DEV_CHECK_DB_PASSWORD")!=null) System.exit(46);
+                        java.nio.file.Files.writeString(java.nio.file.Path.of("desktop-opened"),"ok");
+                    }
+                }
+                """);
+        assertEquals(0,javax.tools.ToolProvider.getSystemJavaCompiler()
+                .run(null,null,null,"-d",home.toString(),source.toString()));
+        Files.writeString(output.resolve("desktop-launch.txt"),"maven\n"+home+"\n");
+        String classpath=System.getProperty("surefire.test.class.path",System.getProperty("java.class.path"));
+        Path javaBin=Path.of(System.getProperty("java.home"),"bin",DevCheckLauncher.WINDOWS?"java.exe":"java");
+        var command=new ProcessBuilder(javaBin.toString(),"-Duser.home="+home,"-Ddevcheck.it.repo.root="+home,
+                "-cp",classpath,DevCheckRuntimeHarness.class.getName(),"launch").directory(home.toFile())
+                .redirectErrorStream(true).redirectOutput(home.resolve("probe.log").toFile());
+        command.environment().put("DEV_CHECK_BACKEND_URL","http://127.0.0.1:18081");
+        for (String key:new String[]{"DEV_CHECK_SESSION_SECRET","DEV_CHECK_MODEL_KEY","DEV_CHECK_DB_PASSWORD"})
+            command.environment().put(key,"synthetic");
+        Process process=command.start();
+        try {
+            assertTrue(process.waitFor(25,java.util.concurrent.TimeUnit.SECONDS));
+            assertEquals(0,process.exitValue(),()->"See isolated probe output");
+            assertEquals("ok",Files.readString(home.resolve("desktop-opened")));
+            assertTrue(Files.readString(home.resolve("probe.log")).contains("No local services"));
+        } finally { process.destroyForcibly(); }
     }
 }
