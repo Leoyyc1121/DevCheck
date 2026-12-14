@@ -1,6 +1,7 @@
 package edu.devcheck.it.env;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import edu.devcheck.contracts.BackendTarget;
 
 import java.io.IOException;
 import java.net.*;
@@ -13,7 +14,7 @@ import java.util.*;
 /** Desktop session owner. Runs in a standalone JVM after the credential-free build. */
 public final class DevCheckLauncher {
     static final boolean WINDOWS = System.getProperty("os.name").startsWith("Windows");
-    private static final String BASE = "http://127.0.0.1:8080";
+    private static final String BASE = BackendTarget.DEFAULT;
     private static final ObjectMapper JSON = new ObjectMapper();
     private DevCheckLauncher() {}
 
@@ -27,6 +28,14 @@ public final class DevCheckLauncher {
                 return;
             }
             System.out.println("[DevCheck 1/3] Checking the local backend...");
+            String configured = System.getenv(BackendTarget.ENV);
+            if (configured != null && !configured.isBlank()) {
+                // The workbench performs /health/ready and mode checks with a retry action.
+                // Invalid configuration also goes to the editor, never to the bootstrap path.
+                System.out.println("[DevCheck 2/3] External target selected. No local services will be started.");
+                desktop(root, null);
+                return;
+            }
             if (listening(8080)) {
                 requireReal(URI.create(BASE));
                 System.out.println("[DevCheck 2/3] Reusing existing REAL server. It will stay running.");
@@ -79,7 +88,7 @@ public final class DevCheckLauncher {
         } catch (IOException invalidResponse) {
             // Avoid echoing arbitrary response bodies in diagnostics.
         }
-        throw new IOException("Port 8080 is occupied but DevCheck is not ready in REAL mode. "
+        throw new IOException("Port " + backend.getPort() + " is occupied but DevCheck is not ready in REAL mode. "
                 + "Check the existing service and its database. No process was stopped.");
     }
 
@@ -99,7 +108,8 @@ public final class DevCheckLauncher {
         var env = command.environment();
         env.keySet().removeIf(k -> k.toUpperCase(Locale.ROOT).startsWith("DEV_CHECK_DB_") || k.equalsIgnoreCase("POSTGRES_PASSWORD"));
         clearModelEnvironment(env);
-        if (secret!=null) env.put("DEV_CHECK_SESSION_SECRET",secret);
+        if (secret!=null && !BackendTarget.resolve(null,env.get(BackendTarget.ENV)).external())
+            env.put("DEV_CHECK_SESSION_SECRET",secret);
         env.put("DEV_CHECK_AUTO_CONNECT","true");
         env.put("JAVA_HOME",System.getProperty("java.home"));
         int rc = command.start().waitFor();
