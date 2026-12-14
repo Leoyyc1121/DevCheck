@@ -121,9 +121,11 @@ AI 在更新后的版本重跑 39 项常规测试、8 项真实后端测试和 6
 
 ### Issue DEV-005
 
-状态：待开始。
+M2 开工（`main` `9176128`，[M1 集成验收](../evidence/M1/acceptance.md)通过）后，`part4` 领取 [DEV-005](tasks.md#dev-005)（[Issue #4](https://github.com/Leoyyc1121/DevCheck/issues/4)），委托 AI 完成确定性测试证据解析与验收引擎。AI 新建 `devcheck-core` 模块（仅依赖共享契约），实现两个职责分离的类：`SurefireParser` 负责安全解析（禁 DOCTYPE/外部实体、拒绝坏 XML/越界路径/超限/摘要不符的报告，pass/failure/error/skipped 全覆盖并保留 testcase 原文），`EvidenceEngine` 按 [design.md 验收判定顺序](design.md#验收判定顺序) 先过整次运行的完整性闸门（快照/测试摘要冲突、非 `FINISHED`、不完整、编译失败、超时、无报告），再按人工确认的精确 testcase key 逐 AC 判定三态。`devcheck-server` 只追加生产适配器 `CoreRunEvaluationAdapter` 与注册，不改 `TestRunRepository` 已有的事务、幂等和“判定先落库、解释后调用”流程；模型解释失败或返回非法引用时保留确定性文案。
 
-开始后在本节填写 1–3 段摘要。 [工作包](tasks.md#dev-005)
+关键决定：重复 key（含跨报告一 pass 一 failure）一律 `NEEDS_EVIDENCE`，为此在 `EvidenceReason` 追加 `DUPLICATE_KEY`（仅追加枚举值，`reasonCodes` 为开放字符串数组，契约无破坏性变更）；非零退出码本身不决定任何 AC，未映射失败不能推翻已完整通过的 AC；仅当运行与套件时间戳都存在时以 ±10 分钟容差把明显早于本次运行的残留 XML 记为 `STALE`，残缺 failure 不判 FAILED；摘要被改或格式非法的上传按 400 `INVALID_INPUT` 拒绝，不写入任何运行/证据/报告行。默认生产部署注册确定性处理器后，M1 的 `/runs` 503 守卫改为按处理器隔离验证：新增 `devcheck.run.disabled` 仅用于隔离部署回归（`devcheck-test-handlers` 脚本模式行为保持不变），`DevCheckPlatformIT` 在重启段断言 503 且历史判定仍可读回。
+
+实际产出与检查（2026-12-14，Linux、Temurin 21、WildFly 35.0.1.Final、PostgreSQL 16.2 独立实例）：`devcheck-core` 29 项（解析器 10、判定引擎 19）、`devcheck-server` 23 项（含新增 `RunEvidenceFlowTest` 7 项）、全仓 contracts 11 / local 17 通过；`EvidenceFlowIT` 3 项在真实 Maven + 真实 WildFly/PostgreSQL 上通过——同一次真实运行三态判定、同 runId 幂等重放与 409、故障→修复同一回归测试先失败后通过；`DevCheckPlatformIT` 8 项与 `DraftFlowIT` 1 项回归通过。`WorkbenchIT` 的 `/runs` 分支已更新为确定性判定断言，但需 Windows 桌面环境执行，与 Windows 原生复验一并列为未验证项。详见 [独立验证记录](../evidence/M2/DEV-005/verification.md)、[脱敏输出摘要](../evidence/M2/DEV-005/checks.txt)。实现提交 [2787fec](https://github.com/Leoyyc1121/DevCheck/commit/2787fecb896f594cdc03f7c074b06a60a2cd123e)，[补丁](../evidence/M2/DEV-005/2787fec.patch)；PR 关联 [Issue #4](https://github.com/Leoyyc1121/DevCheck/issues/4)。
 
 ### Issue DEV-006
 

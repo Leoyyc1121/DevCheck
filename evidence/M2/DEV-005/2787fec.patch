@@ -1,0 +1,2373 @@
+commit 2787fecb896f594cdc03f7c074b06a60a2cd123e
+Author:     wangpc222 <wangpeicong99@gmail.com>
+AuthorDate: Mon Dec 14 13:45:49 2026 +0800
+Commit:     wangpc222 <wangpeicong99@gmail.com>
+CommitDate: Mon Dec 14 13:45:49 2026 +0800
+
+    Implement DEV-005 deterministic run evaluation and Surefire evidence engine
+    
+    - New devcheck-core module: secure Surefire parsing and the three-way
+      acceptance evidence engine (VERIFIED/FAILED/NEEDS_EVIDENCE) following
+      the frozen evaluation order
+    - Server registers the deterministic handler by default; rejected uploads
+      return 400 and never persist half evidence; devcheck.run.disabled isolates
+      a deployment for the per-processor 503 guard
+    - Add EvidenceReason.DUPLICATE_KEY (additive) for ambiguous duplicate keys
+    - Tests: core 29, server 23, EvidenceFlowIT 3 (real Maven/WildFly/PostgreSQL),
+      PlatformIT/DraftFlowIT regressions green; WorkbenchIT /runs branch updated
+---
+ .../edu/devcheck/contracts/DevCheckStates.java     |   2 +-
+ devcheck-core/pom.xml                              |  26 ++
+ .../java/edu/devcheck/core/EvidenceEngine.java     | 275 ++++++++++++++
+ .../java/edu/devcheck/core/SurefireParser.java     | 257 +++++++++++++
+ .../java/edu/devcheck/core/EvidenceEngineTest.java | 361 ++++++++++++++++++
+ .../java/edu/devcheck/core/SurefireParserTest.java | 163 +++++++++
+ .../java/edu/devcheck/desktop/WorkbenchIT.java     |  11 +-
+ devcheck-it/pom.xml                                |   7 +
+ .../java/edu/devcheck/it/DevCheckPlatformIT.java   |  91 ++++-
+ .../test/java/edu/devcheck/it/EvidenceFlowIT.java  | 403 +++++++++++++++++++++
+ devcheck-server/pom.xml                            |   5 +
+ .../server/spi/AnalysisHandlerRegistry.java        |   4 +
+ .../server/spi/CoreRunEvaluationAdapter.java       |  72 ++++
+ .../edu/devcheck/server/support/ServerConfig.java  |  11 +
+ .../server/BoundedJobAndAtomicRollbackTest.java    |  13 +-
+ .../edu/devcheck/server/RunEvidenceFlowTest.java   | 277 ++++++++++++++
+ .../VersionedStorageAndRestContractTest.java       | 100 ++++-
+ pom.xml                                            |   1 +
+ 18 files changed, 2045 insertions(+), 34 deletions(-)
+
+diff --git a/devcheck-contracts/src/main/java/edu/devcheck/contracts/DevCheckStates.java b/devcheck-contracts/src/main/java/edu/devcheck/contracts/DevCheckStates.java
+index 01469ad..9037468 100644
+--- a/devcheck-contracts/src/main/java/edu/devcheck/contracts/DevCheckStates.java
++++ b/devcheck-contracts/src/main/java/edu/devcheck/contracts/DevCheckStates.java
+@@ -19,7 +19,7 @@ public final class DevCheckStates {
+ 
+     public enum EvidenceReason {
+         SKIPPED, NO_REPORT, NO_MAPPING, STALE, COMPILE_FAILED,
+-        SNAPSHOT_CHANGED, MISSING_TEST, INCOMPLETE_RUN, TEST_FAILED, RUN_TIMEOUT
++        SNAPSHOT_CHANGED, MISSING_TEST, INCOMPLETE_RUN, TEST_FAILED, RUN_TIMEOUT, DUPLICATE_KEY
+     }
+ 
+     public enum SourceSide {
+diff --git a/devcheck-core/pom.xml b/devcheck-core/pom.xml
+new file mode 100644
+index 0000000..2157dc2
+--- /dev/null
++++ b/devcheck-core/pom.xml
+@@ -0,0 +1,26 @@
++<?xml version="1.0" encoding="UTF-8"?>
++<project xmlns="http://maven.apache.org/POM/4.0.0"
++         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
++         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
++    <modelVersion>4.0.0</modelVersion>
++    <parent>
++        <groupId>edu.devcheck</groupId>
++        <artifactId>devcheck-parent</artifactId>
++        <version>0.1.0-SNAPSHOT</version>
++    </parent>
++
++    <artifactId>devcheck-core</artifactId>
++    <description>Deterministic Surefire parsing and acceptance evidence evaluation (DEV-005)</description>
++    <dependencies>
++        <dependency>
++            <groupId>edu.devcheck</groupId>
++            <artifactId>devcheck-contracts</artifactId>
++            <version>${project.version}</version>
++        </dependency>
++        <dependency>
++            <groupId>org.junit.jupiter</groupId>
++            <artifactId>junit-jupiter</artifactId>
++            <scope>test</scope>
++        </dependency>
++    </dependencies>
++</project>
+diff --git a/devcheck-core/src/main/java/edu/devcheck/core/EvidenceEngine.java b/devcheck-core/src/main/java/edu/devcheck/core/EvidenceEngine.java
+new file mode 100644
+index 0000000..e4425c6
+--- /dev/null
++++ b/devcheck-core/src/main/java/edu/devcheck/core/EvidenceEngine.java
+@@ -0,0 +1,275 @@
++package edu.devcheck.core;
++
++import edu.devcheck.contracts.DevCheckStates.AcceptanceStatus;
++import edu.devcheck.contracts.DevCheckStates.EvidenceReason;
++import edu.devcheck.core.SurefireParser.Outcome;
++import edu.devcheck.core.SurefireParser.ParsedReport;
++import edu.devcheck.core.SurefireParser.TestCase;
++
++import java.time.Duration;
++import java.time.Instant;
++import java.util.ArrayList;
++import java.util.Collection;
++import java.util.HashMap;
++import java.util.LinkedHashMap;
++import java.util.LinkedHashSet;
++import java.util.List;
++import java.util.Map;
++import java.util.Objects;
++import java.util.Optional;
++import java.util.UUID;
++
++/**
++ * Deterministic acceptance-evidence engine (DEV-005).
++ *
++ * <p>Implements the evaluation order frozen in design.md "验收判定顺序": the run integrity gate
++ * first, then per-AC mapping-driven evaluation with exact testcase keys, then the three-way
++ * VERIFIED / FAILED / NEEDS_EVIDENCE verdict. The engine never consults a model, never reads the
++ * clock, and never lets an unmapped failure change a mapped AC.
++ */
++public final class EvidenceEngine {
++    /** Timestamp tolerance when deciding whether an uploaded report belongs to this run. */
++    public static final Duration STALE_TOLERANCE = Duration.ofMinutes(10);
++
++    public record CriterionRef(String acId, int revision) {
++        public CriterionRef {
++            Objects.requireNonNull(acId, "acId");
++        }
++    }
++
++    public record MappingRef(String acId, int revision, List<String> requiredTestcaseKeys,
++                             Integer mappingVersion) {
++        public MappingRef {
++            Objects.requireNonNull(acId, "acId");
++            requiredTestcaseKeys = requiredTestcaseKeys == null ? List.of()
++                    : List.copyOf(requiredTestcaseKeys);
++        }
++    }
++
++    public record ReportFile(String path, String sha256, String xml) {
++        public ReportFile {
++            Objects.requireNonNull(path, "path");
++            Objects.requireNonNull(xml, "xml");
++        }
++    }
++
++    public record RunInfo(String runId, String snapshotId, String testSuiteHash,
++                          String sourceHashBefore, String sourceHashAfter,
++                          String testHashBefore, String testHashAfter,
++                          boolean complete, int exitCode, String runStatus,
++                          Instant startedAt, Instant endedAt) {
++    }
++
++    public record Input(RunInfo run, List<CriterionRef> criteria, List<MappingRef> mappings,
++                        List<ReportFile> reports) {
++        public Input {
++            Objects.requireNonNull(run, "run");
++            criteria = criteria == null ? List.of() : List.copyOf(criteria);
++            mappings = mappings == null ? List.of() : List.copyOf(mappings);
++            reports = reports == null ? List.of() : List.copyOf(reports);
++        }
++    }
++
++    /** One persisted evidence row; testcaseKey is null for report-level rows. */
++    public record EvidenceItem(String evidenceId, String path, String reportHash,
++                               String testcaseKey, String rawXml, String parseStatus) {
++    }
++
++    public record EvaluatedCriterion(String acId, int revision, AcceptanceStatus status,
++                                     List<String> reasonCodes, List<String> evidenceIds,
++                                     String explanation) {
++        public EvaluatedCriterion {
++            reasonCodes = List.copyOf(reasonCodes);
++            evidenceIds = List.copyOf(evidenceIds);
++        }
++    }
++
++    public record Result(List<EvidenceItem> evidence, List<EvaluatedCriterion> criteria) {
++        public Result {
++            evidence = List.copyOf(evidence);
++            criteria = List.copyOf(criteria);
++        }
++    }
++
++    private record Hit(Outcome outcome, String evidenceId) {
++    }
++
++    private final SurefireParser parser;
++
++    public EvidenceEngine() {
++        this(new SurefireParser());
++    }
++
++    public EvidenceEngine(SurefireParser parser) {
++        this.parser = Objects.requireNonNull(parser, "parser");
++    }
++
++    public Result evaluate(Input input) {
++        RunInfo run = input.run();
++
++        // Step: validate and parse every uploaded report. Malformed or hash-mismatched uploads are
++        // rejected here (the adapter maps this to HTTP 400) and never become evidence.
++        List<EvidenceItem> evidence = new ArrayList<>();
++        List<String> allReportEvidenceIds = new ArrayList<>();
++        Map<String, List<Hit>> hitsByKey = new LinkedHashMap<>();
++        Map<String, List<String>> staleFileIdsByKey = new HashMap<>();
++        for (ReportFile report : input.reports()) {
++            ParsedReport parsed = parser.parse(report.path(), report.sha256(), report.xml());
++            String fileEvidenceId = newEvidenceId();
++            boolean stale = isStale(parsed, run);
++            allReportEvidenceIds.add(fileEvidenceId);
++            evidence.add(new EvidenceItem(fileEvidenceId, parsed.path(), parsed.reportHash(), null,
++                    report.xml(), stale ? "STALE" : parsed.testCases().isEmpty() ? "EMPTY" : "PARSED"));
++            if (stale) {
++                for (TestCase testCase : parsed.testCases()) {
++                    staleFileIdsByKey.computeIfAbsent(testCase.key(), key -> new ArrayList<>())
++                            .add(fileEvidenceId);
++                }
++                continue;
++            }
++            for (TestCase testCase : parsed.testCases()) {
++                String evidenceId = newEvidenceId();
++                evidence.add(new EvidenceItem(evidenceId, parsed.path(), parsed.reportHash(),
++                        testCase.key(), testCase.rawElement(), "PARSED"));
++                hitsByKey.computeIfAbsent(testCase.key(), key -> new ArrayList<>())
++                        .add(new Hit(testCase.outcome(), evidenceId));
++            }
++        }
++
++        List<String> runIssues = runIssues(run, !input.reports().isEmpty());
++
++        List<EvaluatedCriterion> evaluated = new ArrayList<>();
++        for (CriterionRef criterion : input.criteria()) {
++            Optional<MappingRef> mapping = input.mappings().stream()
++                    .filter(m -> m.acId().equals(criterion.acId()) && m.revision() == criterion.revision())
++                    .findFirst();
++            evaluated.add(evaluateCriterion(criterion, mapping, run, runIssues,
++                    hitsByKey, staleFileIdsByKey, allReportEvidenceIds));
++        }
++        return new Result(evidence, evaluated);
++    }
++
++    private EvaluatedCriterion evaluateCriterion(CriterionRef criterion,
++                                                 Optional<MappingRef> mapping,
++                                                 RunInfo run,
++                                                 List<String> runIssues,
++                                                 Map<String, List<Hit>> hitsByKey,
++                                                 Map<String, List<String>> staleFileIdsByKey,
++                                                 List<String> allReportEvidenceIds) {
++        LinkedHashSet<String> reasons = new LinkedHashSet<>(runIssues);
++        LinkedHashSet<String> evidenceIds = new LinkedHashSet<>();
++        AcceptanceStatus status;
++
++        if (!runIssues.isEmpty()) {
++            // Step 2: an invalid/incomplete run never yields FAILED from residual XML failures.
++            status = AcceptanceStatus.NEEDS_EVIDENCE;
++            evidenceIds.addAll(allReportEvidenceIds);
++        } else if (mapping.isEmpty() || mapping.get().requiredTestcaseKeys().isEmpty()) {
++            status = AcceptanceStatus.NEEDS_EVIDENCE;
++            reasons.add(EvidenceReason.NO_MAPPING.name());
++        } else {
++            boolean anyFailure = false;
++            boolean anyIssue = false;
++            for (String key : new LinkedHashSet<>(mapping.get().requiredTestcaseKeys())) {
++                List<Hit> hits = hitsByKey.getOrDefault(key, List.of());
++                if (hits.isEmpty()) {
++                    List<String> staleIds = staleFileIdsByKey.get(key);
++                    if (staleIds != null && !staleIds.isEmpty()) {
++                        reasons.add(EvidenceReason.STALE.name());
++                        evidenceIds.addAll(staleIds);
++                    } else {
++                        reasons.add(EvidenceReason.MISSING_TEST.name());
++                    }
++                    anyIssue = true;
++                } else if (hits.size() > 1) {
++                    // Step 4: duplicate keys are ambiguous; even pass+failure cannot pick a winner.
++                    reasons.add(EvidenceReason.DUPLICATE_KEY.name());
++                    hits.forEach(hit -> evidenceIds.add(hit.evidenceId()));
++                    anyIssue = true;
++                } else {
++                    Hit hit = hits.get(0);
++                    evidenceIds.add(hit.evidenceId());
++                    if (hit.outcome() == Outcome.FAILURE || hit.outcome() == Outcome.ERROR) {
++                        anyFailure = true;
++                    } else if (hit.outcome() == Outcome.SKIPPED) {
++                        reasons.add(EvidenceReason.SKIPPED.name());
++                        anyIssue = true;
++                    }
++                }
++            }
++            if (anyFailure) {
++                status = AcceptanceStatus.FAILED;
++                LinkedHashSet<String> ordered = new LinkedHashSet<>();
++                ordered.add(EvidenceReason.TEST_FAILED.name());
++                ordered.addAll(reasons);
++                reasons = ordered;
++            } else if (anyIssue) {
++                status = AcceptanceStatus.NEEDS_EVIDENCE;
++            } else {
++                status = AcceptanceStatus.VERIFIED;
++            }
++        }
++
++        String explanation = explanation(criterion, mapping.map(MappingRef::mappingVersion).orElse(null),
++                status, reasons, run);
++        return new EvaluatedCriterion(criterion.acId(), criterion.revision(), status,
++                List.copyOf(reasons), List.copyOf(evidenceIds), explanation);
++    }
++
++    private static List<String> runIssues(RunInfo run, boolean hasReports) {
++        LinkedHashSet<String> issues = new LinkedHashSet<>();
++        if (!Objects.equals(run.sourceHashBefore(), run.sourceHashAfter())
++                || !Objects.equals(run.testHashBefore(), run.testHashAfter())) {
++            issues.add(EvidenceReason.SNAPSHOT_CHANGED.name());
++        }
++        String status = run.runStatus() == null ? "" : run.runStatus();
++        switch (status) {
++            case "FINISHED" -> {
++                if (!run.complete()) {
++                    issues.add(EvidenceReason.INCOMPLETE_RUN.name());
++                }
++            }
++            case "COMPILE_FAILED" -> issues.add(EvidenceReason.COMPILE_FAILED.name());
++            case "TIMEOUT" -> issues.add(EvidenceReason.RUN_TIMEOUT.name());
++            case "SNAPSHOT_CHANGED" -> issues.add(EvidenceReason.SNAPSHOT_CHANGED.name());
++            default -> issues.add(EvidenceReason.INCOMPLETE_RUN.name());
++        }
++        if (!hasReports) {
++            issues.add(EvidenceReason.NO_REPORT.name());
++        }
++        return List.copyOf(issues);
++    }
++
++    private static boolean isStale(ParsedReport parsed, RunInfo run) {
++        if (run.startedAt() == null || parsed.suiteTimestamp() == null) {
++            return false;
++        }
++        Instant earliest = run.startedAt().minus(STALE_TOLERANCE);
++        if (parsed.suiteTimestamp().isBefore(earliest)) {
++            return true;
++        }
++        return run.endedAt() != null
++                && parsed.suiteTimestamp().isAfter(run.endedAt().plus(STALE_TOLERANCE));
++    }
++
++    private static String explanation(CriterionRef criterion, Integer mappingVersion,
++                                      AcceptanceStatus status, Collection<String> reasons, RunInfo run) {
++        StringBuilder text = new StringBuilder("确定性判定 ").append(status.name()).append("：")
++                .append(criterion.acId()).append(" r").append(criterion.revision())
++                .append(mappingVersion == null ? "（无人工映射）" : "（映射 v" + mappingVersion + "）");
++        switch (status) {
++            case VERIFIED -> text.append("，必需测试全部唯一通过");
++            case FAILED -> text.append("，存在失败或错误的必需测试");
++            case NEEDS_EVIDENCE -> text.append("，不能作为当前通过证据");
++        }
++        if (!reasons.isEmpty()) {
++            text.append("，原因 ").append(String.join(", ", reasons));
++        }
++        return text.append("；run ").append(run.runId())
++                .append("，快照 ").append(run.snapshotId()).append("。").toString();
++    }
++
++    private static String newEvidenceId() {
++        return "evidence-" + UUID.randomUUID();
++    }
++}
+diff --git a/devcheck-core/src/main/java/edu/devcheck/core/SurefireParser.java b/devcheck-core/src/main/java/edu/devcheck/core/SurefireParser.java
+new file mode 100644
+index 0000000..826659c
+--- /dev/null
++++ b/devcheck-core/src/main/java/edu/devcheck/core/SurefireParser.java
+@@ -0,0 +1,257 @@
++package edu.devcheck.core;
++
++import edu.devcheck.contracts.ContentHashes;
++import org.w3c.dom.Document;
++import org.w3c.dom.Element;
++import org.w3c.dom.Node;
++import org.w3c.dom.NodeList;
++import org.xml.sax.ErrorHandler;
++import org.xml.sax.InputSource;
++import org.xml.sax.SAXException;
++import org.xml.sax.SAXParseException;
++
++import javax.xml.XMLConstants;
++import javax.xml.parsers.DocumentBuilder;
++import javax.xml.parsers.DocumentBuilderFactory;
++import javax.xml.parsers.ParserConfigurationException;
++import javax.xml.transform.OutputKeys;
++import javax.xml.transform.Transformer;
++import javax.xml.transform.TransformerException;
++import javax.xml.transform.TransformerFactory;
++import javax.xml.transform.dom.DOMSource;
++import javax.xml.transform.stream.StreamResult;
++import java.io.IOException;
++import java.io.StringReader;
++import java.io.StringWriter;
++import java.nio.charset.StandardCharsets;
++import java.time.Instant;
++import java.time.LocalDateTime;
++import java.time.OffsetDateTime;
++import java.time.ZoneId;
++import java.time.format.DateTimeParseException;
++import java.util.ArrayList;
++import java.util.List;
++
++/**
++ * Secure, deterministic parser for one Surefire XML report uploaded with a TestRun (DEV-005).
++ *
++ * <p>Rejects (with {@link ReportRejectedException}) anything the upload contract cannot vouch for:
++ * a SHA-256 that does not match the uploaded bytes, non-relative paths, oversized payloads,
++ * DOCTYPE declarations or external entities, and documents that are not Surefire test suites.
++ * Malformed or empty uploads never become acceptance evidence; they are rejected before any
++ * persistence (see design.md "验收判定顺序" step 2).
++ */
++public final class SurefireParser {
++    /** Matches the server-side limit for the total uploaded report payload. */
++    public static final int MAX_REPORT_BYTES = 10 * 1024 * 1024;
++    public static final int MAX_TESTCASES_PER_REPORT = 100_000;
++
++    public enum Outcome {
++        PASS, FAILURE, ERROR, SKIPPED
++    }
++
++    /** One parsed testcase; {@code rawElement} preserves the original testcase XML verbatim. */
++    public record TestCase(String key, Outcome outcome, String rawElement) {
++    }
++
++    /** One parsed report; {@code suiteTimestamp} is the earliest parseable suite timestamp, or null. */
++    public record ParsedReport(String path, String reportHash, Instant suiteTimestamp,
++                               List<TestCase> testCases) {
++        public ParsedReport {
++            testCases = List.copyOf(testCases);
++        }
++    }
++
++    /** A rejected upload. The message never includes raw XML or credentials. */
++    public static final class ReportRejectedException extends RuntimeException {
++        private final String code;
++
++        public ReportRejectedException(String code, String message) {
++            super(message);
++            this.code = code;
++        }
++
++        public String code() {
++            return code;
++        }
++    }
++
++    /**
++     * Validates and parses one uploaded Surefire report.
++     *
++     * @throws ReportRejectedException when the path/hash/size/document are not acceptable
++     */
++    public ParsedReport parse(String path, String expectedSha256, String xml) {
++        if (path == null || xml == null || xml.isBlank()) {
++            throw new ReportRejectedException("REPORT_INVALID", "Report path and XML content are required");
++        }
++        String normalizedPath;
++        try {
++            normalizedPath = ContentHashes.relativePath(path);
++        } catch (IllegalArgumentException invalidPath) {
++            throw new ReportRejectedException("REPORT_PATH_INVALID",
++                    "Report path must be project-relative");
++        }
++        byte[] bytes = xml.getBytes(StandardCharsets.UTF_8);
++        if (bytes.length > MAX_REPORT_BYTES) {
++            throw new ReportRejectedException("REPORT_TOO_LARGE",
++                    "Report " + normalizedPath + " exceeds the per-report size limit");
++        }
++        String actualHash = ContentHashes.sha256(bytes);
++        if (expectedSha256 == null || !actualHash.equals(expectedSha256)) {
++            throw new ReportRejectedException("REPORT_HASH_MISMATCH",
++                    "Report " + normalizedPath + " SHA-256 does not match the uploaded content");
++        }
++
++        Document document;
++        try {
++            document = newDocumentBuilder().parse(new InputSource(new StringReader(xml)));
++        } catch (SAXParseException malformed) {
++            throw new ReportRejectedException("REPORT_INVALID",
++                    "Report " + normalizedPath + " is not well-formed XML:" + lineColumn(malformed));
++        } catch (SAXException | IOException | ParserConfigurationException invalid) {
++            throw new ReportRejectedException("REPORT_INVALID",
++                    "Report " + normalizedPath + " could not be parsed");
++        }
++
++        Element root = document.getDocumentElement();
++        if (root == null) {
++            throw new ReportRejectedException("REPORT_INVALID",
++                    "Report " + normalizedPath + " has no document element");
++        }
++        List<Element> suites;
++        switch (root.getTagName()) {
++            case "testsuite" -> suites = List.of(root);
++            case "testsuites" -> suites = childElements(root, "testsuite");
++            default -> throw new ReportRejectedException("REPORT_INVALID",
++                    "Report " + normalizedPath + " is not a Surefire testsuite document");
++        }
++
++        List<TestCase> testCases = new ArrayList<>();
++        Instant earliestTimestamp = null;
++        for (Element suite : suites) {
++            Instant timestamp = parseTimestamp(suite.getAttribute("timestamp"));
++            if (timestamp != null && (earliestTimestamp == null || timestamp.isBefore(earliestTimestamp))) {
++                earliestTimestamp = timestamp;
++            }
++            String suiteName = suite.getAttribute("name");
++            for (Element testCase : childElements(suite, "testcase")) {
++                String name = testCase.getAttribute("name");
++                String classname = testCase.getAttribute("classname");
++                if (name.isBlank() || (classname.isBlank() && suiteName.isBlank())) {
++                    throw new ReportRejectedException("REPORT_INVALID",
++                            "Report " + normalizedPath + " contains a testcase without name/classname");
++                }
++                String prefix = classname.isBlank() ? suiteName : classname;
++                String key = prefix + "#" + name;
++                testCases.add(new TestCase(key, outcomeOf(testCase), serialize(testCase)));
++                if (testCases.size() > MAX_TESTCASES_PER_REPORT) {
++                    throw new ReportRejectedException("REPORT_INVALID",
++                            "Report " + normalizedPath + " contains too many testcases");
++                }
++            }
++        }
++        return new ParsedReport(normalizedPath, actualHash, earliestTimestamp, testCases);
++    }
++
++    private static DocumentBuilder newDocumentBuilder() throws ParserConfigurationException {
++        DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
++        factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
++        factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
++        factory.setFeature("http://xml.org/sax/features/external-general-entities", false);
++        factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
++        factory.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
++        factory.setXIncludeAware(false);
++        factory.setExpandEntityReferences(false);
++        factory.setNamespaceAware(false);
++        factory.setValidating(false);
++        DocumentBuilder builder = factory.newDocumentBuilder();
++        builder.setEntityResolver((publicId, systemId) -> new InputSource(new StringReader("")));
++        builder.setErrorHandler(new ErrorHandler() {
++            @Override
++            public void warning(SAXParseException exception) {
++                // ignore: warnings never change the deterministic result
++            }
++
++            @Override
++            public void error(SAXParseException exception) throws SAXException {
++                throw exception;
++            }
++
++            @Override
++            public void fatalError(SAXParseException exception) throws SAXException {
++                throw exception;
++            }
++        });
++        return builder;
++    }
++
++    private static List<Element> childElements(Element parent, String tagName) {
++        List<Element> matches = new ArrayList<>();
++        NodeList children = parent.getChildNodes();
++        for (int i = 0; i < children.getLength(); i++) {
++            Node child = children.item(i);
++            if (child instanceof Element element && tagName.equals(element.getTagName())) {
++                matches.add(element);
++            }
++        }
++        return matches;
++    }
++
++    private static Outcome outcomeOf(Element testCase) {
++        if (!childElements(testCase, "failure").isEmpty()) {
++            return Outcome.FAILURE;
++        }
++        if (!childElements(testCase, "error").isEmpty()) {
++            return Outcome.ERROR;
++        }
++        if (!childElements(testCase, "skipped").isEmpty()) {
++            return Outcome.SKIPPED;
++        }
++        return Outcome.PASS;
++    }
++
++    private static String serialize(Element element) {
++        try {
++            Transformer transformer = TransformerFactory.newInstance().newTransformer();
++            transformer.setOutputProperty(OutputKeys.OMIT_XML_DECLARATION, "yes");
++            transformer.setOutputProperty(OutputKeys.INDENT, "no");
++            StringWriter writer = new StringWriter();
++            transformer.transform(new DOMSource(element), new StreamResult(writer));
++            return writer.toString();
++        } catch (TransformerException unavailable) {
++            // Serialization is for display/traceability only; never fail the deterministic run for it.
++            return "<testcase name=\"" + element.getAttribute("name") + "\" classname=\""
++                    + element.getAttribute("classname") + "\"/>";
++        }
++    }
++
++    private static Instant parseTimestamp(String raw) {
++        String value = raw == null ? "" : raw.trim();
++        if (value.isEmpty()) {
++            return null;
++        }
++        try {
++            return LocalDateTime.parse(value).atZone(ZoneId.systemDefault()).toInstant();
++        } catch (DateTimeParseException ignored) {
++            // try other ISO shapes below
++        }
++        try {
++            return Instant.parse(value);
++        } catch (DateTimeParseException ignored) {
++            // try offset form below
++        }
++        try {
++            return OffsetDateTime.parse(value).toInstant();
++        } catch (DateTimeParseException ignored) {
++            return null;
++        }
++    }
++
++    private static String lineColumn(SAXParseException exception) {
++        if (exception.getLineNumber() <= 0) {
++            return "";
++        }
++        return " (line " + exception.getLineNumber() + ", column " + exception.getColumnNumber() + ")";
++    }
++}
+diff --git a/devcheck-core/src/test/java/edu/devcheck/core/EvidenceEngineTest.java b/devcheck-core/src/test/java/edu/devcheck/core/EvidenceEngineTest.java
+new file mode 100644
+index 0000000..4a99dba
+--- /dev/null
++++ b/devcheck-core/src/test/java/edu/devcheck/core/EvidenceEngineTest.java
+@@ -0,0 +1,361 @@
++package edu.devcheck.core;
++
++import edu.devcheck.contracts.ContentHashes;
++import edu.devcheck.contracts.DevCheckStates.AcceptanceStatus;
++import edu.devcheck.core.EvidenceEngine.CriterionRef;
++import edu.devcheck.core.EvidenceEngine.EvaluatedCriterion;
++import edu.devcheck.core.EvidenceEngine.EvidenceItem;
++import edu.devcheck.core.EvidenceEngine.Input;
++import edu.devcheck.core.EvidenceEngine.MappingRef;
++import edu.devcheck.core.EvidenceEngine.ReportFile;
++import edu.devcheck.core.EvidenceEngine.Result;
++import edu.devcheck.core.EvidenceEngine.RunInfo;
++import edu.devcheck.core.SurefireParser.ReportRejectedException;
++import org.junit.jupiter.api.Test;
++
++import java.time.Instant;
++import java.time.ZoneId;
++import java.util.List;
++
++import static org.junit.jupiter.api.Assertions.assertEquals;
++import static org.junit.jupiter.api.Assertions.assertFalse;
++import static org.junit.jupiter.api.Assertions.assertThrows;
++import static org.junit.jupiter.api.Assertions.assertTrue;
++
++class EvidenceEngineTest {
++    private static final Instant START = Instant.parse("2026-12-13T05:49:10Z");
++    private static final Instant END = Instant.parse("2026-12-13T05:49:23Z");
++    private static final String HASH = "a".repeat(64);
++
++    private final EvidenceEngine engine = new EvidenceEngine();
++
++    // ------------------------------------------------------------------ fixtures
++
++    private static RunInfo run() {
++        return run(true, 0, "FINISHED");
++    }
++
++    private static RunInfo run(boolean complete, int exitCode, String runStatus) {
++        return new RunInfo("run-1", "snapshot-1", HASH, HASH, HASH, HASH, HASH,
++                complete, exitCode, runStatus, START, END);
++    }
++
++    private static ReportFile report(String path, String... testcases) {
++        String xml = reportXml(null, testcases);
++        return new ReportFile(path, ContentHashes.utf8(xml), xml);
++    }
++
++    private static ReportFile reportWithTimestamp(String timestamp, String... testcases) {
++        String xml = reportXml(timestamp, testcases);
++        return new ReportFile("target/surefire-reports/TEST-demo.PriceTest.xml",
++                ContentHashes.utf8(xml), xml);
++    }
++
++    private static String reportXml(String timestamp, String... testcases) {
++        return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
++                + "<testsuite name=\"demo.PriceTest\" tests=\"" + testcases.length + "\""
++                + (timestamp == null ? "" : " timestamp=\"" + timestamp + "\"") + ">\n"
++                + String.join("\n", testcases) + "\n</testsuite>";
++    }
++
++    private static String pass(String name) {
++        return "<testcase name=\"" + name + "\" classname=\"demo.PriceTest\"/>";
++    }
++
++    private static String failure(String name) {
++        return "<testcase name=\"" + name + "\" classname=\"demo.PriceTest\"><failure message=\"boom\"/></testcase>";
++    }
++
++    private static String skipped(String name) {
++        return "<testcase name=\"" + name + "\" classname=\"demo.PriceTest\"><skipped/></testcase>";
++    }
++
++    private static MappingRef mapping(String acId, int revision, String... keys) {
++        return new MappingRef(acId, revision, List.of(keys), 1);
++    }
++
++    private static Result evaluate(RunInfo run, List<CriterionRef> criteria,
++                                   List<MappingRef> mappings, List<ReportFile> reports) {
++        return new EvidenceEngine().evaluate(new Input(run, criteria, mappings, reports));
++    }
++
++    private static EvaluatedCriterion only(Result result) {
++        assertEquals(1, result.criteria().size());
++        return result.criteria().get(0);
++    }
++
++    // ------------------------------------------------------------------ verdicts
++
++    @Test
++    void verifiedOnlyWhenEveryRequiredKeyUniquelyPasses() {
++        Result result = evaluate(run(),
++                List.of(new CriterionRef("AC-1", 1)),
++                List.of(mapping("AC-1", 1, "demo.PriceTest#rejectsNegative", "demo.PriceTest#rejectsNull")),
++                List.of(report("target/surefire-reports/TEST-demo.PriceTest.xml",
++                        pass("rejectsNegative"), pass("rejectsNull"))));
++
++        EvaluatedCriterion ac = only(result);
++        assertEquals(AcceptanceStatus.VERIFIED, ac.status());
++        assertTrue(ac.reasonCodes().isEmpty());
++        assertEquals(2, ac.evidenceIds().size());
++        assertFalse(ac.explanation().isBlank());
++    }
++
++    @Test
++    void unmappedFailureDoesNotOverturnAPassingAc() {
++        Result result = evaluate(run(),
++                List.of(new CriterionRef("AC-1", 1)),
++                List.of(mapping("AC-1", 1, "demo.PriceTest#rejectsNegative")),
++                List.of(report("target/surefire-reports/TEST-demo.PriceTest.xml",
++                        pass("rejectsNegative"), failure("unrelatedControl"))));
++
++        assertEquals(AcceptanceStatus.VERIFIED, only(result).status());
++    }
++
++    @Test
++    void nonZeroExitCodeAloneDoesNotFailAnAc() {
++        Result result = evaluate(run(true, 1, "FINISHED"),
++                List.of(new CriterionRef("AC-1", 1)),
++                List.of(mapping("AC-1", 1, "demo.PriceTest#rejectsNegative")),
++                List.of(report("target/surefire-reports/TEST-demo.PriceTest.xml",
++                        pass("rejectsNegative"), failure("unrelatedControl"))));
++
++        assertEquals(AcceptanceStatus.VERIFIED, only(result).status());
++    }
++
++    @Test
++    void failureInRequiredKeyWinsEvenWithMissingCompanions() {
++        Result result = evaluate(run(),
++                List.of(new CriterionRef("AC-1", 1)),
++                List.of(mapping("AC-1", 1,
++                        "demo.PriceTest#rejectsNegative", "demo.PriceTest#acceptsZero", "demo.PriceTest#neverRan")),
++                List.of(report("target/surefire-reports/TEST-demo.PriceTest.xml",
++                        pass("rejectsNegative"), failure("acceptsZero"))));
++
++        EvaluatedCriterion ac = only(result);
++        assertEquals(AcceptanceStatus.FAILED, ac.status());
++        assertEquals("TEST_FAILED", ac.reasonCodes().get(0));
++        assertTrue(ac.reasonCodes().contains("MISSING_TEST"));
++    }
++
++    @Test
++    void duplicateKeysAreAmbiguousEvenWhenOneCopyFails() {
++        Result result = evaluate(run(),
++                List.of(new CriterionRef("AC-1", 1)),
++                List.of(mapping("AC-1", 1, "demo.PriceTest#rejectsNegative")),
++                List.of(
++                        report("target/surefire-reports/TEST-demo.PriceTest-a.xml", pass("rejectsNegative")),
++                        report("target/surefire-reports/TEST-demo.PriceTest-b.xml", failure("rejectsNegative"))));
++
++        EvaluatedCriterion ac = only(result);
++        assertEquals(AcceptanceStatus.NEEDS_EVIDENCE, ac.status());
++        assertEquals(List.of("DUPLICATE_KEY"), ac.reasonCodes());
++    }
++
++    @Test
++    void onlySkippedIsMissingEvidenceNotSuccess() {
++        Result result = evaluate(run(),
++                List.of(new CriterionRef("AC-1", 1)),
++                List.of(mapping("AC-1", 1, "demo.PriceTest#rejectsNegative")),
++                List.of(report("target/surefire-reports/TEST-demo.PriceTest.xml", skipped("rejectsNegative"))));
++
++        EvaluatedCriterion ac = only(result);
++        assertEquals(AcceptanceStatus.NEEDS_EVIDENCE, ac.status());
++        assertEquals(List.of("SKIPPED"), ac.reasonCodes());
++    }
++
++    @Test
++    void similarTestNamesDoNotSatisfyTheMapping() {
++        Result result = evaluate(run(),
++                List.of(new CriterionRef("AC-1", 1)),
++                List.of(mapping("AC-1", 1, "demo.PriceTest#rejectsNegative")),
++                List.of(report("target/surefire-reports/TEST-demo.PriceTest.xml",
++                        pass("rejectsNegative2"), pass("rejectsNegative"))));
++
++        // exact name exists once -> verified; now map to a name that only exists as a variant
++        assertEquals(AcceptanceStatus.VERIFIED, only(result).status());
++
++        Result variantOnly = evaluate(run(),
++                List.of(new CriterionRef("AC-1", 1)),
++                List.of(mapping("AC-1", 1, "demo.PriceTest#rejectsNegativePrices")),
++                List.of(report("target/surefire-reports/TEST-demo.PriceTest.xml",
++                        pass("rejectsNegative"), pass("rejectsNegative2"))));
++        EvaluatedCriterion ac = only(variantOnly);
++        assertEquals(AcceptanceStatus.NEEDS_EVIDENCE, ac.status());
++        assertEquals(List.of("MISSING_TEST"), ac.reasonCodes());
++    }
++
++    @Test
++    void parameterizedNamesMatchVerbatim() {
++        String parametrized = "<testcase name=\"adds(int, int)[1]\" classname=\"demo.AddTest\"/>";
++        String xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
++                + "<testsuite name=\"demo.AddTest\" tests=\"1\">" + parametrized + "</testsuite>";
++        Result result = evaluate(run(),
++                List.of(new CriterionRef("AC-1", 1)),
++                List.of(new MappingRef("AC-1", 1, List.of("demo.AddTest#adds(int, int)[1]"), 1)),
++                List.of(new ReportFile("target/surefire-reports/TEST-demo.AddTest.xml",
++                        ContentHashes.utf8(xml), xml)));
++
++        assertEquals(AcceptanceStatus.VERIFIED, only(result).status());
++    }
++
++    @Test
++    void unmappedAcIsNeedsEvidenceWithNoMapping() {
++        Result result = evaluate(run(),
++                List.of(new CriterionRef("AC-1", 1)),
++                List.of(),
++                List.of(report("target/surefire-reports/TEST-demo.PriceTest.xml", pass("rejectsNegative"))));
++
++        EvaluatedCriterion ac = only(result);
++        assertEquals(AcceptanceStatus.NEEDS_EVIDENCE, ac.status());
++        assertEquals(List.of("NO_MAPPING"), ac.reasonCodes());
++        assertTrue(ac.evidenceIds().isEmpty());
++    }
++
++    @Test
++    void emptyRequiredKeyListIsTreatedAsNoMapping() {
++        Result result = evaluate(run(),
++                List.of(new CriterionRef("AC-1", 1)),
++                List.of(new MappingRef("AC-1", 1, List.of(), 1)),
++                List.of(report("target/surefire-reports/TEST-demo.PriceTest.xml", pass("rejectsNegative"))));
++
++        assertEquals(List.of("NO_MAPPING"), only(result).reasonCodes());
++    }
++
++    @Test
++    void zeroReportsIsNoReport() {
++        Result result = evaluate(run(),
++                List.of(new CriterionRef("AC-1", 1)),
++                List.of(mapping("AC-1", 1, "demo.PriceTest#rejectsNegative")),
++                List.of());
++
++        EvaluatedCriterion ac = only(result);
++        assertEquals(AcceptanceStatus.NEEDS_EVIDENCE, ac.status());
++        assertEquals(List.of("NO_REPORT"), ac.reasonCodes());
++    }
++
++    // ------------------------------------------------------------------ run integrity gate
++
++    @Test
++    void incompleteRunNeverYieldsFailedFromResidualFailures() {
++        Result result = evaluate(run(false, 1, "FINISHED"),
++                List.of(new CriterionRef("AC-1", 1)),
++                List.of(mapping("AC-1", 1, "demo.PriceTest#rejectsNegative")),
++                List.of(report("target/surefire-reports/TEST-demo.PriceTest.xml", failure("rejectsNegative"))));
++
++        EvaluatedCriterion ac = only(result);
++        assertEquals(AcceptanceStatus.NEEDS_EVIDENCE, ac.status());
++        assertEquals(List.of("INCOMPLETE_RUN"), ac.reasonCodes());
++        assertFalse(ac.reasonCodes().contains("TEST_FAILED"));
++    }
++
++    @Test
++    void runStatusReasonsAreMappedDeterministically() {
++        List<ReportFile> passingReport = List.of(
++                report("target/surefire-reports/TEST-demo.PriceTest.xml", pass("rejectsNegative")));
++        List<CriterionRef> criterion = List.of(new CriterionRef("AC-1", 1));
++        List<MappingRef> mapped = List.of(mapping("AC-1", 1, "demo.PriceTest#rejectsNegative"));
++
++        assertEquals(List.of("COMPILE_FAILED"),
++                evaluate(run(true, 1, "COMPILE_FAILED"), criterion, mapped, passingReport)
++                        .criteria().get(0).reasonCodes());
++
++        assertEquals(List.of("RUN_TIMEOUT"),
++                evaluate(run(false, 1, "TIMEOUT"), criterion, mapped, passingReport)
++                        .criteria().get(0).reasonCodes());
++
++        assertEquals(List.of("INCOMPLETE_RUN"),
++                evaluate(run(false, 1, "CANCELLED"), criterion, mapped, passingReport)
++                        .criteria().get(0).reasonCodes());
++    }
++
++    @Test
++    void changedHashesDuringRunAreSnapshotChanged() {
++        RunInfo changed = new RunInfo("run-1", "snapshot-1", HASH, HASH, "b".repeat(64), HASH, HASH,
++                true, 0, "FINISHED", START, END);
++        Result result = evaluate(changed,
++                List.of(new CriterionRef("AC-1", 1)),
++                List.of(mapping("AC-1", 1, "demo.PriceTest#rejectsNegative")),
++                List.of(report("target/surefire-reports/TEST-demo.PriceTest.xml", pass("rejectsNegative"))));
++
++        EvaluatedCriterion ac = only(result);
++        assertEquals(AcceptanceStatus.NEEDS_EVIDENCE, ac.status());
++        assertTrue(ac.reasonCodes().contains("SNAPSHOT_CHANGED"));
++    }
++
++    // ------------------------------------------------------------------ report freshness
++
++    @Test
++    void leftoverReportFromAnEarlierRunIsStaleNotEvidence() {
++        Result result = evaluate(run(),
++                List.of(new CriterionRef("AC-1", 1)),
++                List.of(mapping("AC-1", 1, "demo.PriceTest#rejectsNegative")),
++                List.of(reportWithTimestamp("2020-01-01T10:00:00", pass("rejectsNegative"))));
++
++        EvaluatedCriterion ac = only(result);
++        assertEquals(AcceptanceStatus.NEEDS_EVIDENCE, ac.status());
++        assertEquals(List.of("STALE"), ac.reasonCodes());
++        assertEquals(1, ac.evidenceIds().size());
++        String staleId = ac.evidenceIds().get(0);
++        EvidenceItem fileRow = result.evidence().stream()
++                .filter(e -> e.evidenceId().equals(staleId)).findFirst().orElseThrow();
++        assertEquals("STALE", fileRow.parseStatus());
++        assertEquals(1, result.evidence().size(), "stale reports must not create testcase evidence rows");
++    }
++
++    @Test
++    void reportTimestampInsideTheRunWindowIsFresh() {
++        String localTimestamp = START.atZone(ZoneId.systemDefault()).toLocalDateTime().toString();
++        Result result = evaluate(run(),
++                List.of(new CriterionRef("AC-1", 1)),
++                List.of(mapping("AC-1", 1, "demo.PriceTest#rejectsNegative")),
++                List.of(reportWithTimestamp(localTimestamp, pass("rejectsNegative"))));
++
++        assertEquals(AcceptanceStatus.VERIFIED, only(result).status());
++    }
++
++    @Test
++    void tamperedReportContentIsRejectedBeforeAnyVerdict() {
++        assertThrows(ReportRejectedException.class, () -> evaluate(run(),
++                List.of(new CriterionRef("AC-1", 1)),
++                List.of(mapping("AC-1", 1, "demo.PriceTest#rejectsNegative")),
++                List.of(new ReportFile("target/surefire-reports/TEST-demo.PriceTest.xml",
++                        "c".repeat(64), reportXml(null, pass("rejectsNegative"))))));
++    }
++
++    // ------------------------------------------------------------------ evidence traceability
++
++    @Test
++    void evidenceRowsCarryExactKeysAndRawXml() {
++        Result result = evaluate(run(),
++                List.of(new CriterionRef("AC-1", 1)),
++                List.of(mapping("AC-1", 1, "demo.PriceTest#rejectsNegative")),
++                List.of(report("target/surefire-reports/TEST-demo.PriceTest.xml", pass("rejectsNegative"))));
++
++        assertEquals(2, result.evidence().size());
++        EvidenceItem fileRow = result.evidence().get(0);
++        assertEquals(null, fileRow.testcaseKey());
++        assertEquals("PARSED", fileRow.parseStatus());
++        assertTrue(fileRow.rawXml().contains("<testsuite"));
++        EvidenceItem testcaseRow = result.evidence().get(1);
++        assertEquals("demo.PriceTest#rejectsNegative", testcaseRow.testcaseKey());
++        assertTrue(testcaseRow.rawXml().contains("rejectsNegative"));
++        assertEquals(List.of(testcaseRow.evidenceId()), only(result).evidenceIds());
++    }
++
++    @Test
++    void oneRunProducesAllThreeVerdictsIndependently() {
++        Result result = evaluate(run(),
++                List.of(new CriterionRef("AC-PASS", 3), new CriterionRef("AC-FAIL", 2), new CriterionRef("AC-NONE", 1)),
++                List.of(mapping("AC-PASS", 3, "demo.PriceTest#rejectsNegative"),
++                        mapping("AC-FAIL", 2, "demo.PriceTest#acceptsZero")),
++                List.of(report("target/surefire-reports/TEST-demo.PriceTest.xml",
++                        pass("rejectsNegative"), failure("acceptsZero"))));
++
++        assertEquals(3, result.criteria().size());
++        assertEquals(AcceptanceStatus.VERIFIED, result.criteria().get(0).status());
++        assertEquals(AcceptanceStatus.FAILED, result.criteria().get(1).status());
++        assertEquals(AcceptanceStatus.NEEDS_EVIDENCE, result.criteria().get(2).status());
++        assertEquals(List.of("NO_MAPPING"), result.criteria().get(2).reasonCodes());
++    }
++}
+diff --git a/devcheck-core/src/test/java/edu/devcheck/core/SurefireParserTest.java b/devcheck-core/src/test/java/edu/devcheck/core/SurefireParserTest.java
+new file mode 100644
+index 0000000..d302361
+--- /dev/null
++++ b/devcheck-core/src/test/java/edu/devcheck/core/SurefireParserTest.java
+@@ -0,0 +1,163 @@
++package edu.devcheck.core;
++
++import edu.devcheck.contracts.ContentHashes;
++import edu.devcheck.core.SurefireParser.Outcome;
++import edu.devcheck.core.SurefireParser.ParsedReport;
++import edu.devcheck.core.SurefireParser.ReportRejectedException;
++import edu.devcheck.core.SurefireParser.TestCase;
++import org.junit.jupiter.api.Test;
++
++import java.util.List;
++
++import static org.junit.jupiter.api.Assertions.assertEquals;
++import static org.junit.jupiter.api.Assertions.assertNotNull;
++import static org.junit.jupiter.api.Assertions.assertNull;
++import static org.junit.jupiter.api.Assertions.assertThrows;
++import static org.junit.jupiter.api.Assertions.assertTrue;
++
++class SurefireParserTest {
++    private final SurefireParser parser = new SurefireParser();
++
++    static String xml(String body) {
++        return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" + body;
++    }
++
++    static ParsedReport parse(String path, String xml) {
++        return new SurefireParser().parse(path, ContentHashes.utf8(xml), xml);
++    }
++
++    @Test
++    void parsesAllFourOutcomesWithExactKeys() {
++        String report = xml("""
++                <testsuite xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
++                           xsi:noNamespaceSchemaLocation="https://maven.apache.org/surefire/maven-surefire-plugin/xsd/surefire-test-report.xsd"
++                           version="3.0.2" name="demo.PriceTest" time="0.162" tests="4" errors="1" skipped="1" failures="1"
++                           timestamp="2026-12-13T13:49:22">
++                  <properties/>
++                  <testcase name="rejectsNegative" classname="demo.PriceTest" time="0.084"/>
++                  <testcase name="rejectsNull" classname="demo.PriceTest" time="0.002">
++                    <failure message="boom" type="java.lang.AssertionError">stack</failure>
++                  </testcase>
++                  <testcase name="explodes" classname="demo.PriceTest" time="0.003">
++                    <error message="java.lang.IllegalStateException" type="java.lang.IllegalStateException"/>
++                  </testcase>
++                  <testcase name="ignored" classname="demo.PriceTest" time="0">
++                    <skipped message="disabled"/>
++                  </testcase>
++                </testsuite>
++                """);
++        ParsedReport parsed = parse("target/surefire-reports/TEST-demo.PriceTest.xml", report);
++
++        assertEquals("target/surefire-reports/TEST-demo.PriceTest.xml", parsed.path());
++        assertEquals(ContentHashes.utf8(report), parsed.reportHash());
++        assertNotNull(parsed.suiteTimestamp());
++        List<TestCase> cases = parsed.testCases();
++        assertEquals(4, cases.size());
++        assertEquals("demo.PriceTest#rejectsNegative", cases.get(0).key());
++        assertEquals(Outcome.PASS, cases.get(0).outcome());
++        assertEquals("demo.PriceTest#rejectsNull", cases.get(1).key());
++        assertEquals(Outcome.FAILURE, cases.get(1).outcome());
++        assertEquals("demo.PriceTest#explodes", cases.get(2).key());
++        assertEquals(Outcome.ERROR, cases.get(2).outcome());
++        assertEquals("demo.PriceTest#ignored", cases.get(3).key());
++        assertEquals(Outcome.SKIPPED, cases.get(3).outcome());
++        assertTrue(cases.get(1).rawElement().contains("failure"));
++    }
++
++    @Test
++    void keepsParametrizedNamesVerbatim() {
++        String report = xml("""
++                <testsuite name="demo.AddTest" tests="2">
++                  <testcase name="adds(int, int)[1]" classname="demo.AddTest"/>
++                  <testcase name="adds(int, int)[2]" classname="demo.AddTest"><failure/></testcase>
++                </testsuite>
++                """);
++        ParsedReport parsed = parse("target/surefire-reports/TEST-demo.AddTest.xml", report);
++        assertEquals("demo.AddTest#adds(int, int)[1]", parsed.testCases().get(0).key());
++        assertEquals("demo.AddTest#adds(int, int)[2]", parsed.testCases().get(1).key());
++    }
++
++    @Test
++    void supportsTestsuitesWrapper() {
++        String report = xml("""
++                <testsuites>
++                  <testsuite name="demo.A" timestamp="2026-12-13T10:00:00">
++                    <testcase name="one" classname="demo.A"/>
++                  </testsuite>
++                  <testsuite name="demo.B" timestamp="2026-12-13T09:00:00">
++                    <testcase name="two" classname="demo.B"/>
++                  </testsuite>
++                </testsuites>
++                """);
++        ParsedReport parsed = parse("target/surefire-reports/TEST-all.xml", report);
++        assertEquals(2, parsed.testCases().size());
++        // earliest suite timestamp wins for staleness purposes
++        assertEquals(2026, parsed.suiteTimestamp().atZone(java.time.ZoneId.systemDefault()).getYear());
++        assertEquals(9, parsed.suiteTimestamp().atZone(java.time.ZoneId.systemDefault()).getHour());
++    }
++
++    @Test
++    void zeroTestSuiteParsesAsEmpty() {
++        String report = xml("<testsuite name=\"demo.EmptyTest\" tests=\"0\"/>");
++        ParsedReport parsed = parse("target/surefire-reports/TEST-demo.EmptyTest.xml", report);
++        assertTrue(parsed.testCases().isEmpty());
++        assertNull(parsed.suiteTimestamp());
++    }
++
++    @Test
++    void rejectsHashMismatch() {
++        String report = xml("<testsuite name=\"demo.X\"/>");
++        ReportRejectedException rejected = assertThrows(ReportRejectedException.class,
++                () -> parser.parse("target/surefire-reports/TEST-demo.X.xml", "a".repeat(64), report));
++        assertEquals("REPORT_HASH_MISMATCH", rejected.code());
++    }
++
++    @Test
++    void rejectsMalformedXml() {
++        String report = "<testsuite name=\"demo.X\"><testcase name=\"oops\"";
++        ReportRejectedException rejected = assertThrows(ReportRejectedException.class,
++                () -> parser.parse("target/surefire-reports/TEST-demo.X.xml",
++                        ContentHashes.utf8(report), report));
++        assertEquals("REPORT_INVALID", rejected.code());
++    }
++
++    @Test
++    void rejectsDoctypeAndExternalEntities() {
++        String report = "<?xml version=\"1.0\"?>\n"
++                + "<!DOCTYPE testsuite [<!ENTITY xxe SYSTEM \"file:///etc/passwd\">]>\n"
++                + "<testsuite name=\"demo.X\"><testcase name=\"&xxe;\" classname=\"demo.X\"/></testsuite>";
++        ReportRejectedException rejected = assertThrows(ReportRejectedException.class,
++                () -> parser.parse("target/surefire-reports/TEST-demo.X.xml",
++                        ContentHashes.utf8(report), report));
++        assertEquals("REPORT_INVALID", rejected.code());
++    }
++
++    @Test
++    void rejectsNonSurefireRoot() {
++        String report = xml("<html><body>not a report</body></html>");
++        ReportRejectedException rejected = assertThrows(ReportRejectedException.class,
++                () -> parser.parse("target/surefire-reports/TEST-demo.X.xml",
++                        ContentHashes.utf8(report), report));
++        assertEquals("REPORT_INVALID", rejected.code());
++    }
++
++    @Test
++    void rejectsTraversalAndAbsolutePaths() {
++        String report = xml("<testsuite name=\"demo.X\"/>");
++        for (String path : List.of("../outside.xml", "target/../../outside.xml",
++                "C:\\work\\outside.xml", "/absolute/outside.xml")) {
++            ReportRejectedException rejected = assertThrows(ReportRejectedException.class,
++                    () -> parser.parse(path, ContentHashes.utf8(report), report), path);
++            assertEquals("REPORT_PATH_INVALID", rejected.code(), path);
++        }
++    }
++
++    @Test
++    void rejectsTestcaseWithoutName() {
++        String report = xml("<testsuite name=\"demo.X\"><testcase classname=\"demo.X\"/></testsuite>");
++        ReportRejectedException rejected = assertThrows(ReportRejectedException.class,
++                () -> parser.parse("target/surefire-reports/TEST-demo.X.xml",
++                        ContentHashes.utf8(report), report));
++        assertEquals("REPORT_INVALID", rejected.code());
++    }
++}
+diff --git a/devcheck-desktop/src/test/java/edu/devcheck/desktop/WorkbenchIT.java b/devcheck-desktop/src/test/java/edu/devcheck/desktop/WorkbenchIT.java
+index d3617fb..2fe81a7 100644
+--- a/devcheck-desktop/src/test/java/edu/devcheck/desktop/WorkbenchIT.java
++++ b/devcheck-desktop/src/test/java/edu/devcheck/desktop/WorkbenchIT.java
+@@ -256,8 +256,13 @@ class WorkbenchIT {
+             Files.writeString(ARTIFACTS.resolve(Path.of(report.path()).getFileName()),report.xml());
+         click("upload"); answer(true); waitIdle();
+         if (REAL) {
+-            assertTrue(text("notice").contains("NOT_IMPLEMENTED"),text("notice"));
+-            shot("upload-unavailable");
++            // DEV-005: the real backend re-evaluates the uploaded run deterministically. Mapping v2
++            // requires ZeroTest#acceptsZero AND PriceTest#rejectsNegative; this REAL run only
++            // produced ZeroTest, so the committed verdict is NEEDS_EVIDENCE (never a fake VERIFIED).
++            assertTrue(text("notice").contains("已返回本次报告"),text("notice"));
++            assertTrue(fx(()->find("results").lookupAll(".label").stream().map(v->((Label)v).getText())
++                    .anyMatch(t->t.contains("NEEDS_EVIDENCE"))),text("notice"));
++            shot("upload-evaluated");
+             var api=new Api(8080,false);
+             var list=api.projects();
+             var saved=api.load(list.get(list.size()-1).path("projectId").asText());
+@@ -266,7 +271,7 @@ class WorkbenchIT {
+             assertEquals(saved.hash(),result.run().sourceHashBefore());
+             assertEquals(2,api.get(saved.base()+"/mappings/history?acId=AC-PRICE-01&revision=2").size());
+             assertEquals(1,api.get(saved.base()+"/criteria/AC-PRICE-01?revision=1").path("revision").asInt());
+-            System.out.println("REAL revision=2, mapping=2, history=2, sourceHash matched, run handler unavailable");
++            System.out.println("REAL revision=2, mapping=2, history=2, sourceHash matched, run evaluated deterministically");
+         } else {
+             int n=0;
+             for (String status:List.of("VERIFIED","FAILED","NEEDS_EVIDENCE")) {
+diff --git a/devcheck-it/pom.xml b/devcheck-it/pom.xml
+index 6d50544..5f11dcd 100644
+--- a/devcheck-it/pom.xml
++++ b/devcheck-it/pom.xml
+@@ -26,6 +26,12 @@
+             <artifactId>devcheck-contracts</artifactId>
+             <version>${project.version}</version>
+         </dependency>
++        <dependency>
++            <groupId>edu.devcheck</groupId>
++            <artifactId>devcheck-local</artifactId>
++            <version>${project.version}</version>
++            <scope>test</scope>
++        </dependency>
+         <dependency>
+             <groupId>com.fasterxml.jackson.core</groupId>
+             <artifactId>jackson-databind</artifactId>
+@@ -193,6 +199,7 @@
+                                         <devcheck.it.driver.jar>${wildfly.driver.dir}/postgresql.jar</devcheck.it.driver.jar>
+                                         <devcheck.it.war.path>${wildfly.war.dir}/ROOT.war</devcheck.it.war.path>
+                                         <devcheck.it.repo.root>${project.basedir}/..</devcheck.it.repo.root>
++                                        <dc.maven.home>${maven.home}</dc.maven.home>
+                                     </systemPropertyVariables>
+                                 </configuration>
+                             </execution>
+diff --git a/devcheck-it/src/test/java/edu/devcheck/it/DevCheckPlatformIT.java b/devcheck-it/src/test/java/edu/devcheck/it/DevCheckPlatformIT.java
+index 80d7afa..a6dae52 100644
+--- a/devcheck-it/src/test/java/edu/devcheck/it/DevCheckPlatformIT.java
++++ b/devcheck-it/src/test/java/edu/devcheck/it/DevCheckPlatformIT.java
+@@ -37,7 +37,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
+  *   <li>Health live &amp; ready endpoints (REAL mode, never FIXTURE, plus 503 DOWN when DB unreachable)</li>
+  *   <li>Project CRUD, 404 NOT_FOUND, and strict OpenAPI JSON validation (400 INVALID_INPUT on extra fields)</li>
+  *   <li>AC-03 &amp; AC-04: versioned AC history, immutable source snapshots, conflict checks, and mappings</li>
+- *   <li>M1 default production guard: 503 NOT_IMPLEMENTED for unregistered DRAFT / CHANGE / RUNS handlers</li>
++ *   <li>M1 production guard per processor: 503 NOT_IMPLEMENTED for unregistered DRAFT / CHANGE handlers;
++ *       DEV-005 run evaluation is registered by default and its 503 guard is verified on the isolated
++ *       deployment (devcheck.run.disabled) during the restart check</li>
+  *   <li>AC-18: bounded async job lifecycle, concurrent execution, and timeout isolation</li>
+  *   <li>AC-19: idempotency (same request deduplication vs different payload 409) &amp; short-tx atomic rollback</li>
+  *   <li>AC-17: full WildFly server restart persistence against PostgreSQL</li>
+@@ -398,7 +400,7 @@ class DevCheckPlatformIT {
+ 
+     @Test
+     @Order(4)
+-    void m1DefaultProductionModeRejectsUnimplementedHandlersAndQueriesRealDb() {
++    void m1DefaultProductionModeRejectsUnimplementedHandlersAndQueriesRealDb() throws Exception {
+         // 1. POST /draft-jobs in default production mode -> 503 NOT_IMPLEMENTED
+         String draftJobsPath = "/api/projects/" + projectId + "/draft-jobs";
+         String draftJobsTpl = "/api/projects/{projectId}/draft-jobs";
+@@ -427,12 +429,13 @@ class DevCheckPlatformIT {
+                 sampleChangeJobPayload(BASELINE_SHA_1, "tree-prod-1", "prod-change-" + runTag), 503);
+         assertEquals("NOT_IMPLEMENTED", changeUnimpl.path("code").asText());
+ 
+-        // 3. POST /runs in default production mode -> 503 NOT_IMPLEMENTED (never fake VERIFIED!)
++        // 3. POST /runs: DEV-005 registers the deterministic evaluator in default production mode.
++        // A tampered report hash is rejected as an upload error - residual XML can never fake VERIFIED.
+         String runsPath = "/api/projects/" + projectId + "/runs";
+         String runsTpl = "/api/projects/{projectId}/runs";
+-        JsonNode runsUnimpl = http.postJson(runsPath, runsTpl,
+-                sampleTestRunPayload("run-prod-" + runTag, snapshotIdV2, "AC-PRICE-01", 2), 503);
+-        assertEquals("NOT_IMPLEMENTED", runsUnimpl.path("code").asText());
++        JsonNode tamperedRun = http.postJson(runsPath, runsTpl,
++                sampleTestRunPayload("run-prod-" + runTag, snapshotIdV2, "AC-PRICE-01", 2), 400);
++        assertEquals("INVALID_INPUT", tamperedRun.path("code").asText());
+ 
+         // 4. GET /acceptance-reports and GET /change-reports query real PostgreSQL (empty array, never fixture)
+         JsonNode accReports = http.get(
+@@ -446,6 +449,27 @@ class DevCheckPlatformIT {
+                 "/api/projects/{projectId}/change-reports",
+                 200);
+         assertEquals(0, changeReports.size());
++
++        // 5. A hash-consistent upload is evaluated deterministically over real PostgreSQL. Mapping v2
++        // requires both rejectsNegative AND enforcesCap; this run only carries rejectsNegative, so the
++        // committed verdict must be NEEDS_EVIDENCE with MISSING_TEST - never a fake VERIFIED.
++        String prodRunId = "run-prod-eval-" + runTag;
++        JsonNode prodRun = http.postJson(runsPath, runsTpl,
++                realTestRunPayload(prodRunId, snapshotIdV2, "AC-PRICE-01", 2), 201);
++        assertEquals(1, prodRun.size());
++        assertEquals("NEEDS_EVIDENCE", prodRun.get(0).path("status").asText());
++        assertTrue(prodRun.get(0).path("reasonCodes").toString().contains("MISSING_TEST"));
++        assertFalse(prodRun.get(0).path("evidenceIds").isEmpty());
++        assertTrue(prodRun.get(0).path("explanation").asText().contains("确定性判定"));
++
++        JsonNode storedProdRun = http.get(
++                "/api/projects/" + projectId + "/acceptance-reports?runId=" + prodRunId,
++                "/api/projects/{projectId}/acceptance-reports",
++                200);
++        assertEquals(1, storedProdRun.size());
++        assertEquals("NEEDS_EVIDENCE", storedProdRun.get(0).path("status").asText());
++        // One report-level evidence row plus one exact-key row for the parsed testcase.
++        assertEquals(2, db.countRows("SELECT COUNT(*) FROM test_evidences WHERE run_id = ?", prodRunId));
+     }
+ 
+     @Test
+@@ -714,14 +738,16 @@ class DevCheckPlatformIT {
+ 
+     @Test
+     @Order(7)
+-    void ac17ServerRestartPreservesAllVersionedHistorySnapshotsMappingsAndJobs() {
++    void ac17ServerRestartPreservesAllVersionedHistorySnapshotsMappingsAndJobs() throws Exception {
+         assertNotNull(projectId);
+         assertNotNull(persistedDraftJobId);
+         assertNotNull(persistedChangeJobId);
+ 
+         // Completely stop WildFly 35 and boot a fresh WildFly JVM in default production mode
+         // against the same PostgreSQL 16 instance.
+-        harness.restartWildFly(Map.of("devcheck.draft.disabled","true"));
++        harness.restartWildFly(Map.of(
++                "devcheck.draft.disabled", "true",
++                "devcheck.run.disabled", "true"));
+ 
+         // Confirm fresh production JVM is live & ready, and test handlers are no longer active (503 guard restored)
+         JsonNode ready = http.get("/api/health/ready", "/api/health/ready", 200);
+@@ -740,6 +766,24 @@ class DevCheckPlatformIT {
+                 503);
+         assertEquals("NOT_IMPLEMENTED", guardRestored.path("code").asText());
+ 
++        // DEV-005: the per-processor 503 guard applies to an isolated deployment without the
++        // deterministic run evaluator; committed verdicts from earlier runs stay queryable.
++        JsonNode runGuardRestored = http.postJson(
++                "/api/projects/" + projectId + "/runs",
++                "/api/projects/{projectId}/runs",
++                realTestRunPayload("post-restart-run-" + runTag, snapshotIdV2, "AC-PRICE-01", 2),
++                503);
++        assertEquals("NOT_IMPLEMENTED", runGuardRestored.path("code").asText());
++
++        JsonNode persistedEvalRun = http.get(
++                "/api/projects/" + projectId + "/acceptance-reports?runId=run-prod-eval-" + runTag,
++                "/api/projects/{projectId}/acceptance-reports",
++                200);
++        assertEquals(1, persistedEvalRun.size());
++        assertEquals("NEEDS_EVIDENCE", persistedEvalRun.get(0).path("status").asText());
++        assertEquals(2, db.countRows("SELECT COUNT(*) FROM test_evidences WHERE run_id = ?",
++                "run-prod-eval-" + runTag));
++
+         // 1. Read back project state
+         JsonNode projectState = http.get("/api/projects/" + projectId, "/api/projects/{projectId}", 200);
+         assertEquals(projectId, projectState.path("project").path("projectId").asText());
+@@ -877,6 +921,37 @@ class DevCheckPlatformIT {
+         );
+     }
+ 
++    private static String priceTestXml() {
++        return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
++                + "<testsuite name=\"demo.PriceTest\" tests=\"1\">"
++                + "<testcase name=\"rejectsNegative\" classname=\"demo.PriceTest\"/></testsuite>";
++    }
++
++    /** A hash-consistent TestRun upload that the deterministic evaluator (DEV-005) accepts. */
++    private static Map<String, Object> realTestRunPayload(String runId, String snapshotId,
++                                                          String acId, int revision) {
++        String xml = priceTestXml();
++        Map<String, Object> body = new java.util.LinkedHashMap<>();
++        body.put("runId", runId);
++        body.put("startedAt", "2026-12-11T00:00:00Z");
++        body.put("endedAt", "2026-12-11T00:00:05Z");
++        body.put("snapshotId", snapshotId);
++        body.put("testSuiteHash", SHA_V2);
++        body.put("sourceHashBefore", SHA_V2);
++        body.put("sourceHashAfter", SHA_V2);
++        body.put("testHashBefore", SHA_V2);
++        body.put("testHashAfter", SHA_V2);
++        body.put("complete", true);
++        body.put("exitCode", 0);
++        body.put("runStatus", "FINISHED");
++        body.put("criteria", List.of(Map.of("acId", acId, "revision", revision)));
++        body.put("reports", List.of(Map.of(
++                "path", "target/surefire-reports/TEST-demo.PriceTest.xml",
++                "sha256", edu.devcheck.contracts.ContentHashes.utf8(xml),
++                "xml", xml)));
++        return body;
++    }
++
+     private static Map<String, Object> sampleTestRunPayload(String runId,
+                                                             String snapshotId,
+                                                             String acId,
+diff --git a/devcheck-it/src/test/java/edu/devcheck/it/EvidenceFlowIT.java b/devcheck-it/src/test/java/edu/devcheck/it/EvidenceFlowIT.java
+new file mode 100644
+index 0000000..11e0d1e
+--- /dev/null
++++ b/devcheck-it/src/test/java/edu/devcheck/it/EvidenceFlowIT.java
+@@ -0,0 +1,403 @@
++package edu.devcheck.it;
++
++import com.fasterxml.jackson.databind.JsonNode;
++import edu.devcheck.contracts.ContentHashes;
++import edu.devcheck.it.env.DevCheckRuntimeHarness;
++import edu.devcheck.it.support.ItHttpClient;
++import edu.devcheck.it.support.PostgresInspector;
++import edu.devcheck.local.MavenRunner;
++import edu.devcheck.local.Review;
++import edu.devcheck.local.Workspace;
++import org.junit.jupiter.api.AfterAll;
++import org.junit.jupiter.api.BeforeAll;
++import org.junit.jupiter.api.MethodOrderer;
++import org.junit.jupiter.api.Order;
++import org.junit.jupiter.api.Test;
++import org.junit.jupiter.api.TestMethodOrder;
++
++import java.io.IOException;
++import java.nio.file.Files;
++import java.nio.file.Path;
++import java.nio.file.StandardCopyOption;
++import java.time.Duration;
++import java.util.ArrayList;
++import java.util.Comparator;
++import java.util.LinkedHashMap;
++import java.util.List;
++import java.util.Map;
++import java.util.UUID;
++import java.util.stream.Stream;
++
++import static org.junit.jupiter.api.Assertions.assertEquals;
++import static org.junit.jupiter.api.Assertions.assertFalse;
++import static org.junit.jupiter.api.Assertions.assertNotEquals;
++import static org.junit.jupiter.api.Assertions.assertTrue;
++
++/**
++ * DEV-005 end-to-end evidence flow: the real local Maven runner executes a real demo project,
++ * the real WildFly 35 + PostgreSQL backend re-parses the produced Surefire XML and commits the
++ * deterministic verdicts (VERIFIED / FAILED / NEEDS_EVIDENCE) over REST.
++ *
++ * <p>Runs in default production mode (no scripted test handlers). The regression scenario keeps
++ * the same JUnit test: the planted bug fails it first and the fix makes it pass, and both runs are
++ * uploaded and asserted against the database.
++ */
++@TestMethodOrder(MethodOrderer.OrderAnnotation.class)
++class EvidenceFlowIT {
++    private static DevCheckRuntimeHarness harness;
++    private static ItHttpClient http;
++    private static PostgresInspector db;
++
++    private static String runTag;
++    private static String projectId;
++    private static String snapshotId;
++    private static String threeStateRunId;
++    private static Map<String, Object> threeStatePayload;
++    private static JsonNode threeStateReports;
++    private static String regressionRunId;
++
++    @BeforeAll
++    static void startEnvironment() {
++        runTag = UUID.randomUUID().toString().substring(0, 8);
++        Path repoRoot = repoRoot();
++        harness = new DevCheckRuntimeHarness(
++                repoRoot, 18280, 29991,
++                Path.of(System.getProperty("java.io.tmpdir"), "devcheck-it-runtime-" + runTag));
++        harness.ensurePostgresReady();
++        harness.startWildFly(Map.of("devcheck.draft.disabled", "true"));
++        http = new ItHttpClient(harness.baseUrl());
++        db = new PostgresInspector(harness);
++    }
++
++    @AfterAll
++    static void tearDownEnvironment() {
++        if (http != null) {
++            http.close();
++        }
++        if (harness != null) {
++            Path runtimeDir = harness.runtimeDir();
++            harness.close();
++            deleteQuietly(runtimeDir);
++        }
++    }
++
++    @Test
++    @Order(1)
++    void oneRealMavenRunProducesAllThreeVerdictsOverRestAndDatabase() throws Exception {
++        JsonNode project = http.postJson("/api/projects", "/api/projects",
++                Map.of("name", "DEV-005 evidence flow " + runTag), 201);
++        projectId = project.path("projectId").asText();
++
++        for (String acId : List.of("AC-PASS", "AC-FAIL", "AC-NONE")) {
++            Map<String, Object> criterion = new LinkedHashMap<>();
++            criterion.put("acId", acId);
++            criterion.put("text", "criterion " + acId);
++            criterion.put("expectedRevision", 0);
++            criterion.put("selectedPaths", List.of());
++            http.postJson(base() + "/criteria", "/api/projects/{projectId}/criteria", criterion, 201);
++        }
++
++        Path demo = copyDemoWithRegressionTests("three-state");
++        String priceHash = ContentHashes.utf8(Files.readString(
++                demo.resolve("src/main/java/demo/Price.java")));
++        Map<String, Object> snapshotBody = new LinkedHashMap<>();
++        snapshotBody.put("manifest", List.of(Map.of(
++                "path", "src/main/java/demo/Price.java", "sha256", priceHash)));
++        Map<String, Object> chunk = new LinkedHashMap<>();
++        chunk.put("sourceId", "chunk-price");
++        chunk.put("path", "src/main/java/demo/Price.java");
++        chunk.put("startLine", 1);
++        chunk.put("text", "package demo; public record Price(int cents) {}");
++        snapshotBody.put("chunks", List.of(chunk));
++        snapshotId = http.postJson(base() + "/snapshots", "/api/projects/{projectId}/snapshots",
++                        snapshotBody, 201)
++                .path("snapshotId").asText();
++
++        int passMappingVersion = saveMapping("AC-PASS", "demo.PriceTest#rejectsNegative");
++        int failMappingVersion = saveMapping("AC-FAIL", "demo.FailingTest#plantedRegression");
++        assertEquals(1, passMappingVersion);
++        assertEquals(1, failMappingVersion);
++
++        MavenRunner.Result result = runMaven(demo, List.of(
++                new Review.Ref("AC-PASS", 1, passMappingVersion),
++                new Review.Ref("AC-FAIL", 1, failMappingVersion),
++                new Review.Ref("AC-NONE", 1, 0)));
++        assertEquals("FINISHED", result.run().runStatus());
++        assertEquals(1, result.run().exitCode(), "the planted failing test must make Maven exit non-zero");
++        assertEquals(3, result.run().reports().size());
++
++        threeStateRunId = result.run().runId();
++        threeStatePayload = runPayload(result.run());
++        threeStateReports = http.postJson(base() + "/runs", "/api/projects/{projectId}/runs",
++                threeStatePayload, 201);
++
++        assertEquals(3, threeStateReports.size());
++        JsonNode verified = threeStateReports.get(0);
++        assertEquals("AC-PASS", verified.path("acId").asText());
++        assertEquals("VERIFIED", verified.path("status").asText());
++        assertEquals(passMappingVersion, verified.path("mappingVersion").asInt());
++        assertFalse(verified.path("evidenceIds").isEmpty());
++        assertTrue(verified.path("reasonCodes").isEmpty());
++        assertTrue(verified.path("explanation").asText().contains("确定性判定"));
++
++        JsonNode failed = threeStateReports.get(1);
++        assertEquals("AC-FAIL", failed.path("acId").asText());
++        assertEquals("FAILED", failed.path("status").asText());
++        assertEquals("TEST_FAILED", failed.path("reasonCodes").get(0).asText());
++        assertFalse(failed.path("evidenceIds").isEmpty());
++
++        JsonNode missing = threeStateReports.get(2);
++        assertEquals("AC-NONE", missing.path("acId").asText());
++        assertEquals("NEEDS_EVIDENCE", missing.path("status").asText());
++        assertEquals("NO_MAPPING", missing.path("reasonCodes").get(0).asText());
++        assertEquals(0, missing.path("mappingVersion").asInt());
++
++        // Persistence in real PostgreSQL: one run, one file-level + one exact-key row per testcase
++        // (FailingTest, PriceTest, ZeroTest), and one immutable report per acceptance criterion.
++        assertEquals(1, db.countRows("SELECT COUNT(*) FROM test_runs WHERE id = ?", threeStateRunId));
++        assertEquals(6, db.countRows("SELECT COUNT(*) FROM test_evidences WHERE run_id = ?", threeStateRunId));
++        assertEquals(3, db.countRows(
++                "SELECT COUNT(*) FROM acceptance_reports WHERE run_id = ?", threeStateRunId));
++
++        JsonNode queried = http.get(
++                base() + "/acceptance-reports?runId=" + threeStateRunId,
++                "/api/projects/{projectId}/acceptance-reports", 200);
++        assertEquals(3, queried.size());
++
++        // The XML was accepted exactly as the real Maven/Surefire plugin wrote it.
++        assertTrue(result.run().reports().stream()
++                .anyMatch(report -> report.path().endsWith("TEST-demo.FailingTest.xml")));
++    }
++
++    @Test
++    @Order(2)
++    void replayIsIdempotentAndConflictingReplayIsRejected() throws Exception {
++        JsonNode replay = http.postJson(base() + "/runs", "/api/projects/{projectId}/runs",
++                threeStatePayload, 201);
++        assertEquals(threeStateReports.size(), replay.size());
++        for (int i = 0; i < threeStateReports.size(); i++) {
++            JsonNode original = threeStateReports.get(i);
++            JsonNode replayed = replay.get(i);
++            // Timestamp precision may differ after the database round trip; the deterministic
++            // verdict, reasons and evidence identities must not change on replay.
++            assertEquals(original.path("acId").asText(), replayed.path("acId").asText());
++            assertEquals(original.path("status").asText(), replayed.path("status").asText());
++            assertEquals(original.path("reasonCodes"), replayed.path("reasonCodes"));
++            assertEquals(original.path("evidenceIds"), replayed.path("evidenceIds"));
++        }
++        assertEquals(1, db.countRows("SELECT COUNT(*) FROM test_runs WHERE id = ?", threeStateRunId));
++        assertEquals(6, db.countRows("SELECT COUNT(*) FROM test_evidences WHERE run_id = ?", threeStateRunId));
++        assertEquals(3, db.countRows(
++                "SELECT COUNT(*) FROM acceptance_reports WHERE run_id = ?", threeStateRunId));
++
++        Map<String, Object> conflicting = new LinkedHashMap<>(threeStatePayload);
++        conflicting.put("exitCode", 0);
++        JsonNode conflict = http.postJson(base() + "/runs", "/api/projects/{projectId}/runs",
++                conflicting, 409);
++        assertEquals("SNAPSHOT_CONFLICT", conflict.path("code").asText());
++    }
++
++    @Test
++    @Order(3)
++    void plantedRegressionFailsThenPassesWithTheSameTest() throws Exception {
++        Map<String, Object> regressionCriterion = new LinkedHashMap<>();
++        regressionCriterion.put("acId", "AC-REG");
++        regressionCriterion.put("text", "negative prices are rejected");
++        regressionCriterion.put("expectedRevision", 0);
++        regressionCriterion.put("selectedPaths", List.of());
++        http.postJson(base() + "/criteria", "/api/projects/{projectId}/criteria",
++                regressionCriterion, 201);
++        int mappingVersion = saveMapping("AC-REG", "demo.PriceTest#rejectsNegative");
++
++        Path demo = copyDemoWithRegressionTests("regression", false);
++        // Plant the bug: Price must now accept negative cents, so the unchanged regression test fails.
++        write(demo, "src/main/java/demo/Price.java", """
++                package demo;
++
++                public record Price(int cents) {
++                }
++                """);
++        MavenRunner.Result failing = runMaven(demo, List.of(new Review.Ref("AC-REG", 1, mappingVersion)));
++        assertEquals("FINISHED", failing.run().runStatus());
++        assertNotEquals(0, failing.run().exitCode());
++        regressionRunId = failing.run().runId();
++        JsonNode failedVerdict = http.postJson(base() + "/runs", "/api/projects/{projectId}/runs",
++                runPayload(failing.run()), 201);
++        assertEquals("FAILED", failedVerdict.get(0).path("status").asText());
++        assertEquals("TEST_FAILED", failedVerdict.get(0).path("reasonCodes").get(0).asText());
++
++        // Fix the bug; the same regression test now passes on a second real Maven run.
++        write(demo, "src/main/java/demo/Price.java", """
++                package demo;
++
++                public record Price(int cents) {
++                    public Price {
++                        if (cents < 0) throw new IllegalArgumentException("Negative price");
++                    }
++                }
++                """);
++        MavenRunner.Result fixed = runMaven(demo, List.of(new Review.Ref("AC-REG", 1, mappingVersion)));
++        assertEquals("FINISHED", fixed.run().runStatus());
++        assertEquals(0, fixed.run().exitCode());
++        String fixedRunId = fixed.run().runId();
++        JsonNode verifiedVerdict = http.postJson(base() + "/runs", "/api/projects/{projectId}/runs",
++                runPayload(fixed.run()), 201);
++        assertEquals("VERIFIED", verifiedVerdict.get(0).path("status").asText());
++
++        // Both real XML runs remain frozen history: the failed verdict is never overwritten.
++        JsonNode failedHistory = http.get(
++                base() + "/acceptance-reports?runId=" + regressionRunId,
++                "/api/projects/{projectId}/acceptance-reports", 200);
++        assertEquals("FAILED", failedHistory.get(0).path("status").asText());
++        JsonNode fixedHistory = http.get(
++                base() + "/acceptance-reports?runId=" + fixedRunId,
++                "/api/projects/{projectId}/acceptance-reports", 200);
++        assertEquals("VERIFIED", fixedHistory.get(0).path("status").asText());
++        assertTrue(db.countRows("SELECT COUNT(*) FROM test_evidences WHERE run_id = ?", regressionRunId) >= 2);
++        assertTrue(db.countRows("SELECT COUNT(*) FROM test_evidences WHERE run_id = ?", fixedRunId) >= 2);
++
++        // No model was authorized for these uploads, yet every verdict carries deterministic text.
++        assertTrue(fixedHistory.get(0).path("explanation").asText().contains("确定性判定"));
++        assertEquals(1, db.countRows("SELECT COUNT(*) FROM test_runs WHERE id = ? AND project_id = ?",
++                regressionRunId, projectId));
++    }
++
++    // ------------------------------------------------------------------ helpers
++
++    private static String base() {
++        return "/api/projects/" + projectId;
++    }
++
++    private static int saveMapping(String acId, String... keys) {
++        Map<String, Object> body = new LinkedHashMap<>();
++        body.put("acId", acId);
++        body.put("revision", 1);
++        body.put("requiredTestcaseKeys", List.of(keys));
++        body.put("reviewer", "evidence-flow-it");
++        JsonNode saved = http.postJson(base() + "/mappings",
++                "/api/projects/{projectId}/mappings", body, 201);
++        return saved.path("mappingVersion").asInt();
++    }
++
++    private static MavenRunner.Result runMaven(Path demo, List<Review.Ref> refs) throws Exception {
++        Workspace workspace = new Workspace(demo);
++        String testPath = "src/test/java/demo/PriceTest.java";
++        String code = Files.readString(demo.resolve(testPath));
++        Review.Context context = new Review.Context(projectId, snapshotId,
++                workspace.snapshot(Workspace.Scope.SOURCE).hash(), refs);
++        Review review = new Review(workspace, Review.Action.RUN, context,
++                new Review.Draft(testPath, code, ContentHashes.utf8(code)));
++        return new MavenRunner().runApprovedTest(review.approve(false), context, () -> false);
++    }
++
++    private static Map<String, Object> runPayload(MavenRunner.Run run) {
++        Map<String, Object> body = new LinkedHashMap<>();
++        body.put("runId", run.runId());
++        body.put("snapshotId", run.snapshotId());
++        body.put("testSuiteHash", run.testSuiteHash());
++        body.put("sourceHashBefore", run.sourceHashBefore());
++        body.put("sourceHashAfter", run.sourceHashAfter());
++        body.put("testHashBefore", run.testHashBefore());
++        body.put("testHashAfter", run.testHashAfter());
++        body.put("complete", run.complete());
++        body.put("exitCode", run.exitCode());
++        body.put("runStatus", run.runStatus());
++        List<Map<String, Object>> criteria = new ArrayList<>();
++        for (Review.Ref ref : run.criteria()) {
++            Map<String, Object> criterion = new LinkedHashMap<>();
++            criterion.put("acId", ref.acId());
++            criterion.put("revision", ref.revision());
++            criterion.put("mappingVersion", ref.mappingVersion());
++            criteria.add(criterion);
++        }
++        body.put("criteria", criteria);
++        List<Map<String, Object>> reports = new ArrayList<>();
++        for (MavenRunner.Report report : run.reports()) {
++            reports.add(Map.of("path", report.path(), "sha256", report.sha256(), "xml", report.xml()));
++        }
++        body.put("reports", reports);
++        body.put("startedAt", run.startedAt());
++        body.put("endedAt", run.endedAt());
++        return body;
++    }
++
++    private static Path copyDemoWithRegressionTests(String label) throws IOException {
++        return copyDemoWithRegressionTests(label, true);
++    }
++
++    private static Path copyDemoWithRegressionTests(String label, boolean includeFailingTest)
++            throws IOException {
++        Path source = repoRoot().resolve("demo");
++        Path dest = repoRoot().resolve("devcheck-it/target/it-demo-" + label + "-" + runTag);
++        deleteQuietly(dest);
++        Files.createDirectories(dest);
++        try (Stream<Path> walk = Files.walk(source)) {
++            for (Path path : walk.toList()) {
++                if (path.equals(source)) {
++                    continue;
++                }
++                Path relative = source.relativize(path);
++                if (relative.startsWith("target") || relative.startsWith(".git")) {
++                    continue;
++                }
++                Path target = dest.resolve(relative.toString());
++                if (Files.isDirectory(path)) {
++                    Files.createDirectories(target);
++                } else {
++                    Files.createDirectories(target.getParent());
++                    Files.copy(path, target, StandardCopyOption.REPLACE_EXISTING);
++                }
++            }
++        }
++        write(dest, "src/test/java/demo/PriceTest.java", """
++                package demo;
++
++                import org.junit.jupiter.api.Test;
++                import static org.junit.jupiter.api.Assertions.assertThrows;
++
++                class PriceTest {
++                    @Test void rejectsNegative() {
++                        assertThrows(IllegalArgumentException.class, () -> new Price(-1));
++                    }
++                }
++                """);
++        if (includeFailingTest) {
++            write(dest, "src/test/java/demo/FailingTest.java", """
++                    package demo;
++
++                    import org.junit.jupiter.api.Test;
++                    import static org.junit.jupiter.api.Assertions.fail;
++
++                    class FailingTest {
++                        @Test void plantedRegression() {
++                            fail("planted regression for the DEV-005 evidence flow");
++                        }
++                    }
++                    """);
++        }
++        return dest;
++    }
++
++    private static void write(Path root, String relative, String content) throws IOException {
++        Path target = root.resolve(relative);
++        Files.createDirectories(target.getParent());
++        Files.writeString(target, content);
++    }
++
++    private static Path repoRoot() {
++        return Path.of(System.getProperty("devcheck.it.repo.root", "..")).toAbsolutePath().normalize();
++    }
++
++    private static void deleteQuietly(Path dir) {
++        if (dir == null || !Files.exists(dir)) {
++            return;
++        }
++        try (Stream<Path> walk = Files.walk(dir)) {
++            for (Path path : walk.sorted(Comparator.reverseOrder()).toList()) {
++                Files.deleteIfExists(path);
++            }
++        } catch (Exception ignored) {
++            // temporary demo copies are re-created on every run
++        }
++    }
++}
+diff --git a/devcheck-server/pom.xml b/devcheck-server/pom.xml
+index f8f95d6..0fabd10 100644
+--- a/devcheck-server/pom.xml
++++ b/devcheck-server/pom.xml
+@@ -19,6 +19,11 @@
+             <artifactId>devcheck-contracts</artifactId>
+             <version>${project.version}</version>
+         </dependency>
++        <dependency>
++            <groupId>edu.devcheck</groupId>
++            <artifactId>devcheck-core</artifactId>
++            <version>${project.version}</version>
++        </dependency>
+         <dependency>
+             <groupId>edu.devcheck</groupId>
+             <artifactId>devcheck-ai</artifactId>
+diff --git a/devcheck-server/src/main/java/edu/devcheck/server/spi/AnalysisHandlerRegistry.java b/devcheck-server/src/main/java/edu/devcheck/server/spi/AnalysisHandlerRegistry.java
+index d533449..535c811 100644
+--- a/devcheck-server/src/main/java/edu/devcheck/server/spi/AnalysisHandlerRegistry.java
++++ b/devcheck-server/src/main/java/edu/devcheck/server/spi/AnalysisHandlerRegistry.java
+@@ -46,6 +46,10 @@ public class AnalysisHandlerRegistry {
+     public void initialize() {
+         if (ServerConfig.testHandlersEnabled()) {
+             enableScriptedTestHandlers();
++        } else if (!ServerConfig.runHandlerDisabled()) {
++            // DEV-005: deterministic run evaluation is part of the production deployment.
++            // Only an explicitly isolated deployment (devcheck.run.disabled) keeps the 503 guard.
++            registerRunEvaluationHandler(new CoreRunEvaluationAdapter());
+         }
+     }
+ 
+diff --git a/devcheck-server/src/main/java/edu/devcheck/server/spi/CoreRunEvaluationAdapter.java b/devcheck-server/src/main/java/edu/devcheck/server/spi/CoreRunEvaluationAdapter.java
+new file mode 100644
+index 0000000..2f902fb
+--- /dev/null
++++ b/devcheck-server/src/main/java/edu/devcheck/server/spi/CoreRunEvaluationAdapter.java
+@@ -0,0 +1,72 @@
++package edu.devcheck.server.spi;
++
++import edu.devcheck.core.EvidenceEngine;
++import edu.devcheck.core.SurefireParser;
++import edu.devcheck.server.dto.ApiDtos.ReportFileDto;
++import edu.devcheck.server.dto.ApiDtos.TestRunDto;
++import edu.devcheck.server.support.DevCheckApiException;
++
++import java.util.List;
++
++/**
++ * Production adapter (DEV-005): binds the server-side {@link RunEvaluationHandler} port to the
++ * deterministic {@link EvidenceEngine} in devcheck-core. Rejected uploads surface as 400
++ * INVALID_INPUT and never reach persistence; accepted runs are evaluated without any model input.
++ */
++public final class CoreRunEvaluationAdapter implements RunEvaluationHandler {
++    private final EvidenceEngine engine;
++
++    public CoreRunEvaluationAdapter() {
++        this(new EvidenceEngine());
++    }
++
++    public CoreRunEvaluationAdapter(EvidenceEngine engine) {
++        this.engine = engine;
++    }
++
++    @Override
++    public Output evaluate(Input input) {
++        TestRunDto run = input.testRun();
++        List<EvidenceEngine.CriterionRef> criteria = run.criteria().stream()
++                .map(ref -> new EvidenceEngine.CriterionRef(ref.acId(), ref.revision()))
++                .toList();
++        List<EvidenceEngine.MappingRef> mappings = input.mappings().stream()
++                .map(m -> new EvidenceEngine.MappingRef(
++                        m.acId(), m.revision(), m.requiredTestcaseKeys(), m.mappingVersion()))
++                .toList();
++        List<EvidenceEngine.ReportFile> reports = run.reports().stream()
++                .map(CoreRunEvaluationAdapter::toCoreReport)
++                .toList();
++        EvidenceEngine.RunInfo runInfo = new EvidenceEngine.RunInfo(
++                run.runId(), run.snapshotId(), run.testSuiteHash(),
++                run.sourceHashBefore(), run.sourceHashAfter(),
++                run.testHashBefore(), run.testHashAfter(),
++                run.complete(), run.exitCode(), run.runStatus(),
++                run.startedAt(), run.endedAt());
++
++        EvidenceEngine.Result result;
++        try {
++            result = engine.evaluate(new EvidenceEngine.Input(runInfo, criteria, mappings, reports));
++        } catch (SurefireParser.ReportRejectedException rejected) {
++            throw DevCheckApiException.invalidInput(
++                    rejected.code() + ": " + rejected.getMessage());
++        }
++
++        List<EvidenceRecord> evidences = result.evidence().stream()
++                .map(evidence -> new EvidenceRecord(
++                        evidence.evidenceId(), evidence.path(), evidence.reportHash(),
++                        evidence.testcaseKey(), evidence.rawXml(), evidence.parseStatus()))
++                .toList();
++        List<EvaluatedReport> evaluated = result.criteria().stream()
++                .map(criterion -> new EvaluatedReport(
++                        criterion.acId(), criterion.revision(), criterion.status(),
++                        criterion.reasonCodes(), criterion.evidenceIds(),
++                        criterion.explanation(), null))
++                .toList();
++        return new Output(evidences, evaluated);
++    }
++
++    private static EvidenceEngine.ReportFile toCoreReport(ReportFileDto report) {
++        return new EvidenceEngine.ReportFile(report.path(), report.sha256(), report.xml());
++    }
++}
+diff --git a/devcheck-server/src/main/java/edu/devcheck/server/support/ServerConfig.java b/devcheck-server/src/main/java/edu/devcheck/server/support/ServerConfig.java
+index f7f0f5e..ace79f1 100644
+--- a/devcheck-server/src/main/java/edu/devcheck/server/support/ServerConfig.java
++++ b/devcheck-server/src/main/java/edu/devcheck/server/support/ServerConfig.java
+@@ -52,6 +52,17 @@ public final class ServerConfig {
+         return "enabled".equals(raw) || "true".equals(raw);
+     }
+ 
++    /**
++     * Isolates a deployment that must run WITHOUT the deterministic run-evaluation handler
++     * (DEV-005). Used only to verify the 503 NOT_IMPLEMENTED guard per processor; default off.
++     */
++    public static boolean runHandlerDisabled() {
++        String raw = readSetting("devcheck.run.disabled", "DEV_CHECK_RUN_DISABLED", "disabled")
++                .trim()
++                .toLowerCase(Locale.ROOT);
++        return "enabled".equals(raw) || "true".equals(raw);
++    }
++
+     private static String readSetting(String sysProp, String envKey, String defaultValue) {
+         String propVal = System.getProperty(sysProp);
+         if (propVal != null && !propVal.isBlank()) {
+diff --git a/devcheck-server/src/test/java/edu/devcheck/server/BoundedJobAndAtomicRollbackTest.java b/devcheck-server/src/test/java/edu/devcheck/server/BoundedJobAndAtomicRollbackTest.java
+index 3718057..b8c346a 100644
+--- a/devcheck-server/src/test/java/edu/devcheck/server/BoundedJobAndAtomicRollbackTest.java
++++ b/devcheck-server/src/test/java/edu/devcheck/server/BoundedJobAndAtomicRollbackTest.java
+@@ -197,7 +197,7 @@ class BoundedJobAndAtomicRollbackTest {
+                         List.of(new SuggestionDto("Run mvn test", List.of("src-1"))),
+                         "test-model");
+             });
+-            stack.handlerRegistry.enableScriptedTestHandlers(); // registers RunEvaluationHandler too
++            stack.handlerRegistry.enableScriptedTestHandlers(); // fills scripted handlers not set above; run evaluation stays deterministic (DEV-005)
+ 
+             // Draft job idempotency
+             DraftJobDto draftReq = new DraftJobDto(fixture.snapshotId(), "AC-01", 1, "idem-draft-1");
+@@ -251,14 +251,19 @@ class BoundedJobAndAtomicRollbackTest {
+                     () -> stack.jobCoordinator.submitChangeJob(fixture.projectId(), conflictingChangeReq, Map.of()));
+             assertEquals(409, changeConflict.httpStatus());
+ 
+-            // TestRun idempotency & conflict
++            // TestRun idempotency & conflict (DEV-005: the deterministic evaluator is the default
++            // run handler, so the uploaded report must be a real, hash-consistent Surefire document).
+             stack.projectRepository.saveMapping(fixture.projectId(),
+                     new MappingDto("AC-01", 1, List.of("demo.PriceTest#ok"), "reviewer-1"));
++            String runXml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
++                    + "<testsuite name=\"demo.PriceTest\" tests=\"1\">"
++                    + "<testcase name=\"ok\" classname=\"demo.PriceTest\"/></testsuite>";
++            String runXmlHash = edu.devcheck.contracts.ContentHashes.utf8(runXml);
+             TestRunDto runReq = new TestRunDto(
+                     "run-idem-1", fixture.snapshotId(), SHA_A, SHA_A, SHA_A, SHA_A, SHA_A,
+                     true, 0, "FINISHED",
+                     List.of(new CriterionRefDto("AC-01", 1)),
+-                    List.of(new ReportFileDto("target/surefire-reports/TEST-Price.xml", SHA_A, "<testsuite/>")));
++                    List.of(new ReportFileDto("target/surefire-reports/TEST-Price.xml", runXmlHash, runXml)));
+             List<AcceptanceReportDto> reports1 = stack.testRunRepository.submitRun(fixture.projectId(), runReq);
+             List<AcceptanceReportDto> reports2 = stack.testRunRepository.submitRun(fixture.projectId(), runReq);
+             assertEquals(1, reports1.size());
+@@ -269,7 +274,7 @@ class BoundedJobAndAtomicRollbackTest {
+                     "run-idem-1", fixture.snapshotId(), SHA_A, SHA_A, SHA_A, SHA_A, SHA_A,
+                     true, 1, "FINISHED",
+                     List.of(new CriterionRefDto("AC-01", 1)),
+-                    List.of(new ReportFileDto("target/surefire-reports/TEST-Price.xml", SHA_A, "<testsuite/>")));
++                    List.of(new ReportFileDto("target/surefire-reports/TEST-Price.xml", runXmlHash, runXml)));
+             DevCheckApiException runConflict = assertThrows(DevCheckApiException.class,
+                     () -> stack.testRunRepository.submitRun(fixture.projectId(), conflictingRun));
+             assertEquals(409, runConflict.httpStatus());
+diff --git a/devcheck-server/src/test/java/edu/devcheck/server/RunEvidenceFlowTest.java b/devcheck-server/src/test/java/edu/devcheck/server/RunEvidenceFlowTest.java
+new file mode 100644
+index 0000000..1712e4c
+--- /dev/null
++++ b/devcheck-server/src/test/java/edu/devcheck/server/RunEvidenceFlowTest.java
+@@ -0,0 +1,277 @@
++package edu.devcheck.server;
++
++import edu.devcheck.contracts.ContentHashes;
++import edu.devcheck.server.dto.ApiDtos.AcceptanceReportDto;
++import edu.devcheck.server.dto.ApiDtos.CriterionInputDto;
++import edu.devcheck.server.dto.ApiDtos.CriterionRefDto;
++import edu.devcheck.server.dto.ApiDtos.MappingDto;
++import edu.devcheck.server.dto.ApiDtos.ProjectDto;
++import edu.devcheck.server.dto.ApiDtos.ProjectInputDto;
++import edu.devcheck.server.dto.ApiDtos.ReportFileDto;
++import edu.devcheck.server.dto.ApiDtos.SnapshotDto;
++import edu.devcheck.server.dto.ApiDtos.SnapshotInputDto;
++import edu.devcheck.server.dto.ApiDtos.SourceFileDto;
++import edu.devcheck.server.dto.ApiDtos.TestRunDto;
++import edu.devcheck.server.support.DevCheckApiException;
++import org.junit.jupiter.api.Test;
++
++import java.time.Instant;
++import java.util.List;
++import java.util.UUID;
++import java.util.concurrent.atomic.AtomicInteger;
++
++import static org.junit.jupiter.api.Assertions.assertEquals;
++import static org.junit.jupiter.api.Assertions.assertFalse;
++import static org.junit.jupiter.api.Assertions.assertThrows;
++import static org.junit.jupiter.api.Assertions.assertTrue;
++
++/**
++ * DEV-005 server-level evidence flow on the real deterministic evaluator (H2 in PostgreSQL mode):
++ * upload-driven re-evaluation, persistence, idempotency, rejection and explanation fallback.
++ */
++class RunEvidenceFlowTest {
++    private static final String HASH = "a".repeat(64);
++
++    // ------------------------------------------------------------------ fixtures
++
++    private record Seed(String projectId, String snapshotId) {
++    }
++
++    private static Seed seedProject(TestServerStack stack) {
++        ProjectDto project = stack.projectRepository.createProject(new ProjectInputDto("Evidence Flow"));
++        for (String acId : List.of("AC-PASS", "AC-FAIL", "AC-NONE")) {
++            stack.projectRepository.saveCriterion(project.projectId(),
++                    new CriterionInputDto(acId, "criterion " + acId, 0, List.of()));
++        }
++        SnapshotDto snapshot = stack.projectRepository.createSnapshot(project.projectId(),
++                new SnapshotInputDto(List.of(new SourceFileDto("src/main/java/demo/Price.java", HASH)), List.of()),
++                null);
++        return new Seed(project.projectId(), snapshot.snapshotId());
++    }
++
++    private static String reportXml(String timestamp, String... testcases) {
++        return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
++                + "<testsuite name=\"demo.PriceTest\" tests=\"" + testcases.length + "\""
++                + (timestamp == null ? "" : " timestamp=\"" + timestamp + "\"") + ">\n"
++                + String.join("\n", testcases) + "\n</testsuite>";
++    }
++
++    private static String pass(String name) {
++        return "<testcase name=\"" + name + "\" classname=\"demo.PriceTest\"/>";
++    }
++
++    private static String failure(String name) {
++        return "<testcase name=\"" + name + "\" classname=\"demo.PriceTest\"><failure message=\"boom\"/></testcase>";
++    }
++
++    private static TestRunDto run(String runId, String snapshotId, int exitCode, boolean complete,
++                                  List<CriterionRefDto> refs, Instant startedAt, Instant endedAt,
++                                  List<ReportFileDto> reports) {
++        return new TestRunDto(runId, snapshotId, HASH, HASH, HASH, HASH, HASH,
++                complete, exitCode, complete ? "FINISHED" : "INCOMPLETE",
++                refs, reports, startedAt, endedAt);
++    }
++
++    private static ReportFileDto report(String path, String xml) {
++        return new ReportFileDto(path, ContentHashes.utf8(xml), xml);
++    }
++
++    private static List<CriterionRefDto> refs(String... acIds) {
++        return java.util.Arrays.stream(acIds).map(acId -> new CriterionRefDto(acId, 1)).toList();
++    }
++
++    // ------------------------------------------------------------------ tests
++
++    @Test
++    void oneRunYieldsAllThreeVerdictsAndPersistsTraceableEvidence() {
++        try (TestServerStack stack = TestServerStack.create("evidence_" + UUID.randomUUID())) {
++            Seed seed = seedProject(stack);
++            stack.projectRepository.saveMapping(seed.projectId(),
++                    new MappingDto("AC-PASS", 1, List.of("demo.PriceTest#ok"), "reviewer"));
++            stack.projectRepository.saveMapping(seed.projectId(),
++                    new MappingDto("AC-FAIL", 1, List.of("demo.PriceTest#bad"), "reviewer"));
++            String xml = reportXml(null, pass("ok"), failure("bad"));
++            List<AcceptanceReportDto> reports = stack.testRunRepository.submitRun(seed.projectId(),
++                    run("run-3state", seed.snapshotId(), 1, true,
++                            refs("AC-PASS", "AC-FAIL", "AC-NONE"), null, null,
++                            List.of(report("target/surefire-reports/TEST-demo.PriceTest.xml", xml))));
++
++            assertEquals(3, reports.size());
++            AcceptanceReportDto verified = byAc(reports, "AC-PASS");
++            assertEquals("VERIFIED", verified.status());
++            assertTrue(verified.reasonCodes().isEmpty());
++            assertEquals(1, verified.mappingVersion());
++            AcceptanceReportDto failed = byAc(reports, "AC-FAIL");
++            assertEquals("FAILED", failed.status());
++            assertEquals("TEST_FAILED", failed.reasonCodes().get(0));
++            AcceptanceReportDto none = byAc(reports, "AC-NONE");
++            assertEquals("NEEDS_EVIDENCE", none.status());
++            assertEquals(List.of("NO_MAPPING"), none.reasonCodes());
++            assertTrue(none.evidenceIds().isEmpty());
++
++            // Persisted evidence: one file-level row plus one exact-key row per testcase.
++            var evidence = stack.testRunRepository.findEvidencesByRunId("run-3state");
++            assertEquals(3, evidence.size());
++            var testcaseRows = evidence.stream().filter(e -> e.getTestcaseKey() != null).toList();
++            assertEquals(2, testcaseRows.size());
++            assertTrue(testcaseRows.stream().anyMatch(e -> "demo.PriceTest#ok".equals(e.getTestcaseKey())));
++            assertTrue(testcaseRows.stream().anyMatch(e -> "demo.PriceTest#bad".equals(e.getTestcaseKey())));
++            assertTrue(evidence.stream().allMatch(e -> e.getRawXml() != null && !e.getRawXml().isBlank()));
++            assertTrue(evidence.stream().anyMatch(e -> e.getRawXml().contains("<testsuite")));
++
++            // The verified AC points at the exact testcase evidence row, not the file row.
++            String okEvidenceId = testcaseRows.stream()
++                    .filter(e -> "demo.PriceTest#ok".equals(e.getTestcaseKey()))
++                    .findFirst().orElseThrow().getId();
++            assertEquals(List.of(okEvidenceId), verified.evidenceIds());
++
++            // All three reports are queryable from the database with their frozen verdict.
++            assertEquals(3, stack.acceptanceReportRepository
++                    .findByFilters(seed.projectId(), "run-3state", null, null, null).size());
++        }
++    }
++
++    @Test
++    void replayIsIdempotentAndConflictingReplayIs409() {
++        try (TestServerStack stack = TestServerStack.create("evidence_idem_" + UUID.randomUUID())) {
++            Seed seed = seedProject(stack);
++            stack.projectRepository.saveMapping(seed.projectId(),
++                    new MappingDto("AC-PASS", 1, List.of("demo.PriceTest#ok"), "reviewer"));
++            String xml = reportXml(null, pass("ok"));
++            TestRunDto original = run("run-idem", seed.snapshotId(), 0, true,
++                    refs("AC-PASS"), null, null,
++                    List.of(report("target/surefire-reports/TEST-demo.PriceTest.xml", xml)));
++
++            List<AcceptanceReportDto> first = stack.testRunRepository.submitRun(seed.projectId(), original);
++            List<AcceptanceReportDto> replay = stack.testRunRepository.submitRun(seed.projectId(), original);
++            assertEquals(first, replay);
++            assertEquals(2, stack.testRunRepository.findEvidencesByRunId("run-idem").size(),
++                    "replay must not duplicate evidence rows");
++
++            TestRunDto conflicting = run("run-idem", seed.snapshotId(), 1, true,
++                    refs("AC-PASS"), null, null,
++                    List.of(report("target/surefire-reports/TEST-demo.PriceTest.xml", xml)));
++            DevCheckApiException conflict = assertThrows(DevCheckApiException.class,
++                    () -> stack.testRunRepository.submitRun(seed.projectId(), conflicting));
++            assertEquals(409, conflict.httpStatus());
++            assertEquals("SNAPSHOT_CONFLICT", conflict.code());
++        }
++    }
++
++    @Test
++    void rejectedUploadPersistsNoRunEvidenceOrVerdict() {
++        try (TestServerStack stack = TestServerStack.create("evidence_reject_" + UUID.randomUUID())) {
++            Seed seed = seedProject(stack);
++            String xml = reportXml(null, pass("ok"));
++            ReportFileDto tampered = new ReportFileDto(
++                    "target/surefire-reports/TEST-demo.PriceTest.xml", HASH, xml);
++
++            DevCheckApiException rejected = assertThrows(DevCheckApiException.class,
++                    () -> stack.testRunRepository.submitRun(seed.projectId(),
++                            run("run-bad", seed.snapshotId(), 0, true, refs("AC-PASS"),
++                                    null, null, List.of(tampered))));
++            assertEquals(400, rejected.httpStatus());
++            assertEquals("INVALID_INPUT", rejected.code());
++            assertTrue(rejected.getMessage().contains("REPORT_HASH_MISMATCH"));
++
++            assertTrue(stack.testRunRepository.findRunById("run-bad").isEmpty());
++            assertTrue(stack.testRunRepository.findEvidencesByRunId("run-bad").isEmpty());
++            assertTrue(stack.acceptanceReportRepository
++                    .findByFilters(seed.projectId(), "run-bad", null, null, null).isEmpty());
++        }
++    }
++
++    @Test
++    void modelExplanationFailuresNeverChangeTheCommittedVerdict() {
++        try (TestServerStack stack = TestServerStack.create("evidence_explain_" + UUID.randomUUID())) {
++            Seed seed = seedProject(stack);
++            stack.projectRepository.saveMapping(seed.projectId(),
++                    new MappingDto("AC-FAIL", 1, List.of("demo.PriceTest#bad"), "reviewer"));
++            String xml = reportXml(null, failure("bad"));
++            AtomicInteger calls = new AtomicInteger();
++            stack.handlerRegistry.registerEvidenceExplanation(facts -> {
++                calls.incrementAndGet();
++                throw new IllegalStateException("provider unavailable");
++            });
++
++            List<AcceptanceReportDto> reports = stack.testRunRepository.submitRun(seed.projectId(),
++                    run("run-explain-1", seed.snapshotId(), 1, true, refs("AC-FAIL"),
++                            null, null, List.of(report("target/surefire-reports/TEST-demo.PriceTest.xml", xml))));
++            assertEquals("FAILED", reports.get(0).status());
++            assertTrue(reports.get(0).explanation().contains("确定性判定"));
++            assertEquals(1, calls.get());
++
++            stack.handlerRegistry.registerEvidenceExplanation(facts ->
++                    new edu.devcheck.contracts.EvidenceExplanation.Explanation("Unknown evidence", List.of("foreign")));
++            List<AcceptanceReportDto> rejected = stack.testRunRepository.submitRun(seed.projectId(),
++                    run("run-explain-2", seed.snapshotId(), 1, true, refs("AC-FAIL"),
++                            null, null, List.of(report("target/surefire-reports/TEST-demo.PriceTest.xml", xml))));
++            assertEquals("FAILED", rejected.get(0).status());
++            assertFalse(rejected.get(0).explanation().contains("Unknown evidence"));
++
++            stack.handlerRegistry.registerEvidenceExplanation(facts ->
++                    new edu.devcheck.contracts.EvidenceExplanation.Explanation(
++                            "Mapped test failed.", facts.evidenceIds()));
++            List<AcceptanceReportDto> enriched = stack.testRunRepository.submitRun(seed.projectId(),
++                    run("run-explain-3", seed.snapshotId(), 1, true, refs("AC-FAIL"),
++                            null, null, List.of(report("target/surefire-reports/TEST-demo.PriceTest.xml", xml))));
++            assertEquals("FAILED", enriched.get(0).status());
++            assertEquals("Mapped test failed.", enriched.get(0).explanation());
++        }
++    }
++
++    @Test
++    void leftoverXmlFromAnEarlierRunIsStaleEvidence() {
++        try (TestServerStack stack = TestServerStack.create("evidence_stale_" + UUID.randomUUID())) {
++            Seed seed = seedProject(stack);
++            stack.projectRepository.saveMapping(seed.projectId(),
++                    new MappingDto("AC-PASS", 1, List.of("demo.PriceTest#ok"), "reviewer"));
++            String xml = reportXml("2020-01-01T10:00:00", pass("ok"));
++            Instant started = Instant.now().minusSeconds(60);
++            List<AcceptanceReportDto> reports = stack.testRunRepository.submitRun(seed.projectId(),
++                    run("run-stale", seed.snapshotId(), 0, true, refs("AC-PASS"), started, Instant.now(),
++                            List.of(report("target/surefire-reports/TEST-demo.PriceTest.xml", xml))));
++
++            assertEquals("NEEDS_EVIDENCE", reports.get(0).status());
++            assertTrue(reports.get(0).reasonCodes().contains("STALE"));
++        }
++    }
++
++    @Test
++    void duplicateKeysAcrossReportsAreAmbiguous() {
++        try (TestServerStack stack = TestServerStack.create("evidence_dup_" + UUID.randomUUID())) {
++            Seed seed = seedProject(stack);
++            stack.projectRepository.saveMapping(seed.projectId(),
++                    new MappingDto("AC-PASS", 1, List.of("demo.PriceTest#ok"), "reviewer"));
++            String passing = reportXml(null, pass("ok"));
++            String failing = reportXml(null, failure("ok"));
++            List<AcceptanceReportDto> reports = stack.testRunRepository.submitRun(seed.projectId(),
++                    run("run-dup", seed.snapshotId(), 1, true, refs("AC-PASS"), null, null,
++                            List.of(report("target/surefire-reports/TEST-a.xml", passing),
++                                    report("target/surefire-reports/TEST-b.xml", failing))));
++
++            assertEquals("NEEDS_EVIDENCE", reports.get(0).status());
++            assertTrue(reports.get(0).reasonCodes().contains("DUPLICATE_KEY"));
++        }
++    }
++
++    @Test
++    void incompleteRunWithResidualFailureIsNotFailed() {
++        try (TestServerStack stack = TestServerStack.create("evidence_incomplete_" + UUID.randomUUID())) {
++            Seed seed = seedProject(stack);
++            stack.projectRepository.saveMapping(seed.projectId(),
++                    new MappingDto("AC-FAIL", 1, List.of("demo.PriceTest#bad"), "reviewer"));
++            String xml = reportXml(null, failure("bad"));
++            List<AcceptanceReportDto> reports = stack.testRunRepository.submitRun(seed.projectId(),
++                    run("run-incomplete", seed.snapshotId(), 1, false, refs("AC-FAIL"), null, null,
++                            List.of(report("target/surefire-reports/TEST-demo.PriceTest.xml", xml))));
++
++            assertEquals("NEEDS_EVIDENCE", reports.get(0).status());
++            assertEquals(List.of("INCOMPLETE_RUN"), reports.get(0).reasonCodes());
++        }
++    }
++
++    private static AcceptanceReportDto byAc(List<AcceptanceReportDto> reports, String acId) {
++        return reports.stream().filter(r -> r.acId().equals(acId)).findFirst().orElseThrow();
++    }
++}
+diff --git a/devcheck-server/src/test/java/edu/devcheck/server/VersionedStorageAndRestContractTest.java b/devcheck-server/src/test/java/edu/devcheck/server/VersionedStorageAndRestContractTest.java
+index 9046356..15d39ad 100644
+--- a/devcheck-server/src/test/java/edu/devcheck/server/VersionedStorageAndRestContractTest.java
++++ b/devcheck-server/src/test/java/edu/devcheck/server/VersionedStorageAndRestContractTest.java
+@@ -302,24 +302,16 @@ class VersionedStorageAndRestContractTest {
+             assertEquals(503, change503.getStatus());
+             assertEquals("NOT_IMPLEMENTED", parseAndValidate(change503, "Error").path("code").asText());
+ 
+-            Response run503 = invoke(() -> stack.projectResource.submitRun(projectId, """
+-                    {
+-                      "runId": "run-prod-1",
+-                      "snapshotId": "%1$s",
+-                      "testSuiteHash": "%2$s",
+-                      "sourceHashBefore": "%2$s",
+-                      "sourceHashAfter": "%2$s",
+-                      "testHashBefore": "%2$s",
+-                      "testHashAfter": "%2$s",
+-                      "complete": true,
+-                      "exitCode": 0,
+-                      "runStatus": "FINISHED",
+-                      "criteria": [{"acId": "AC-PRICE-01", "revision": 2}],
+-                      "reports": [{"path": "target/surefire-reports/TEST-Price.xml", "sha256": "%2$s", "xml": "<testsuite/>"}]
+-                    }
+-                    """.formatted(snap2Id, SHA_B)));
+-            assertEquals(503, run503.getStatus());
+-            assertEquals("NOT_IMPLEMENTED", parseAndValidate(run503, "Error").path("code").asText());
++            // DEV-005: this default production deployment carries the deterministic run evaluator.
++            // A tampered report hash is an upload error and must not produce any verdict.
++            String runXml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
++                    + "<testsuite name=\"demo.PriceTest\" tests=\"1\">"
++                    + "<testcase name=\"rejectsNegative\" classname=\"demo.PriceTest\"/></testsuite>";
++            String runXmlHash = edu.devcheck.contracts.ContentHashes.utf8(runXml);
++            Response tamperedRun = invoke(() -> stack.projectResource.submitRun(projectId,
++                    testRunJson("run-prod-tampered", snap2Id, "AC-PRICE-01", 2, SHA_B, runXml)));
++            assertEquals(400, tamperedRun.getStatus());
++            assertEquals("INVALID_INPUT", parseAndValidate(tamperedRun, "Error").path("code").asText());
+ 
+             // GET /acceptance-reports and GET /change-reports query real DB (empty list, never fake fixture!)
+             Response accReports = invoke(() -> stack.projectResource.getAcceptanceReports(projectId, null, null, null, null));
+@@ -329,6 +321,21 @@ class VersionedStorageAndRestContractTest {
+             Response chgReports = invoke(() -> stack.projectResource.getChangeReports(projectId, null, null));
+             assertEquals(200, chgReports.getStatus());
+             assertEquals("[]", chgReports.getEntity());
++
++            // A hash-consistent run for AC-PRICE-01 rev2 (no current mapping) is evaluated
++            // deterministically: NO_MAPPING => NEEDS_EVIDENCE, and the report becomes queryable.
++            Response evaluatedRun = invoke(() -> stack.projectResource.submitRun(projectId,
++                    testRunJson("run-prod-1", snap2Id, "AC-PRICE-01", 2, runXmlHash, runXml)));
++            assertEquals(201, evaluatedRun.getStatus());
++            JsonNode evaluatedReports = DevCheckJson.readTreeStrict((String) evaluatedRun.getEntity());
++            OpenApiSchemaValidator.validateArrayOf(evaluatedReports, "AcceptanceReport");
++            assertEquals(1, evaluatedReports.size());
++            assertEquals("NEEDS_EVIDENCE", evaluatedReports.get(0).path("status").asText());
++            assertTrue(evaluatedReports.get(0).path("reasonCodes").toString().contains("NO_MAPPING"));
++
++            Response accReportsAfter = invoke(() -> stack.projectResource.getAcceptanceReports(projectId, null, null, null, null));
++            assertEquals(200, accReportsAfter.getStatus());
++            assertEquals(1, DevCheckJson.readTreeStrict((String) accReportsAfter.getEntity()).size());
+         }
+ 
+         // AC-17: Restart server stack against the same database URL (re-running V1__init_schema.sql idempotently)
+@@ -356,6 +363,63 @@ class VersionedStorageAndRestContractTest {
+         }
+     }
+ 
++    @Test
++    void isolatedDeploymentWithoutTheRunHandlerKeeps503NotImplementedPerProcessor() throws Exception {
++        System.setProperty("devcheck.run.disabled", "enabled");
++        try (TestServerStack stack = TestServerStack.create("run_isolated_" + UUID.randomUUID())) {
++            Response createProj = invoke(
++                    () -> stack.projectResource.createProject("{\"name\":\"Isolated Run Guard\"}"));
++            assertEquals(201, createProj.getStatus());
++            String projectId = parseAndValidate(createProj, "Project").path("projectId").asText();
++
++            Response savedCriterion = invoke(() -> stack.projectResource.saveCriterion(projectId, """
++                    {"acId":"AC-1","text":"price not negative","expectedRevision":0,"selectedPaths":[]}
++                    """));
++            assertEquals(201, savedCriterion.getStatus());
++
++            Response snap = invoke(() -> stack.projectResource.createSnapshot(projectId, """
++                    {"manifest":[{"path":"src/main/java/demo/Price.java","sha256":"%s"}],"chunks":[]}
++                    """.formatted(SHA_A), null));
++            assertEquals(201, snap.getStatus());
++            String snapshotId = parseAndValidate(snap, "Snapshot").path("snapshotId").asText();
++
++            String xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
++                    + "<testsuite name=\"demo.PriceTest\" tests=\"1\">"
++                    + "<testcase name=\"rejectsNegative\" classname=\"demo.PriceTest\"/></testsuite>";
++            Response runUnimpl = invoke(() -> stack.projectResource.submitRun(projectId,
++                    testRunJson("run-isolated-1", snapshotId, "AC-1", 1,
++                            edu.devcheck.contracts.ContentHashes.utf8(xml), xml)));
++            assertEquals(503, runUnimpl.getStatus());
++            assertEquals("NOT_IMPLEMENTED", parseAndValidate(runUnimpl, "Error").path("code").asText());
++
++            Response accReports = invoke(
++                    () -> stack.projectResource.getAcceptanceReports(projectId, null, null, null, null));
++            assertEquals(200, accReports.getStatus());
++            assertEquals("[]", accReports.getEntity());
++        } finally {
++            System.clearProperty("devcheck.run.disabled");
++        }
++    }
++
++    private static String testRunJson(String runId, String snapshotId, String acId, int revision,
++                                      String reportSha256, String reportXml) {
++        java.util.LinkedHashMap<String, Object> run = new java.util.LinkedHashMap<>();
++        run.put("runId", runId);
++        run.put("snapshotId", snapshotId);
++        run.put("testSuiteHash", SHA_A);
++        run.put("sourceHashBefore", SHA_A);
++        run.put("sourceHashAfter", SHA_A);
++        run.put("testHashBefore", SHA_A);
++        run.put("testHashAfter", SHA_A);
++        run.put("complete", true);
++        run.put("exitCode", 0);
++        run.put("runStatus", "FINISHED");
++        run.put("criteria", List.of(Map.of("acId", acId, "revision", revision)));
++        run.put("reports", List.of(Map.of("path", "target/surefire-reports/TEST-Price.xml",
++                "sha256", reportSha256, "xml", reportXml)));
++        return DevCheckJson.toJson(run);
++    }
++
+     private static Response invoke(Supplier<Response> call) {
+         try {
+             return call.get();
+diff --git a/pom.xml b/pom.xml
+index 4cac750..755824a 100644
+--- a/pom.xml
++++ b/pom.xml
+@@ -11,6 +11,7 @@
+ 
+     <modules>
+         <module>devcheck-contracts</module>
++        <module>devcheck-core</module>
+         <module>devcheck-ai</module>
+         <module>devcheck-server</module>
+         <module>devcheck-it</module>

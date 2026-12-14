@@ -392,7 +392,7 @@ DEV-007 可复用模型授权、真实和 Fake 客户端、输出校验及有界
 
 **完成真实测试证据解析与确定性验收引擎**
 
-- 状态：READY（M1 已验收，可以领取，实施结果待记录）
+- 状态：IN_REVIEW（独立检查完成，待 PR 复核与 M2 集成验收）
 - 执行者：领取成员，可使用 AI 实施与验证
 - 实施人：`part4`。复核人：`part1`。
 - Milestone：M2
@@ -464,13 +464,13 @@ M3/M4已能获得不可被模型覆盖的真实AC状态、证据与历史；M2�
 
 ### 真实完成记录
 
-- 实际改动：未开始
-- 实际检查与结果：未运行
-- entryGate与输入检查：[M1 交接](../evidence/M1/acceptance.md#m2-交接)已通过，领取时复查本地环境。
-- AC满足情况：未验收
-- 真实commit/PR：未产生
-- 人工复核与Milestone接受：未进行
-- 遗留问题：待记录
+- 实际改动：`part4` 新建 `devcheck-core`（Surefire 安全解析、确定性证据判定引擎）并在 `devcheck-server` 注册生产适配器；`devcheck-contracts` 追加 `DUPLICATE_KEY` 原因码；测试新增 `SurefireParserTest`、`EvidenceEngineTest`、`RunEvidenceFlowTest`、`EvidenceFlowIT`，改写既有 `/runs` 相关守卫与桌面分支。未改模型、仓储事务、幂等与解释调用流程。
+- 实际检查与结果：2026-12-14 在 Linux、Temurin 21、WildFly 35.0.1.Final、PostgreSQL 16.2（独立实例）实测：`devcheck-core` 29 项、`devcheck-server` 23 项、contracts 11 项、local 17 项全部通过；`EvidenceFlowIT` 3 项通过（真实 Maven 三态判定、幂等重放/409、故障→修复先失败后通过）；`DevCheckPlatformIT` 8 项、`DraftFlowIT` 1 项回归通过。见 [独立验证记录](../evidence/M2/DEV-005/verification.md)、[脱敏输出摘要](../evidence/M2/DEV-005/checks.txt)和 [AI 摘要](decisions.md#issue-dev-005)。
+- entryGate与输入检查：[M1 交接](../evidence/M1/acceptance.md#m2-交接)已通过（基线 `main` `9176128`），仓储、`RunEvaluationHandler`、`MavenRunner` 与真实 XML 样本均可用；本包不依赖 `DEV-004` 独立完成。
+- AC满足情况：`AC-04`、`AC-10`、`AC-11`、`AC-12`、`AC-13`、`AC-22` 的 DEV-005 部分全部实测通过（详见验证记录判定用例对照表）；`AC-22` 的完整桌面闭环列入 M2/M3 关口。
+- 真实commit/PR：实现提交 [2787fec](https://github.com/Leoyyc1121/DevCheck/commit/2787fecb896f594cdc03f7c074b06a60a2cd123e)（[补丁](../evidence/M2/DEV-005/2787fec.patch)），分支 `feature/dev-005-evidence-engine` 向 `main` 开 PR 并写 `Closes #4`，PR 编号合并前回填。
+- 人工复核与Milestone接受：待 `part1` 复核；M2 集成验收另行组织。
+- 遗留问题：`WorkbenchIT` 的 `/runs` 分支需在 Windows 桌面环境执行；Windows 原生复验与 Compose 数据库复测分别由实施人和 M2 关口完成。
 
 ## DEV-006
 

@@ -1,0 +1,42 @@
+DEV-005 独立检查输出摘要（2026-12-14, UTC+8）
+环境: Linux x64 · Temurin 21.0.13.1+2 · Maven Wrapper 3.9.11 · WildFly 35.0.1.Final · PostgreSQL 16.2 (独立实例 127.0.0.1:5432) · demo JUnit 5.13.4 / Surefire 3.5.4
+仓库: main 9176128 + 分支 feature/dev-005-evidence-engine
+
+[1] mvnw -B -ntp -pl devcheck-core,devcheck-local -am test
+    退出码 0
+    devcheck-contracts  : Tests run: 11, Failures: 0, Errors: 0, Skipped: 0
+    devcheck-core       : Tests run: 29, Failures: 0, Errors: 0, Skipped: 0
+      - SurefireParserTest : 10 通过
+      - EvidenceEngineTest : 19 通过
+    devcheck-local      : Tests run: 17, Failures: 0, Errors: 0, Skipped: 0
+
+[2] mvnw -B -ntp -pl devcheck-server test -Dtest='OpenApiAndDtoValidationTest,VersionedStorageAndRestContractTest,BoundedJobAndAtomicRollbackTest,RunEvidenceFlowTest'
+    退出码 0
+    BoundedJobAndAtomicRollbackTest : Tests run: 7, Failures: 0, Errors: 0, Skipped: 0
+    OpenApiAndDtoValidationTest     : Tests run: 5, Failures: 0, Errors: 0, Skipped: 0
+    RunEvidenceFlowTest             : Tests run: 7, Failures: 0, Errors: 0, Skipped: 0
+    VersionedStorageAndRestContractTest : Tests run: 4, Failures: 0, Errors: 0, Skipped: 0
+    合计 23 项通过（覆盖全部服务端测试类）
+
+[3] mvnw -B -ntp -pl devcheck-it -am verify -Pintegration -Dit.test=EvidenceFlowIT
+    (DEV_CHECK_DB_URL=jdbc:postgresql://127.0.0.1:5432/devcheck, 独立 PostgreSQL 16.2)
+    退出码 0
+    EvidenceFlowIT : Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time: 49.52 s
+      1. 真实 Maven 运行 demo（3 份 Surefire XML，其中 1 项 planted failure，退出码 1）
+         上传 → 同一次运行三态: AC-PASS=VERIFIED, AC-FAIL=FAILED(TEST_FAILED), AC-NONE=NEEDS_EVIDENCE(NO_MAPPING)
+         PostgreSQL: test_runs=1, test_evidences=6（3 文件级 + 3 精确 key 级）, acceptance_reports=3
+      2. 同 runId 同内容重放：判定/原因/证据 ID 不变，行数不变；异内容 → 409 SNAPSHOT_CONFLICT
+      3. 故障→修复：同一 PriceTest#rejectsNegative 先失败（FAILED, 退出码 1）后通过（VERIFIED, 退出码 0）
+         两次运行历史冻结互不覆盖；无模型授权时解释为确定性文案
+
+[4] 回归（同一环境）
+    -Dit.test=DevCheckPlatformIT → 退出码 0, Tests run: 8, Failures: 0, Errors: 0, Skipped: 0 (82.44 s)
+        含: 默认生产部署 /runs 确定性判定（缺必需 key → NEEDS_EVIDENCE/MISSING_TEST, 2 条证据行）
+            篡改 sha256 上传 → 400 INVALID_INPUT
+            重启后隔离部署（devcheck.run.disabled）→ /runs 503 NOT_IMPLEMENTED, 历史判定可读回
+    -Dit.test=DraftFlowIT       → 退出码 0, Tests run: 1, Failures: 0, Errors: 0, Skipped: 0 (41.83 s)
+
+说明:
+- 本环境未执行 WorkbenchIT（需 Windows JavaFX 桌面），已列入 verification.md 未验证项。
+- 数据库为独立 PostgreSQL 16.2 实例；Compose 容器化属 DEV-010 / M2 关口。
+- 日志导出时已去除路径与凭据；本文件为脱敏摘要。
