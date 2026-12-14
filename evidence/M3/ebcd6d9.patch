@@ -1,0 +1,62 @@
+commit ebcd6d9d438dcca36d790918d63080d5e36c6f57
+Author:     M3 review <redacted>
+AuthorDate: Mon Dec 14 20:56:57 2026 +0800
+Commit:     M3 review <redacted>
+CommitDate: Mon Dec 14 20:56:57 2026 +0800
+
+    M3 Scope change job idempotency to a single authorized comparison and test recovery
+
+diff --git a/devcheck-desktop/src/main/java/edu/devcheck/desktop/ChangePane.java b/devcheck-desktop/src/main/java/edu/devcheck/desktop/ChangePane.java
+index 5544d6c..46fdbb0 100644
+--- a/devcheck-desktop/src/main/java/edu/devcheck/desktop/ChangePane.java
++++ b/devcheck-desktop/src/main/java/edu/devcheck/desktop/ChangePane.java
+@@ -195 +195 @@ final class ChangePane {
+-                        || !request.equals(ChangeReport.request(now,selected)))
++                        || !request.equals(ChangeReport.request(now,selected,request.path("idempotencyKey").asText())))
+@@ -257 +257 @@ final class ChangePane {
+-            case "UNAVAILABLE" -> "已降级 · 模型不可用，保留 Git 事实";
++            case "UNAVAILABLE" -> "已降级 · 保留 Git 事实，重新比较后可再次授权";
+diff --git a/devcheck-desktop/src/main/java/edu/devcheck/desktop/ChangeReport.java b/devcheck-desktop/src/main/java/edu/devcheck/desktop/ChangeReport.java
+index 455adcd..4a2f82b 100644
+--- a/devcheck-desktop/src/main/java/edu/devcheck/desktop/ChangeReport.java
++++ b/devcheck-desktop/src/main/java/edu/devcheck/desktop/ChangeReport.java
+@@ -15 +15,7 @@ final class ChangeReport {
+-        var data=(com.fasterxml.jackson.databind.node.ObjectNode)changes.toChangeJobJson(null,selected);
++        // One key per explicit comparison. Transport retries reuse the stored preview,
++        // while a fresh comparison may recover from an already archived failed attempt.
++        return request(changes,selected,"chgjob-"+UUID.randomUUID());
++    }
++
++    static JsonNode request(ChangeSet changes,List<DiffFacts.CriterionRef> selected,String previewKey) throws IOException {
++        var data=(com.fasterxml.jackson.databind.node.ObjectNode)changes.toChangeJobJson(previewKey,selected);
+diff --git a/devcheck-desktop/src/test/java/edu/devcheck/desktop/ChangeReportTest.java b/devcheck-desktop/src/test/java/edu/devcheck/desktop/ChangeReportTest.java
+index 5e88843..9c2c56b 100644
+--- a/devcheck-desktop/src/test/java/edu/devcheck/desktop/ChangeReportTest.java
++++ b/devcheck-desktop/src/test/java/edu/devcheck/desktop/ChangeReportTest.java
+@@ -38,0 +39,12 @@ class ChangeReportTest {
++    @Test void newComparisonCanRecoverFromAStoredDegradedResult(@TempDir Path dir) throws Exception {
++        var repo=GitFixtureBuilder.buildMultiLayerRepo(dir);
++        var set=new GitAnalyzer().compareToWorktree(repo.repoRoot(),"main");
++        var first=ChangeReport.request(set,GitFixtureBuilder.DEFAULT_CRITERIA);
++        var next=ChangeReport.request(set,GitFixtureBuilder.DEFAULT_CRITERIA);
++        var rechecked=ChangeReport.request(set,GitFixtureBuilder.DEFAULT_CRITERIA,first.path("idempotencyKey").asText());
++        assertEquals(first,rechecked);
++        assertNotEquals(first,ChangeReport.request(set,List.of(),first.path("idempotencyKey").asText()));
++        assertNotEquals(first.path("idempotencyKey"),next.path("idempotencyKey"),
++                "A new comparison after degradation must not replay the previous job");
++    }
++
+diff --git a/devcheck-desktop/src/test/java/edu/devcheck/desktop/WorkbenchIT.java b/devcheck-desktop/src/test/java/edu/devcheck/desktop/WorkbenchIT.java
+index 20cc019..a45c37c 100644
+--- a/devcheck-desktop/src/test/java/edu/devcheck/desktop/WorkbenchIT.java
++++ b/devcheck-desktop/src/test/java/edu/devcheck/desktop/WorkbenchIT.java
+@@ -674,0 +675,9 @@ class WorkbenchIT {
++            change("compare");
++            click("analyze"); answer(true); answer(false);
++            assertEquals(1,sent.size(),"Declining another model call must not post a job");
++            click("analyze"); answer(true); answer(true); changeIdle();
++            assertEquals(2,sent.size());
++            assertNotEquals(request.get("idempotencyKey"),sent.getLast().get("idempotencyKey"));
++            assertEquals(request.get("workingTreeSnapshotId"),sent.getLast().get("workingTreeSnapshotId"));
++            assertTrue(unexpected.isEmpty(),unexpected.toString());
++            System.out.println("New comparison after degradation: fresh key, fresh consent, unchanged workspace");

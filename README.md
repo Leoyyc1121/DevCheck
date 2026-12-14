@@ -11,14 +11,15 @@ DevCheck 面向交付 Java/Maven 项目的开发者。用户录入验收条件�
 | [tasks.md](docs/tasks.md) | 11 个实施 Issue、5 个 Milestone 与发布/领取规则 |
 | [decisions.md](docs/decisions.md) | 五阶段 AI4SE 以及发布前工作和各 Issue 的对话摘要 |
 
-## M3 分工
+## M4 分工
 
-两项实现均已提交复核。集成验收沿用 [M2 交接](evidence/M2/acceptance.md#m3-交接)中的[同一组 Git 事实与 HTTP 样例](fixtures/git/README.md#m3-同一批事实重放)。进度与待办见 [M3 验收条件](docs/tasks.md#m3)。
+[M3 验收记录](evidence/M3/acceptance.md)包含真实模型建议、归档来源、异常回归和评估题集。以下三个 Issue 可以并行领取。M5 的英文交付和答辩等 M4 通过后开始。
 
 | Issue | 实施 / 复核 | 交付目标 |
 | --- | --- | --- |
-| [#6 · DEV-007](https://github.com/Leoyyc1121/DevCheck/issues/6) | part3 / part4 | 变更分析后端、来源校验、建议、历史和评估样本 |
-| [#7 · DEV-008](https://github.com/Leoyyc1121/DevCheck/issues/7) | part1 / part2 | 变更报告、来源导航、异常体验和桌面联调 |
+| [#8 · DEV-009](https://github.com/Leoyyc1121/DevCheck/issues/8) | part4 / part1 | 全面测试、覆盖率、CI 和发布回归 |
+| [#9 · DEV-010](https://github.com/Leoyyc1121/DevCheck/issues/9) | part2 / part3 | 后端与 PostgreSQL 容器化、持久化及隔离复现 |
+| [#10 · DEV-011](https://github.com/Leoyyc1121/DevCheck/issues/10) | part3 / part4 | 真实模型质量评估、人工语义审查及 AI4SE 证据审计 |
 
 按 [领取说明](docs/tasks.md#发布与领取) 从最新 `main` 建分支，先核对[后续实施约定](docs/design.md#后续实施约定)。下文描述当前可用功能。各 Issue 中待新增的检查入口随对应实现交付。
 
@@ -65,7 +66,7 @@ Windows 启动器由[源码](devcheck-desktop/windows/DevCheck.cs)在本机编�
 3. 在 REAL 下点「提交分析」，检查地址、项目、条件和实际请求。存在净变化时还须单独授权模型。拒绝、超时或降级时保留可核对的事实。工作区或条件改变后，请重新比较。右栏仅供参考，不会执行建议或代替验收结果。
 4. 点「查询历史」并选择报告。按报告原始 SHA 复核版本。旧版缺少来源时显示无法定位，缺少侧别时不推测。取消只停止本机等待，已提交的作业请先查历史再决定是否重试。
 
-遇到 `INVALID_SUGGESTION` 时，服务已丢弃不合规的建议。可核对左栏事实、中栏影响和原始片段，查询历史不会重新调用模型。详见 [DEV-007 复核](evidence/M3/DEV-007/verification.md#pr-复核)。
+遇到 `INVALID_SUGGESTION` 时，服务已丢弃不合规的建议。可核对左栏事实、中栏影响和原始片段，查询历史不会重新调用模型。若需再次生成，请点击「本地比较」再提交并授权。网络中断时优先查历史，同一预览重试复用原作业。详见 [DEV-007 复核](evidence/M3/DEV-007/verification.md#pr-复核)。
 
 固定样例的「重放样例」只发送空对象，展示 DEV-006 的冻结响应，不会将本机 Git 差异发给样例服务。样例项目的条件与冻结报告不同，出现过期提示符合预期。详见 [DEV-008 实测与截图](evidence/M3/DEV-008/verification.md)。
 
