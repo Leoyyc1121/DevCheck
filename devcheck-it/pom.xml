@@ -27,6 +27,12 @@
             <version>${project.version}</version>
         </dependency>
         <dependency>
+            <groupId>edu.devcheck</groupId>
+            <artifactId>devcheck-local</artifactId>
+            <version>${project.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
             <groupId>com.fasterxml.jackson.core</groupId>
             <artifactId>jackson-databind</artifactId>
         </dependency>
@@ -193,6 +199,7 @@
                                         <devcheck.it.driver.jar>${wildfly.driver.dir}/postgresql.jar</devcheck.it.driver.jar>
                                         <devcheck.it.war.path>${wildfly.war.dir}/ROOT.war</devcheck.it.war.path>
                                         <devcheck.it.repo.root>${project.basedir}/..</devcheck.it.repo.root>
+                                        <dc.maven.home>${maven.home}</dc.maven.home>
                                     </systemPropertyVariables>
                                 </configuration>
                             </execution>

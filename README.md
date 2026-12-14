@@ -67,6 +67,14 @@ Windows 启动器由[源码](devcheck-desktop/windows/DevCheck.cs)在本机编�
 4. Windows 优先用原生 Docker CLI。若不可用，再尝试默认 WSL 发行版的 Docker，先使用普通账户，必要时使用 WSL 的 root 账户调用 Docker。macOS 和 Linux 使用本机 Docker CLI。已有真实服务或外部数据库时跳过 Docker 检查。
 5. JDBC 就绪后再启动 WildFly（HTTP 8080、管理端口 19990），最后打开 JavaFX 并自动查询项目。请从客户端正常退出，等终端清理完成。启动器只停止自己启动的服务，保留数据卷；同一用户重复启动不会打开第二个工作台。手动运行的开发服务仍由原启动者管理。
 
+### 如何核对一次验收
+
+在 REAL 模式下保存需求和快照，确认每条条件必需的精确测试名，例如 `demo.ZeroTest#acceptsZero`。批准本地 Maven 运行后，检查 XML 中的项目路径、系统属性等信息，再确认上传。运行判定不依赖模型密钥。
+
+- 仅当本次运行完整、版本与摘要匹配、所有必需测试各有唯一通过记录时，条件才是 `VERIFIED`。其他条件的测试失败不会把它改成失败。
+- 唯一命中的必需测试出现断言失败或错误时，该条件是 `FAILED`。跳过、缺测试、重复键、没有映射或运行不完整时，若没有可信的明确失败，则为 `NEEDS_EVIDENCE`。
+- 上传时收到 `409 SNAPSHOT_CONFLICT`，请刷新需求、快照及映射，确认后重新运行。历史报告会保留原始结论。请勿用新快照编号重新标记旧 XML。
+
 ### 手动构建与开发检查
 
 开发时可单独使用下列入口。安装 JDK 21 或更高版本，并让 `JAVA_HOME` 指向它。Maven Wrapper 会准备项目使用的 Maven 版本。
@@ -97,7 +105,7 @@ curl.exe -H "X-DevCheck-Fixture: failed" http://127.0.0.1:18080/api/projects/pro
 2. 「需求与快照」选择 `src/main/java/demo/Price.java`，预览并确认上传。固定样例的 AC 为 `AC-DEMO-01`。本机后端可自行创建项目和条件。
 3. 「审核草稿」选择正常样例，生成并检查 `PriceTest.java`。拒绝不会写文件。批准写入只作用于测试目录，覆盖已有文件还要单独确认。
 4. 「测试映射」核对 `demo.PriceTest#rejectsNegative`，填写确认人并确认。「本地运行」审批后执行 Maven test，成功时 demo 有两份 XML。上传前可预览当次运行数据。
-5. 「验收报告」可切换通过、失败、缺少证据三种固定响应。**FIXTURE 不代表模型输出或真实判定**，也不会保存编辑。草稿服务按请求授权。未接入的运行判定处理器仍返回 `503 NOT_IMPLEMENTED`。
+5. 「验收报告」可切换通过、失败、缺少证据三种固定响应。**FIXTURE 不代表模型输出或真实判定**，也不会保存编辑。草稿服务按请求授权。REAL 默认接入 DEV-005 确定性判定。仅在显式关闭此处理器的隔离环境中，提交运行才返回 `503 NOT_IMPLEMENTED`。
 
 只运行受信任的单模块项目。项目的构建插件和测试拥有本机进程权限。执行器使用启动工作台的 Maven，默认上限 120 秒。旧报告移到所选项目的 `target/devcheck-previous-<runId>`，新 XML 限 10 MiB。源码上传前、XML 上传前均应检查敏感内容。桌面端只连接本机。
 

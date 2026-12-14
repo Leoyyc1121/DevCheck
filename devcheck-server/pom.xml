@@ -21,6 +21,11 @@
         </dependency>
         <dependency>
             <groupId>edu.devcheck</groupId>
+            <artifactId>devcheck-core</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>edu.devcheck</groupId>
             <artifactId>devcheck-ai</artifactId>
             <version>${project.version}</version>
         </dependency>

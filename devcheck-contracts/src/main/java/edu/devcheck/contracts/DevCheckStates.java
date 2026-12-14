@@ -19,7 +19,7 @@ public final class DevCheckStates {
 
     public enum EvidenceReason {
         SKIPPED, NO_REPORT, NO_MAPPING, STALE, COMPILE_FAILED,
-        SNAPSHOT_CHANGED, MISSING_TEST, INCOMPLETE_RUN, TEST_FAILED, RUN_TIMEOUT
+        SNAPSHOT_CHANGED, MISSING_TEST, INCOMPLETE_RUN, TEST_FAILED, RUN_TIMEOUT, DUPLICATE_KEY
     }
 
     public enum SourceSide {

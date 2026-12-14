@@ -52,6 +52,17 @@ public final class ServerConfig {
         return "enabled".equals(raw) || "true".equals(raw);
     }
 
+    /**
+     * Isolates a deployment that must run WITHOUT the deterministic run-evaluation handler
+     * (DEV-005). Used only to verify the 503 NOT_IMPLEMENTED guard per processor; default off.
+     */
+    public static boolean runHandlerDisabled() {
+        String raw = readSetting("devcheck.run.disabled", "DEV_CHECK_RUN_DISABLED", "disabled")
+                .trim()
+                .toLowerCase(Locale.ROOT);
+        return "enabled".equals(raw) || "true".equals(raw);
+    }
+
     private static String readSetting(String sysProp, String envKey, String defaultValue) {
         String propVal = System.getProperty(sysProp);
         if (propVal != null && !propVal.isBlank()) {

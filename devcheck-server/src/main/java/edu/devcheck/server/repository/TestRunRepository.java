@@ -123,6 +123,9 @@ public class TestRunRepository {
             }
 
             SourceSnapshotEntity snapshot = em.find(SourceSnapshotEntity.class, input.snapshotId());
+            if (!input.snapshotId().equals(project.getLatestSnapshotId())) {
+                throw DevCheckApiException.snapshotConflict("A newer source snapshot exists");
+            }
             if (snapshot == null || !snapshot.getProjectId().equals(projectId)) {
                 throw DevCheckApiException.snapshotConflict(
                         "Snapshot '" + input.snapshotId() + "' does not exist in project " + projectId);
@@ -133,9 +136,10 @@ public class TestRunRepository {
             for (CriterionRefDto ref : input.criteria()) {
                 Optional<AcceptanceCriterionEntity> crit = ProjectRepository.findCriterionExactInTx(
                         em, projectId, ref.acId(), ref.revision());
-                if (crit.isEmpty()) {
+                if (crit.isEmpty() || !Integer.valueOf(ref.revision()).equals(
+                        ProjectRepository.findMaxRevisionInTx(em, projectId, ref.acId()))) {
                     throw DevCheckApiException.snapshotConflict(
-                            "Criterion '" + ref.acId() + "' at revision " + ref.revision() + " does not exist");
+                            "Criterion '" + ref.acId() + "' at revision " + ref.revision() + " is not current");
                 }
                 criteria.add(ProjectRepository.toCriterionDto(crit.get()));
 
@@ -181,7 +185,7 @@ public class TestRunRepository {
         // Phase 3: Commit TestRun + TestEvidence + AcceptanceReport + AuditEvent atomically in one short transaction
         List<String> created = new ArrayList<>();
         List<AcceptanceReportDto> committed = tx.inNewTx(em -> {
-            ProjectRepository.requireProject(em, projectId, LockModeType.PESSIMISTIC_WRITE);
+            var currentProject = ProjectRepository.requireProject(em, projectId, LockModeType.PESSIMISTIC_WRITE);
             TestRunEntity concurrent = em.find(TestRunEntity.class, input.runId());
             if (concurrent != null) {
                 if (!concurrent.getProjectId().equals(projectId)
@@ -201,6 +205,22 @@ public class TestRunRepository {
                         .toList();
             }
 
+            // Evaluation happens outside the transaction. Recheck under the same project lock
+            // used by snapshot, criterion and mapping writers. Replays above retain their history.
+            if (!input.snapshotId().equals(currentProject.getLatestSnapshotId())) {
+                throw DevCheckApiException.snapshotConflict("Snapshot changed during evaluation");
+            }
+            for (var ref : input.criteria()) {
+                int reviewedVersion = ctx.mappings().stream()
+                        .filter(m -> m.acId().equals(ref.acId()) && m.revision() == ref.revision())
+                        .mapToInt(MappingDto::mappingVersion).findFirst().orElse(0);
+                int latestVersion = ProjectRepository.latestMapping(em, projectId, ref.acId(), ref.revision())
+                        .map(row -> row.getMappingVersion()).orElse(0);
+                if (latestVersion != reviewedVersion || !Integer.valueOf(ref.revision()).equals(
+                        ProjectRepository.findMaxRevisionInTx(em, projectId, ref.acId()))) {
+                    throw DevCheckApiException.snapshotConflict("Criterion or mapping changed during evaluation");
+                }
+            }
             Instant now = Instant.now();
             TestRunEntity runEntity = new TestRunEntity(
                     input.runId(),
