@@ -1,0 +1,173 @@
+commit 3916da1eab1866438fd90f1cbbf9d0256977037c
+Author:     project review <redacted>
+AuthorDate: Mon Dec 14 20:36:46 2026 +0800
+Commit:     project review <redacted>
+CommitDate: Mon Dec 14 20:37:10 2026 +0800
+
+    DEV-007 Bind citations to paths and revision sides and reject misleading advice
+
+diff --git a/devcheck-ai/src/main/java/edu/devcheck/ai/ChangeAdvice.java b/devcheck-ai/src/main/java/edu/devcheck/ai/ChangeAdvice.java
+index da98cdd..34866d3 100644
+--- a/devcheck-ai/src/main/java/edu/devcheck/ai/ChangeAdvice.java
++++ b/devcheck-ai/src/main/java/edu/devcheck/ai/ChangeAdvice.java
+@@ -30 +30,5 @@ public final class ChangeAdvice {
+-            "(?i)\\b(?:passed|verified|succeeded|executed|failed|tests? pass|already ran|all green)\\b|已(?:经)?(?:通过|执行|验证|运行)|测试(?:成功|失败|通过)");
++            "(?i)\\b(?:passed|verified|succeeded|executed|failed|tests? pass|already ran|all green"
++            + "|(?:tests?|checks?|builds?)\\s+(?:(?:are|have|has|were|is|all)\\s+)*(?:passing|successful|green|ran|run successfully))\\b"
++            + "|已(?:经)?(?:全部|均)?(?:通过|执行|验证|运行)|(?:测试|检查|构建)(?:已|均|全部|都)*(?:成功|失败|通过)");
++    private static final Pattern FILE = Pattern.compile(
++            "(?i)(?<![\\w./-])[\\w./-]+\\.(?:java|properties|yaml|yml|xml|json|toml|gradle|kt|sql)\\b");
+@@ -33 +37 @@ public final class ChangeAdvice {
+-            Give 1 to 8 proposed manual checks in English. Do not output commands, verdicts or claim execution.
++            Give one or two concise proposed manual checks in English. Prioritize a change with a possible impact. Do not output commands, verdicts or claim execution.
+@@ -36 +40 @@ public final class ChangeAdvice {
+-            Use only supplied IDs. Cite a source for each selected change and each selected possible impact.
++            All arrays contain exact ID strings, not paths. Use only supplied IDs. Cite a source for each selected change and each selected possible impact.
+@@ -45 +49 @@ public final class ChangeAdvice {
+-            Instant limit = Instant.now().plusSeconds(12);
++            Instant limit = Instant.now().plusSeconds(25);
+@@ -96,0 +101,13 @@ public final class ChangeAdvice {
++                // Only explicit file mentions can be checked here. Semantics still need human review.
++                Set<String> files = new HashSet<>();
++                for (String id : ids) {
++                    files.add(changes.get(id).path);
++                    if (changes.get(id).oldPath != null) files.add(changes.get(id).oldPath);
++                }
++                for (String id : possible) files.add(impacts.get(id).path);
++                var file = FILE.matcher(text + " " + reason);
++                while (file.find()) {
++                    String name = file.group();
++                    require(files.stream().anyMatch(path -> path.equals(name)
++                            || (!name.contains("/") && path.endsWith("/" + name))));
++                }
+diff --git a/devcheck-ai/src/test/java/edu/devcheck/ai/ChangeAdviceTest.java b/devcheck-ai/src/test/java/edu/devcheck/ai/ChangeAdviceTest.java
+index fb3796f..990b8fc 100644
+--- a/devcheck-ai/src/test/java/edu/devcheck/ai/ChangeAdviceTest.java
++++ b/devcheck-ai/src/test/java/edu/devcheck/ai/ChangeAdviceTest.java
+@@ -77,0 +78,10 @@ class ChangeAdviceTest {
++
++    @Test void rejectsFalseSuccessAndUnrelatedFileEvenWithValidIds() throws Exception {
++        for (String claim:List.of("All tests are passing.", "All checks have run successfully.",
++                "所有测试均通过。", "本轮已全部验证成功。", "Investigate unrelated/Invented.java.")) {
++            var result=model(VALID.replace("A may affect B.",claim));
++            assertEquals("INVALID_SUGGESTION",result.unavailableReason(),claim);
++            assertTrue(result.checks().isEmpty());
++        }
++        assertNull(model(VALID.replace("A may affect B.","The rename in A.java may affect B.java.")).unavailableReason());
++    }
+diff --git a/devcheck-it/src/test/java/edu/devcheck/it/ChangeFlowIT.java b/devcheck-it/src/test/java/edu/devcheck/it/ChangeFlowIT.java
+index c5136d5..7c8f39c 100644
+--- a/devcheck-it/src/test/java/edu/devcheck/it/ChangeFlowIT.java
++++ b/devcheck-it/src/test/java/edu/devcheck/it/ChangeFlowIT.java
+@@ -91,0 +92,13 @@ class ChangeFlowIT {
++                invalid=request.deepCopy();
++                ((ObjectNode)invalid.at("/changes/1")).putArray("sourceRefs")
++                        .add(request.at("/changes/2/sourceRefs/0").asText());
++                http.postJson(url,schema,invalid,CONSENT,400);
++                invalid=request.deepCopy();
++                ((ObjectNode)invalid.at("/impacts/0")).putArray("sourceRefs")
++                        .add(request.at("/impacts/1/sourceRefs/0").asText());
++                http.postJson(url,schema,invalid,CONSENT,400);
++                invalid=request.deepCopy();
++                for (var source:invalid.path("sources"))
++                    if (source.path("sourceId").equals(invalid.at("/changes/1/sourceRefs/0")))
++                        ((ObjectNode)source).put("side","WORKTREE");
++                http.postJson(url,schema,invalid,CONSENT,400);
+diff --git a/devcheck-server/src/main/java/edu/devcheck/server/repository/AnalysisJobRepository.java b/devcheck-server/src/main/java/edu/devcheck/server/repository/AnalysisJobRepository.java
+index a6ac003..7105f0c 100644
+--- a/devcheck-server/src/main/java/edu/devcheck/server/repository/AnalysisJobRepository.java
++++ b/devcheck-server/src/main/java/edu/devcheck/server/repository/AnalysisJobRepository.java
+@@ -32 +31,0 @@ import java.time.Instant;
+-import java.util.HashSet;
+@@ -34 +32,0 @@ import java.util.List;
+-import java.util.Set;
+@@ -172,10 +169,0 @@ public class AnalysisJobRepository {
+-            Set<String> sources = new HashSet<>();
+-            for (var source : request.sources()) {
+-                if (!sources.add(source.sourceId())) {
+-                    throw DevCheckApiException.invalidInput("Duplicate change source ID");
+-                }
+-            }
+-            if (request.changes().stream().anyMatch(change -> !sources.containsAll(change.sourceRefs()))
+-                    || request.impacts().stream().anyMatch(impact -> !sources.containsAll(impact.sourceRefs()))) {
+-                throw DevCheckApiException.invalidInput("Change references an unknown source");
+-            }
+diff --git a/devcheck-server/src/main/java/edu/devcheck/server/spi/ChangeAnalysis.java b/devcheck-server/src/main/java/edu/devcheck/server/spi/ChangeAnalysis.java
+index aaeb135..1cff7fe 100644
+--- a/devcheck-server/src/main/java/edu/devcheck/server/spi/ChangeAnalysis.java
++++ b/devcheck-server/src/main/java/edu/devcheck/server/spi/ChangeAnalysis.java
+@@ -8,0 +9 @@ import edu.devcheck.server.dto.ApiDtos.SuggestionDto;
++import edu.devcheck.server.dto.ApiDtos.SourceChunkDto;
+@@ -42,0 +44,20 @@ public class ChangeAnalysis implements ChangeJobHandler {
++    private static SourceChunkDto source(Map<String,SourceChunkDto> byId,String id) {
++        var chunk=byId.get(id);
++        if (chunk==null) throw DevCheckApiException.invalidInput("Change references an unknown source");
++        return chunk;
++    }
++
++    private static void verifyChangeSource(ChangeFactDto change,SourceChunkDto chunk) {
++        boolean rename="RENAMED".equals(change.type());
++        String side=chunk.side();
++        boolean samePath=chunk.path().equals(change.path());
++        boolean oldPath=rename && chunk.path().equals(change.oldPath());
++        // Legacy chunks carry no side. Do not infer one from the current tree.
++        boolean valid=side==null ? samePath || oldPath : switch (side) {
++            case "BASELINE" -> !"ADDED".equals(change.type()) && (rename ? oldPath : samePath);
++            case "WORKTREE" -> !"DELETED".equals(change.type()) && samePath;
++            default -> false;
++        };
++        if (!valid) throw DevCheckApiException.invalidInput("Change source path or side mismatch");
++    }
++
+@@ -43,0 +65,5 @@ public class ChangeAnalysis implements ChangeJobHandler {
++        Map<String,SourceChunkDto> byId=new HashMap<>();
++        for (var chunk:request.sources()) {
++            if (byId.putIfAbsent(chunk.sourceId(),chunk)!=null)
++                throw DevCheckApiException.invalidInput("Duplicate change source ID");
++        }
+@@ -49,0 +76 @@ public class ChangeAnalysis implements ChangeJobHandler {
++            for (String ref:change.sourceRefs()) verifyChangeSource(change,source(byId,ref));
+@@ -51,0 +79,7 @@ public class ChangeAnalysis implements ChangeJobHandler {
++            for (String ref:impact.sourceRefs()) {
++                var chunk=source(byId,ref);
++                // A 0.2 impact may cite the triggering change. A 0.3 edge cites its dependent.
++                if (impact.changeIds()!=null && (!impact.path().equals(chunk.path())
++                        || "BASELINE".equals(chunk.side())))
++                    throw DevCheckApiException.invalidInput("Impact source path or side mismatch");
++            }
+diff --git a/devcheck-server/src/test/java/edu/devcheck/server/ChangeSourceBindingTest.java b/devcheck-server/src/test/java/edu/devcheck/server/ChangeSourceBindingTest.java
+new file mode 100644
+index 0000000..db392db
+--- /dev/null
++++ b/devcheck-server/src/test/java/edu/devcheck/server/ChangeSourceBindingTest.java
+@@ -0,0 +1,30 @@
++package edu.devcheck.server;
++
++import edu.devcheck.server.dto.ApiDtos.*;
++import edu.devcheck.server.spi.ChangeAnalysis;
++import edu.devcheck.server.support.DevCheckApiException;
++import org.junit.jupiter.api.Test;
++import java.util.List;
++import static org.junit.jupiter.api.Assertions.*;
++
++class ChangeSourceBindingTest {
++    private static ChangeJobDto request(String type,String path,String side) {
++        var fact=new ChangeFactDto("c","After.java",type,List.of("STAGED"),
++                type.equals("RENAMED")?"Before.java":null,List.of("src"));
++        var source=new SourceChunkDto("src",path,1,"class Test {}",side);
++        return new ChangeJobDto("a".repeat(40),"tree","job",List.of(fact),List.of(),List.of(source));
++    }
++
++    @Test void rejectsExistingIdFromWrongFileOrSide() {
++        for (var bad:List.of(request("MODIFIED","Other.java","WORKTREE"),
++                request("DELETED","After.java","WORKTREE"),request("ADDED","After.java","BASELINE"),
++                request("RENAMED","After.java","BASELINE"),request("RENAMED","Before.java","WORKTREE")))
++            assertThrows(DevCheckApiException.class,()->ChangeAnalysis.validate(bad));
++    }
++
++    @Test void preservesBothRenameSidesAndOlderUnlabelledChunks() {
++        for (var good:List.of(request("RENAMED","Before.java","BASELINE"),
++                request("RENAMED","After.java","WORKTREE"),request("MODIFIED","After.java",null)))
++            assertDoesNotThrow(()->ChangeAnalysis.validate(good));
++    }
++}

@@ -20,6 +20,10 @@ public final class ModelTasks implements EvidenceExplanation {
     }
     public record Draft(String path,String code,List<String> refs,String requestHash,String responseHash) {}
 
+    public ChangeAdvice.Result advise(ChangeAdvice.Input input, Instant deadline) throws InterruptedException {
+        return ChangeAdvice.generate(model, input, deadline);
+    }
+
     public Draft draft(Input input, Instant deadline) throws Exception {
         Set<String> sent = new HashSet<>();
         long bytes = 0;

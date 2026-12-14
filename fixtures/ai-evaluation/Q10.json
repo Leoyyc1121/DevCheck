@@ -1,0 +1,14 @@
+{
+  "acId": "AC-Q10",
+  "revision": 1,
+  "requirement": "标签长度为 1 到 8，仅允许 ASCII 大写字母或数字，null 无效。",
+  "snapshotId": "snapshot-Q10",
+  "sources": [
+    {
+      "sourceId": "src-Q10",
+      "path": "src/main/java/eval/Tag.java",
+      "startLine": 1,
+      "text": "package eval;\n\npublic final class Tag {\n    public static boolean valid(String code) {\n        return code != null && code.matches(\"[A-Z0-9]{1,8}\");\n    }\n}\n"
+    }
+  ]
+}

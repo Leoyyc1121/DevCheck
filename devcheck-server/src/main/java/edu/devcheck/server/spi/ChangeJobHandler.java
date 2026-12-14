@@ -34,7 +34,14 @@ public interface ChangeJobHandler extends AnalysisHandler<ChangeJobHandler.Input
             List<ChangeFactDto> changes,
             List<ImpactDto> impacts,
             List<SuggestionDto> suggestedChecks,
-            String modelName) {
+            String modelName,
+            String suggestionStatus,
+            String suggestionReason) {
+        public Candidate(String id, List<ChangeFactDto> changes, List<ImpactDto> impacts,
+                         List<SuggestionDto> suggestions, String modelName) {
+            this(id, changes, impacts, suggestions, modelName, null, null);
+        }
+
         public Candidate {
             if (reportId == null || reportId.isBlank()) {
                 reportId = HashingAndSanitizer.newId("change");

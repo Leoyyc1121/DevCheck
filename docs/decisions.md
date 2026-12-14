@@ -61,6 +61,8 @@ AC 的硬边界是人工批准本机写入/执行、实际报告与源码/测试
 
 - M2 集成涉及 [DEV-004](#issue-dev-004)、[DEV-005](#issue-dev-005)、[DEV-006](#issue-dev-006)。合并后的修正和补丁见 [M2 复核](../evidence/M2/acceptance.md#本轮修正)。
 
+- M3 的 [DEV-007](#issue-dev-007) 和 [DEV-008](#issue-dev-008) 共用 DEV-006 的 Git 样本与 DEV-004 的授权方式。后端保留不可变历史，桌面独立核对报告与请求及工作区版本。
+
 ## Testing and review
 
 **测试与审查**
@@ -72,6 +74,8 @@ AC 的硬边界是人工批准本机写入/执行、实际报告与源码/测试
 - [M1 的测试与审阅](#m1-集成验收)覆盖两次候选构建、真实数据库与重启回读。最终版的 [检查输出](../evidence/M1/checks.txt) 和 [候选提交补丁](../evidence/M1/82940ad.patch)随仓库保留。
 
 - [M2 的测试与审阅](#m2-集成验收)含真实模型草稿、拒绝与恢复、两轮桌面验收和四组变更交接样本。[检查记录](../evidence/M2/checks.txt)保留测试数、判定、原始摘要和替身范围。
+
+- M3 的 [变更服务复核](../evidence/M3/DEV-007/verification.md#pr-复核) 和 [桌面复核](../evidence/M3/DEV-008/verification.md#pr-复核)记录了缺陷、修正、测试和补丁。阶段联调、题集冻结及成员复核尚未完成。
 
 ## Delivery
 
@@ -149,9 +153,11 @@ part2 的原始交付见 [44b462f](https://github.com/Leoyyc1121/DevCheck/commit
 
 ### Issue DEV-007
 
-状态：待开始。
+M2 通过后，part3 按分工领取 [DEV-007](tasks.md#dev-007)，委托 Codex 在后端接入既有 Git 样本、模型授权和作业存储。组员继续负责桌面和 Git 引擎。服务只发送有来源的净改动、相关影响与选定版本的需求。核对建议时同时检查实际发送范围和影响关系，模型失败时保留 Git 事实。
 
-开始后在本节填写 1–3 段摘要。 [工作包](tasks.md#dev-007)
+联调补测了请求内存在但未发送的来源、同一请求重放、AC 变更和服务重启。考虑到处理器按时返回后仍可能排队等数据库锁，写入前再次核对作业状态和截止时间。过期结果重复提交两次均未生成报告。[实现 b1cb329](../evidence/M3/DEV-007/b1cb329.patch) 的 [独立验证](../evidence/M3/DEV-007/verification.md)使用真实 WildFly、PostgreSQL 和本地 HTTP 模型替身。part3 提交[草稿 PR #19](https://github.com/Leoyyc1121/DevCheck/pull/19) 时尚未进行真实建议冒烟和 part4 题集复核。
+
+负责人要求“修正使其符合要求然后合并，保留组员贡献”，并限定在本机输入密钥、只调用一次。Codex 保留两条原提交，复现了跨文件或版本的引用错配和假通过声明。[3916da1](../evidence/M3/DEV-007/3916da1.patch) 收紧校验后，唯一一次真实 DeepSeek 请求得到 INVALID_SUGGESTION。服务保留事实和影响，重启回读一致。因未保留原始回答，无法判定具体违规项。[a9afc15](../evidence/M3/DEV-007/a9afc15.patch) 提供可用引用组合，未放宽校验或重试。最终 119 项常规测试、13 项集成测试通过。JavaFX 成功定位本地替身建议的来源。见[复核证据](../evidence/M3/DEV-007/verification.md#pr-复核)。有效真实建议和 part4 对题集及代码的人工复核留待 M3，未代签。
 
 ### Issue DEV-008
 

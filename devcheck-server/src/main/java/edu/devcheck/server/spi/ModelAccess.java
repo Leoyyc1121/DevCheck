@@ -12,8 +12,12 @@ public final class ModelAccess {
     private ModelAccess() {}
 
     public static ModelTasks resolve(HttpHeaders headers,String binding) {
-        if (headers==null || ServerConfig.testHandlersEnabled() ||
-                Boolean.getBoolean("devcheck.draft.disabled")) return null;
+        if (Boolean.getBoolean("devcheck.draft.disabled")) return null;
+        return resolveRequest(headers, binding);
+    }
+
+    static ModelTasks resolveRequest(HttpHeaders headers, String binding) {
+        if (headers==null || ServerConfig.testHandlersEnabled()) return null;
         String mode = headers.getHeaderString("X-DevCheck-Model-Mode");
         String profile = headers.getHeaderString("X-DevCheck-Model-Profile");
         String sealed = headers.getHeaderString("X-DevCheck-Model-Key");

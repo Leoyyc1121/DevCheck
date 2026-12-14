@@ -45,6 +45,12 @@ public class ChangeReportEntity {
     @Column(name = "model_name", length = 256, updatable = false)
     private String modelName;
 
+    @Column(name = "suggestion_status", length = 32, updatable = false)
+    private String suggestionStatus;
+
+    @Column(name = "suggestion_reason", length = 128, updatable = false)
+    private String suggestionReason;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -54,7 +60,10 @@ public class ChangeReportEntity {
     public ChangeReportEntity(String id, String projectId, String jobId,
                               String baselineCommitSha, String workingTreeSnapshotId,
                               String changesJson, String impactsJson, String suggestedChecksJson,
-                              String sourceRefsJson, String modelName, Instant createdAt) {
+                              String sourceRefsJson, String modelName, Instant createdAt,
+                              String suggestionStatus, String suggestionReason) {
+        this.suggestionStatus = suggestionStatus;
+        this.suggestionReason = suggestionReason;
         this.id = id;
         this.projectId = projectId;
         this.jobId = jobId;
@@ -67,6 +76,9 @@ public class ChangeReportEntity {
         this.modelName = modelName;
         this.createdAt = createdAt;
     }
+
+    public String getSuggestionStatus() { return suggestionStatus; }
+    public String getSuggestionReason() { return suggestionReason; }
 
     public String getId() {
         return id;

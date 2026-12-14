@@ -1,0 +1,14 @@
+{
+  "acId": "AC-Q05",
+  "revision": 1,
+  "requirement": "按公历规则判断闰年。整百年需被 400 整除。",
+  "snapshotId": "snapshot-Q05",
+  "sources": [
+    {
+      "sourceId": "src-Q05",
+      "path": "src/main/java/eval/LeapYear.java",
+      "startLine": 1,
+      "text": "package eval;\n\npublic final class LeapYear {\n    public static boolean isLeap(int year) {\n        return year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);\n    }\n}\n"
+    }
+  ]
+}

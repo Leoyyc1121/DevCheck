@@ -29,9 +29,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 
 import java.time.Instant;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 import java.util.Optional;
 
 /**
@@ -168,16 +166,7 @@ public class AnalysisJobRepository {
                 return new ChangeSubmissionOutcome(toJobDtoInTx(em, existing), false, null, List.of());
             }
 
-            Set<String> sources = new HashSet<>();
-            for (var source : request.sources()) {
-                if (!sources.add(source.sourceId())) {
-                    throw DevCheckApiException.invalidInput("Duplicate change source ID");
-                }
-            }
-            if (request.changes().stream().anyMatch(change -> !sources.containsAll(change.sourceRefs()))
-                    || request.impacts().stream().anyMatch(impact -> !sources.containsAll(impact.sourceRefs()))) {
-                throw DevCheckApiException.invalidInput("Change references an unknown source");
-            }
+            edu.devcheck.server.spi.ChangeAnalysis.validate(request);
             List<CriterionDto> criteria = request.criteria().stream()
                     .map(ref -> ProjectRepository.findCriterionExactInTx(em, projectId, ref.acId(), ref.revision())
                             .map(ProjectRepository::toCriterionDto)
@@ -268,9 +257,19 @@ public class AnalysisJobRepository {
                                                           ChangeJobHandler.Candidate candidate,
                                                           JobFaultInjector faultInjector) {
         return tx.inNewTx(em -> {
-            AnalysisJobEntity job = em.find(AnalysisJobEntity.class, jobId);
+            AnalysisJobEntity job = em.find(AnalysisJobEntity.class, jobId, LockModeType.PESSIMISTIC_WRITE);
             if (job == null) {
                 throw new IllegalStateException("Job not found: " + jobId);
+            }
+            // The handler can finish on time while this transaction waits for the job lock.
+            if (!JobStatus.RUNNING.name().equals(job.getStatus())) return null;
+            Instant now = Instant.now();
+            if (!now.isBefore(job.getDeadlineAt())) {
+                String reason = "Change job deadline elapsed";
+                job.markTimeout("MODEL_TIMEOUT", reason, jobId, now);
+                auditEventRepository.persistInCurrentTx(em, job.getProjectId(), jobId,
+                        job.getJobType() + "_JOB_TIMEOUT", reason);
+                return null;
             }
             ChangeReportEntity report = changeReportRepository.persistInCurrentTx(
                     em, job.getProjectId(), jobId, baselineCommitSha, workingTreeSnapshotId, candidate);

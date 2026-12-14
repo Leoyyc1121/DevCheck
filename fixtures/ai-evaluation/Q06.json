@@ -1,0 +1,14 @@
+{
+  "acId": "AC-Q06",
+  "revision": 1,
+  "requirement": "给定任意整数，将其限制在闭区间 [1,5]，区间内保留原值。",
+  "snapshotId": "snapshot-Q06",
+  "sources": [
+    {
+      "sourceId": "src-Q06",
+      "path": "src/main/java/eval/Level.java",
+      "startLine": 1,
+      "text": "package eval;\n\npublic final class Level {\n    public static int clamp(int value) {\n        return Math.min(5, Math.max(1,value));\n    }\n}\n"
+    }
+  ]
+}

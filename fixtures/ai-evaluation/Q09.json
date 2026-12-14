@@ -1,0 +1,14 @@
+{
+  "acId": "AC-Q09",
+  "revision": 1,
+  "requirement": "返回 Java 整数除法结果。分母为零时抛出 IllegalArgumentException。",
+  "snapshotId": "snapshot-Q09",
+  "sources": [
+    {
+      "sourceId": "src-Q09",
+      "path": "src/main/java/eval/Ratio.java",
+      "startLine": 1,
+      "text": "package eval;\n\npublic final class Ratio {\n    public static int divide(int a, int b) {\n        if (b == 0) throw new IllegalArgumentException();\n        return a / b;\n    }\n}\n"
+    }
+  ]
+}

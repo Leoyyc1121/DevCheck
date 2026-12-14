@@ -1,0 +1,14 @@
+{
+  "acId": "AC-Q04",
+  "revision": 1,
+  "requirement": "姓名仅含英文字母和空白。去掉首尾空白后，将首字母转为大写返回。null、空或全空白返回问号。",
+  "snapshotId": "snapshot-Q04",
+  "sources": [
+    {
+      "sourceId": "src-Q04",
+      "path": "src/main/java/eval/Initial.java",
+      "startLine": 1,
+      "text": "package eval;\n\npublic final class Initial {\n    public static String of(String name) {\n        if (name == null || name.isBlank()) return \"?\";\n        return name.strip().substring(0,1).toUpperCase(java.util.Locale.ROOT);\n    }\n}\n"
+    }
+  ]
+}

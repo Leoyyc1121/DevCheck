@@ -103,6 +103,7 @@ public class AnalysisHandlerRegistry {
         if (programmaticChangeHandler != null) {
             return Optional.of(programmaticChangeHandler);
         }
+        if (Boolean.getBoolean("devcheck.change.disabled")) return Optional.empty();
         if (discoveredChangeHandlers != null && !discoveredChangeHandlers.isUnsatisfied()) {
             return Optional.of(discoveredChangeHandlers.get());
         }

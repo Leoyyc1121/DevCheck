@@ -163,10 +163,15 @@ public class JobExecutionCoordinator {
     }
 
     public JobDto submitChangeJob(String projectId, ChangeJobDto request, Map<String, String> metadata) {
+        return submitChangeJob(projectId, request, metadata, null);
+    }
+
+    public JobDto submitChangeJob(String projectId, ChangeJobDto request, Map<String, String> metadata,
+                                  ChangeJobHandler authorized) {
         ensureStarted();
         Map<String, String> safeMeta = metadata == null ? Map.of() : Map.copyOf(metadata);
         Optional<AnalysisHandler<ChangeJobHandler.Input, ChangeJobHandler.Candidate>> handlerOpt =
-                handlerRegistry.changeHandler();
+                authorized == null ? handlerRegistry.changeHandler() : Optional.of(authorized);
 
         AnalysisJobRepository.ChangeSubmissionOutcome outcome =
                 jobRepository.createOrGetChangeJobInShortTx(projectId, request, handlerOpt.isPresent());

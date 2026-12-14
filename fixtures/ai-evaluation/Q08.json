@@ -1,0 +1,14 @@
+{
+  "acId": "AC-Q08",
+  "revision": 1,
+  "requirement": "非负分钟数按 24 小时制输出 HH:mm，超过一天从零点重新计时。",
+  "snapshotId": "snapshot-Q08",
+  "sources": [
+    {
+      "sourceId": "src-Q08",
+      "path": "src/main/java/eval/Clock.java",
+      "startLine": 1,
+      "text": "package eval;\n\npublic final class Clock {\n    public static String format(int minutes) {\n        return String.format(java.util.Locale.ROOT, \"%02d:%02d\", minutes / 60 % 24, minutes % 60);\n    }\n}\n"
+    }
+  ]
+}

@@ -67,6 +67,10 @@ public class SchemaMigrator {
                 if (!hasMigration(conn, "V2__mapping_history.sql")) {
                     runScript(conn, "V2__mapping_history.sql", history);
                 }
+                String changeScript = "V3__change_suggestions.sql";
+                if (!hasMigration(conn, changeScript)) {
+                    runScript(conn, changeScript, loadScript("/db/migration/" + changeScript));
+                }
                 if (!originalAutoCommit) {
                     conn.commit();
                 }
