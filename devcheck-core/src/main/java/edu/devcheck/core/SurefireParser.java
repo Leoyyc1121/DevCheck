@@ -1,0 +1,257 @@
+package edu.devcheck.core;
+
+import edu.devcheck.contracts.ContentHashes;
+import org.w3c.dom.Document;
+import org.w3c.dom.Element;
+import org.w3c.dom.Node;
+import org.w3c.dom.NodeList;
+import org.xml.sax.ErrorHandler;
+import org.xml.sax.InputSource;
+import org.xml.sax.SAXException;
+import org.xml.sax.SAXParseException;
+
+import javax.xml.XMLConstants;
+import javax.xml.parsers.DocumentBuilder;
+import javax.xml.parsers.DocumentBuilderFactory;
+import javax.xml.parsers.ParserConfigurationException;
+import javax.xml.transform.OutputKeys;
+import javax.xml.transform.Transformer;
+import javax.xml.transform.TransformerException;
+import javax.xml.transform.TransformerFactory;
+import javax.xml.transform.dom.DOMSource;
+import javax.xml.transform.stream.StreamResult;
+import java.io.IOException;
+import java.io.StringReader;
+import java.io.StringWriter;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
+import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Secure, deterministic parser for one Surefire XML report uploaded with a TestRun (DEV-005).
+ *
+ * <p>Rejects (with {@link ReportRejectedException}) anything the upload contract cannot vouch for:
+ * a SHA-256 that does not match the uploaded bytes, non-relative paths, oversized payloads,
+ * DOCTYPE declarations or external entities, and documents that are not Surefire test suites.
+ * Malformed or empty uploads never become acceptance evidence; they are rejected before any
+ * persistence (see design.md "验收判定顺序" step 2).
+ */
+public final class SurefireParser {
+    /** Matches the server-side limit for the total uploaded report payload. */
+    public static final int MAX_REPORT_BYTES = 10 * 1024 * 1024;
+    public static final int MAX_TESTCASES_PER_REPORT = 100_000;
+
+    public enum Outcome {
+        PASS, FAILURE, ERROR, SKIPPED
+    }
+
+    /** One parsed testcase; {@code rawElement} preserves the original testcase XML verbatim. */
+    public record TestCase(String key, Outcome outcome, String rawElement) {
+    }
+
+    /** One parsed report; {@code suiteTimestamp} is the earliest parseable suite timestamp, or null. */
+    public record ParsedReport(String path, String reportHash, Instant suiteTimestamp,
+                               List<TestCase> testCases) {
+        public ParsedReport {
+            testCases = List.copyOf(testCases);
+        }
+    }
+
+    /** A rejected upload. The message never includes raw XML or credentials. */
+    public static final class ReportRejectedException extends RuntimeException {
+        private final String code;
+
+        public ReportRejectedException(String code, String message) {
+            super(message);
+            this.code = code;
+        }
+
+        public String code() {
+            return code;
+        }
+    }
+
+    /**
+     * Validates and parses one uploaded Surefire report.
+     *
+     * @throws ReportRejectedException when the path/hash/size/document are not acceptable
+     */
+    public ParsedReport parse(String path, String expectedSha256, String xml) {
+        if (path == null || xml == null || xml.isBlank()) {
+            throw new ReportRejectedException("REPORT_INVALID", "Report path and XML content are required");
+        }
+        String normalizedPath;
+        try {
+            normalizedPath = ContentHashes.relativePath(path);
+        } catch (IllegalArgumentException invalidPath) {
+            throw new ReportRejectedException("REPORT_PATH_INVALID",
+                    "Report path must be project-relative");
+        }
+        byte[] bytes = xml.getBytes(StandardCharsets.UTF_8);
+        if (bytes.length > MAX_REPORT_BYTES) {
+            throw new ReportRejectedException("REPORT_TOO_LARGE",
+                    "Report " + normalizedPath + " exceeds the per-report size limit");
+        }
+        String actualHash = ContentHashes.sha256(bytes);
+        if (expectedSha256 == null || !actualHash.equals(expectedSha256)) {
+            throw new ReportRejectedException("REPORT_HASH_MISMATCH",
+                    "Report " + normalizedPath + " SHA-256 does not match the uploaded content");
+        }
+
+        Document document;
+        try {
+            document = newDocumentBuilder().parse(new InputSource(new StringReader(xml)));
+        } catch (SAXParseException malformed) {
+            throw new ReportRejectedException("REPORT_INVALID",
+                    "Report " + normalizedPath + " is not well-formed XML:" + lineColumn(malformed));
+        } catch (SAXException | IOException | ParserConfigurationException invalid) {
+            throw new ReportRejectedException("REPORT_INVALID",
+                    "Report " + normalizedPath + " could not be parsed");
+        }
+
+        Element root = document.getDocumentElement();
+        if (root == null) {
+            throw new ReportRejectedException("REPORT_INVALID",
+                    "Report " + normalizedPath + " has no document element");
+        }
+        List<Element> suites;
+        switch (root.getTagName()) {
+            case "testsuite" -> suites = List.of(root);
+            case "testsuites" -> suites = childElements(root, "testsuite");
+            default -> throw new ReportRejectedException("REPORT_INVALID",
+                    "Report " + normalizedPath + " is not a Surefire testsuite document");
+        }
+
+        List<TestCase> testCases = new ArrayList<>();
+        Instant earliestTimestamp = null;
+        for (Element suite : suites) {
+            Instant timestamp = parseTimestamp(suite.getAttribute("timestamp"));
+            if (timestamp != null && (earliestTimestamp == null || timestamp.isBefore(earliestTimestamp))) {
+                earliestTimestamp = timestamp;
+            }
+            String suiteName = suite.getAttribute("name");
+            for (Element testCase : childElements(suite, "testcase")) {
+                String name = testCase.getAttribute("name");
+                String classname = testCase.getAttribute("classname");
+                if (name.isBlank() || (classname.isBlank() && suiteName.isBlank())) {
+                    throw new ReportRejectedException("REPORT_INVALID",
+                            "Report " + normalizedPath + " contains a testcase without name/classname");
+                }
+                String prefix = classname.isBlank() ? suiteName : classname;
+                String key = prefix + "#" + name;
+                testCases.add(new TestCase(key, outcomeOf(testCase), serialize(testCase)));
+                if (testCases.size() > MAX_TESTCASES_PER_REPORT) {
+                    throw new ReportRejectedException("REPORT_INVALID",
+                            "Report " + normalizedPath + " contains too many testcases");
+                }
+            }
+        }
+        return new ParsedReport(normalizedPath, actualHash, earliestTimestamp, testCases);
+    }
+
+    private static DocumentBuilder newDocumentBuilder() throws ParserConfigurationException {
+        DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+        factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
+        factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+        factory.setFeature("http://xml.org/sax/features/external-general-entities", false);
+        factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+        factory.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
+        factory.setXIncludeAware(false);
+        factory.setExpandEntityReferences(false);
+        factory.setNamespaceAware(false);
+        factory.setValidating(false);
+        DocumentBuilder builder = factory.newDocumentBuilder();
+        builder.setEntityResolver((publicId, systemId) -> new InputSource(new StringReader("")));
+        builder.setErrorHandler(new ErrorHandler() {
+            @Override
+            public void warning(SAXParseException exception) {
+                // ignore: warnings never change the deterministic result
+            }
+
+            @Override
+            public void error(SAXParseException exception) throws SAXException {
+                throw exception;
+            }
+
+            @Override
+            public void fatalError(SAXParseException exception) throws SAXException {
+                throw exception;
+            }
+        });
+        return builder;
+    }
+
+    private static List<Element> childElements(Element parent, String tagName) {
+        List<Element> matches = new ArrayList<>();
+        NodeList children = parent.getChildNodes();
+        for (int i = 0; i < children.getLength(); i++) {
+            Node child = children.item(i);
+            if (child instanceof Element element && tagName.equals(element.getTagName())) {
+                matches.add(element);
+            }
+        }
+        return matches;
+    }
+
+    private static Outcome outcomeOf(Element testCase) {
+        if (!childElements(testCase, "failure").isEmpty()) {
+            return Outcome.FAILURE;
+        }
+        if (!childElements(testCase, "error").isEmpty()) {
+            return Outcome.ERROR;
+        }
+        if (!childElements(testCase, "skipped").isEmpty()) {
+            return Outcome.SKIPPED;
+        }
+        return Outcome.PASS;
+    }
+
+    private static String serialize(Element element) {
+        try {
+            Transformer transformer = TransformerFactory.newInstance().newTransformer();
+            transformer.setOutputProperty(OutputKeys.OMIT_XML_DECLARATION, "yes");
+            transformer.setOutputProperty(OutputKeys.INDENT, "no");
+            StringWriter writer = new StringWriter();
+            transformer.transform(new DOMSource(element), new StreamResult(writer));
+            return writer.toString();
+        } catch (TransformerException unavailable) {
+            // Serialization is for display/traceability only; never fail the deterministic run for it.
+            return "<testcase name=\"" + element.getAttribute("name") + "\" classname=\""
+                    + element.getAttribute("classname") + "\"/>";
+        }
+    }
+
+    private static Instant parseTimestamp(String raw) {
+        String value = raw == null ? "" : raw.trim();
+        if (value.isEmpty()) {
+            return null;
+        }
+        try {
+            return LocalDateTime.parse(value).atZone(ZoneId.systemDefault()).toInstant();
+        } catch (DateTimeParseException ignored) {
+            // try other ISO shapes below
+        }
+        try {
+            return Instant.parse(value);
+        } catch (DateTimeParseException ignored) {
+            // try offset form below
+        }
+        try {
+            return OffsetDateTime.parse(value).toInstant();
+        } catch (DateTimeParseException ignored) {
+            return null;
+        }
+    }
+
+    private static String lineColumn(SAXParseException exception) {
+        if (exception.getLineNumber() <= 0) {
+            return "";
+        }
+        return " (line " + exception.getLineNumber() + ", column " + exception.getColumnNumber() + ")";
+    }
+}

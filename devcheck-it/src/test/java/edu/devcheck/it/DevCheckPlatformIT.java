@@ -37,7 +37,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *   <li>Health live &amp; ready endpoints (REAL mode, never FIXTURE, plus 503 DOWN when DB unreachable)</li>
  *   <li>Project CRUD, 404 NOT_FOUND, and strict OpenAPI JSON validation (400 INVALID_INPUT on extra fields)</li>
  *   <li>AC-03 &amp; AC-04: versioned AC history, immutable source snapshots, conflict checks, and mappings</li>
- *   <li>M1 default production guard: 503 NOT_IMPLEMENTED for unregistered DRAFT / CHANGE / RUNS handlers</li>
+ *   <li>M1 production guard per processor: 503 NOT_IMPLEMENTED for unregistered DRAFT / CHANGE handlers;
+ *       DEV-005 run evaluation is registered by default and its 503 guard is verified on the isolated
+ *       deployment (devcheck.run.disabled) during the restart check</li>
  *   <li>AC-18: bounded async job lifecycle, concurrent execution, and timeout isolation</li>
  *   <li>AC-19: idempotency (same request deduplication vs different payload 409) &amp; short-tx atomic rollback</li>
  *   <li>AC-17: full WildFly server restart persistence against PostgreSQL</li>
@@ -398,7 +400,7 @@ class DevCheckPlatformIT {
 
     @Test
     @Order(4)
-    void m1DefaultProductionModeRejectsUnimplementedHandlersAndQueriesRealDb() {
+    void m1DefaultProductionModeRejectsUnimplementedHandlersAndQueriesRealDb() throws Exception {
         // 1. POST /draft-jobs in default production mode -> 503 NOT_IMPLEMENTED
         String draftJobsPath = "/api/projects/" + projectId + "/draft-jobs";
         String draftJobsTpl = "/api/projects/{projectId}/draft-jobs";
@@ -427,12 +429,13 @@ class DevCheckPlatformIT {
                 sampleChangeJobPayload(BASELINE_SHA_1, "tree-prod-1", "prod-change-" + runTag), 503);
         assertEquals("NOT_IMPLEMENTED", changeUnimpl.path("code").asText());
 
-        // 3. POST /runs in default production mode -> 503 NOT_IMPLEMENTED (never fake VERIFIED!)
+        // 3. POST /runs: DEV-005 registers the deterministic evaluator in default production mode.
+        // A tampered report hash is rejected as an upload error - residual XML can never fake VERIFIED.
         String runsPath = "/api/projects/" + projectId + "/runs";
         String runsTpl = "/api/projects/{projectId}/runs";
-        JsonNode runsUnimpl = http.postJson(runsPath, runsTpl,
-                sampleTestRunPayload("run-prod-" + runTag, snapshotIdV2, "AC-PRICE-01", 2), 503);
-        assertEquals("NOT_IMPLEMENTED", runsUnimpl.path("code").asText());
+        JsonNode tamperedRun = http.postJson(runsPath, runsTpl,
+                sampleTestRunPayload("run-prod-" + runTag, snapshotIdV2, "AC-PRICE-01", 2), 400);
+        assertEquals("INVALID_INPUT", tamperedRun.path("code").asText());
 
         // 4. GET /acceptance-reports and GET /change-reports query real PostgreSQL (empty array, never fixture)
         JsonNode accReports = http.get(
@@ -446,6 +449,27 @@ class DevCheckPlatformIT {
                 "/api/projects/{projectId}/change-reports",
                 200);
         assertEquals(0, changeReports.size());
+
+        // 5. A hash-consistent upload is evaluated deterministically over real PostgreSQL. Mapping v2
+        // requires both rejectsNegative AND enforcesCap; this run only carries rejectsNegative, so the
+        // committed verdict must be NEEDS_EVIDENCE with MISSING_TEST - never a fake VERIFIED.
+        String prodRunId = "run-prod-eval-" + runTag;
+        JsonNode prodRun = http.postJson(runsPath, runsTpl,
+                realTestRunPayload(prodRunId, snapshotIdV2, "AC-PRICE-01", 2), 201);
+        assertEquals(1, prodRun.size());
+        assertEquals("NEEDS_EVIDENCE", prodRun.get(0).path("status").asText());
+        assertTrue(prodRun.get(0).path("reasonCodes").toString().contains("MISSING_TEST"));
+        assertFalse(prodRun.get(0).path("evidenceIds").isEmpty());
+        assertTrue(prodRun.get(0).path("explanation").asText().contains("确定性判定"));
+
+        JsonNode storedProdRun = http.get(
+                "/api/projects/" + projectId + "/acceptance-reports?runId=" + prodRunId,
+                "/api/projects/{projectId}/acceptance-reports",
+                200);
+        assertEquals(1, storedProdRun.size());
+        assertEquals("NEEDS_EVIDENCE", storedProdRun.get(0).path("status").asText());
+        // One report-level evidence row plus one exact-key row for the parsed testcase.
+        assertEquals(2, db.countRows("SELECT COUNT(*) FROM test_evidences WHERE run_id = ?", prodRunId));
     }
 
     @Test
@@ -714,14 +738,16 @@ class DevCheckPlatformIT {
 
     @Test
     @Order(7)
-    void ac17ServerRestartPreservesAllVersionedHistorySnapshotsMappingsAndJobs() {
+    void ac17ServerRestartPreservesAllVersionedHistorySnapshotsMappingsAndJobs() throws Exception {
         assertNotNull(projectId);
         assertNotNull(persistedDraftJobId);
         assertNotNull(persistedChangeJobId);
 
         // Completely stop WildFly 35 and boot a fresh WildFly JVM in default production mode
         // against the same PostgreSQL 16 instance.
-        harness.restartWildFly(Map.of("devcheck.draft.disabled","true"));
+        harness.restartWildFly(Map.of(
+                "devcheck.draft.disabled", "true",
+                "devcheck.run.disabled", "true"));
 
         // Confirm fresh production JVM is live & ready, and test handlers are no longer active (503 guard restored)
         JsonNode ready = http.get("/api/health/ready", "/api/health/ready", 200);
@@ -739,6 +765,24 @@ class DevCheckPlatformIT {
                 ),
                 503);
         assertEquals("NOT_IMPLEMENTED", guardRestored.path("code").asText());
+
+        // DEV-005: the per-processor 503 guard applies to an isolated deployment without the
+        // deterministic run evaluator; committed verdicts from earlier runs stay queryable.
+        JsonNode runGuardRestored = http.postJson(
+                "/api/projects/" + projectId + "/runs",
+                "/api/projects/{projectId}/runs",
+                realTestRunPayload("post-restart-run-" + runTag, snapshotIdV2, "AC-PRICE-01", 2),
+                503);
+        assertEquals("NOT_IMPLEMENTED", runGuardRestored.path("code").asText());
+
+        JsonNode persistedEvalRun = http.get(
+                "/api/projects/" + projectId + "/acceptance-reports?runId=run-prod-eval-" + runTag,
+                "/api/projects/{projectId}/acceptance-reports",
+                200);
+        assertEquals(1, persistedEvalRun.size());
+        assertEquals("NEEDS_EVIDENCE", persistedEvalRun.get(0).path("status").asText());
+        assertEquals(2, db.countRows("SELECT COUNT(*) FROM test_evidences WHERE run_id = ?",
+                "run-prod-eval-" + runTag));
 
         // 1. Read back project state
         JsonNode projectState = http.get("/api/projects/" + projectId, "/api/projects/{projectId}", 200);
@@ -875,6 +919,37 @@ class DevCheckPlatformIT {
                         "text", "package demo; public record Price(int cents) {}"
                 ))
         );
+    }
+
+    private static String priceTestXml() {
+        return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                + "<testsuite name=\"demo.PriceTest\" tests=\"1\">"
+                + "<testcase name=\"rejectsNegative\" classname=\"demo.PriceTest\"/></testsuite>";
+    }
+
+    /** A hash-consistent TestRun upload that the deterministic evaluator (DEV-005) accepts. */
+    private static Map<String, Object> realTestRunPayload(String runId, String snapshotId,
+                                                          String acId, int revision) {
+        String xml = priceTestXml();
+        Map<String, Object> body = new java.util.LinkedHashMap<>();
+        body.put("runId", runId);
+        body.put("startedAt", "2026-12-11T00:00:00Z");
+        body.put("endedAt", "2026-12-11T00:00:05Z");
+        body.put("snapshotId", snapshotId);
+        body.put("testSuiteHash", SHA_V2);
+        body.put("sourceHashBefore", SHA_V2);
+        body.put("sourceHashAfter", SHA_V2);
+        body.put("testHashBefore", SHA_V2);
+        body.put("testHashAfter", SHA_V2);
+        body.put("complete", true);
+        body.put("exitCode", 0);
+        body.put("runStatus", "FINISHED");
+        body.put("criteria", List.of(Map.of("acId", acId, "revision", revision)));
+        body.put("reports", List.of(Map.of(
+                "path", "target/surefire-reports/TEST-demo.PriceTest.xml",
+                "sha256", edu.devcheck.contracts.ContentHashes.utf8(xml),
+                "xml", xml)));
+        return body;
     }
 
     private static Map<String, Object> sampleTestRunPayload(String runId,

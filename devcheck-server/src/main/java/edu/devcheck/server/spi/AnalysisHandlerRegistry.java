@@ -46,6 +46,10 @@ public class AnalysisHandlerRegistry {
     public void initialize() {
         if (ServerConfig.testHandlersEnabled()) {
             enableScriptedTestHandlers();
+        } else if (!ServerConfig.runHandlerDisabled()) {
+            // DEV-005: deterministic run evaluation is part of the production deployment.
+            // Only an explicitly isolated deployment (devcheck.run.disabled) keeps the 503 guard.
+            registerRunEvaluationHandler(new CoreRunEvaluationAdapter());
         }
     }
 

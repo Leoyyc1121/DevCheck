@@ -256,8 +256,13 @@ class WorkbenchIT {
             Files.writeString(ARTIFACTS.resolve(Path.of(report.path()).getFileName()),report.xml());
         click("upload"); answer(true); waitIdle();
         if (REAL) {
-            assertTrue(text("notice").contains("NOT_IMPLEMENTED"),text("notice"));
-            shot("upload-unavailable");
+            // DEV-005: the real backend re-evaluates the uploaded run deterministically. Mapping v2
+            // requires ZeroTest#acceptsZero AND PriceTest#rejectsNegative; this REAL run only
+            // produced ZeroTest, so the committed verdict is NEEDS_EVIDENCE (never a fake VERIFIED).
+            assertTrue(text("notice").contains("已返回本次报告"),text("notice"));
+            assertTrue(fx(()->find("results").lookupAll(".label").stream().map(v->((Label)v).getText())
+                    .anyMatch(t->t.contains("NEEDS_EVIDENCE"))),text("notice"));
+            shot("upload-evaluated");
             var api=new Api(8080,false);
             var list=api.projects();
             var saved=api.load(list.get(list.size()-1).path("projectId").asText());
@@ -266,7 +271,7 @@ class WorkbenchIT {
             assertEquals(saved.hash(),result.run().sourceHashBefore());
             assertEquals(2,api.get(saved.base()+"/mappings/history?acId=AC-PRICE-01&revision=2").size());
             assertEquals(1,api.get(saved.base()+"/criteria/AC-PRICE-01?revision=1").path("revision").asInt());
-            System.out.println("REAL revision=2, mapping=2, history=2, sourceHash matched, run handler unavailable");
+            System.out.println("REAL revision=2, mapping=2, history=2, sourceHash matched, run evaluated deterministically");
         } else {
             int n=0;
             for (String status:List.of("VERIFIED","FAILED","NEEDS_EVIDENCE")) {

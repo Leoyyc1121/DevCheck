@@ -197,7 +197,7 @@ class BoundedJobAndAtomicRollbackTest {
                         List.of(new SuggestionDto("Run mvn test", List.of("src-1"))),
                         "test-model");
             });
-            stack.handlerRegistry.enableScriptedTestHandlers(); // registers RunEvaluationHandler too
+            stack.handlerRegistry.enableScriptedTestHandlers(); // fills scripted handlers not set above; run evaluation stays deterministic (DEV-005)
 
             // Draft job idempotency
             DraftJobDto draftReq = new DraftJobDto(fixture.snapshotId(), "AC-01", 1, "idem-draft-1");
@@ -251,14 +251,19 @@ class BoundedJobAndAtomicRollbackTest {
                     () -> stack.jobCoordinator.submitChangeJob(fixture.projectId(), conflictingChangeReq, Map.of()));
             assertEquals(409, changeConflict.httpStatus());
 
-            // TestRun idempotency & conflict
+            // TestRun idempotency & conflict (DEV-005: the deterministic evaluator is the default
+            // run handler, so the uploaded report must be a real, hash-consistent Surefire document).
             stack.projectRepository.saveMapping(fixture.projectId(),
                     new MappingDto("AC-01", 1, List.of("demo.PriceTest#ok"), "reviewer-1"));
+            String runXml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                    + "<testsuite name=\"demo.PriceTest\" tests=\"1\">"
+                    + "<testcase name=\"ok\" classname=\"demo.PriceTest\"/></testsuite>";
+            String runXmlHash = edu.devcheck.contracts.ContentHashes.utf8(runXml);
             TestRunDto runReq = new TestRunDto(
                     "run-idem-1", fixture.snapshotId(), SHA_A, SHA_A, SHA_A, SHA_A, SHA_A,
                     true, 0, "FINISHED",
                     List.of(new CriterionRefDto("AC-01", 1)),
-                    List.of(new ReportFileDto("target/surefire-reports/TEST-Price.xml", SHA_A, "<testsuite/>")));
+                    List.of(new ReportFileDto("target/surefire-reports/TEST-Price.xml", runXmlHash, runXml)));
             List<AcceptanceReportDto> reports1 = stack.testRunRepository.submitRun(fixture.projectId(), runReq);
             List<AcceptanceReportDto> reports2 = stack.testRunRepository.submitRun(fixture.projectId(), runReq);
             assertEquals(1, reports1.size());
@@ -269,7 +274,7 @@ class BoundedJobAndAtomicRollbackTest {
                     "run-idem-1", fixture.snapshotId(), SHA_A, SHA_A, SHA_A, SHA_A, SHA_A,
                     true, 1, "FINISHED",
                     List.of(new CriterionRefDto("AC-01", 1)),
-                    List.of(new ReportFileDto("target/surefire-reports/TEST-Price.xml", SHA_A, "<testsuite/>")));
+                    List.of(new ReportFileDto("target/surefire-reports/TEST-Price.xml", runXmlHash, runXml)));
             DevCheckApiException runConflict = assertThrows(DevCheckApiException.class,
                     () -> stack.testRunRepository.submitRun(fixture.projectId(), conflictingRun));
             assertEquals(409, runConflict.httpStatus());

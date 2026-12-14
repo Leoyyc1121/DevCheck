@@ -302,24 +302,16 @@ class VersionedStorageAndRestContractTest {
             assertEquals(503, change503.getStatus());
             assertEquals("NOT_IMPLEMENTED", parseAndValidate(change503, "Error").path("code").asText());
 
-            Response run503 = invoke(() -> stack.projectResource.submitRun(projectId, """
-                    {
-                      "runId": "run-prod-1",
-                      "snapshotId": "%1$s",
-                      "testSuiteHash": "%2$s",
-                      "sourceHashBefore": "%2$s",
-                      "sourceHashAfter": "%2$s",
-                      "testHashBefore": "%2$s",
-                      "testHashAfter": "%2$s",
-                      "complete": true,
-                      "exitCode": 0,
-                      "runStatus": "FINISHED",
-                      "criteria": [{"acId": "AC-PRICE-01", "revision": 2}],
-                      "reports": [{"path": "target/surefire-reports/TEST-Price.xml", "sha256": "%2$s", "xml": "<testsuite/>"}]
-                    }
-                    """.formatted(snap2Id, SHA_B)));
-            assertEquals(503, run503.getStatus());
-            assertEquals("NOT_IMPLEMENTED", parseAndValidate(run503, "Error").path("code").asText());
+            // DEV-005: this default production deployment carries the deterministic run evaluator.
+            // A tampered report hash is an upload error and must not produce any verdict.
+            String runXml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                    + "<testsuite name=\"demo.PriceTest\" tests=\"1\">"
+                    + "<testcase name=\"rejectsNegative\" classname=\"demo.PriceTest\"/></testsuite>";
+            String runXmlHash = edu.devcheck.contracts.ContentHashes.utf8(runXml);
+            Response tamperedRun = invoke(() -> stack.projectResource.submitRun(projectId,
+                    testRunJson("run-prod-tampered", snap2Id, "AC-PRICE-01", 2, SHA_B, runXml)));
+            assertEquals(400, tamperedRun.getStatus());
+            assertEquals("INVALID_INPUT", parseAndValidate(tamperedRun, "Error").path("code").asText());
 
             // GET /acceptance-reports and GET /change-reports query real DB (empty list, never fake fixture!)
             Response accReports = invoke(() -> stack.projectResource.getAcceptanceReports(projectId, null, null, null, null));
@@ -329,6 +321,21 @@ class VersionedStorageAndRestContractTest {
             Response chgReports = invoke(() -> stack.projectResource.getChangeReports(projectId, null, null));
             assertEquals(200, chgReports.getStatus());
             assertEquals("[]", chgReports.getEntity());
+
+            // A hash-consistent run for AC-PRICE-01 rev2 (no current mapping) is evaluated
+            // deterministically: NO_MAPPING => NEEDS_EVIDENCE, and the report becomes queryable.
+            Response evaluatedRun = invoke(() -> stack.projectResource.submitRun(projectId,
+                    testRunJson("run-prod-1", snap2Id, "AC-PRICE-01", 2, runXmlHash, runXml)));
+            assertEquals(201, evaluatedRun.getStatus());
+            JsonNode evaluatedReports = DevCheckJson.readTreeStrict((String) evaluatedRun.getEntity());
+            OpenApiSchemaValidator.validateArrayOf(evaluatedReports, "AcceptanceReport");
+            assertEquals(1, evaluatedReports.size());
+            assertEquals("NEEDS_EVIDENCE", evaluatedReports.get(0).path("status").asText());
+            assertTrue(evaluatedReports.get(0).path("reasonCodes").toString().contains("NO_MAPPING"));
+
+            Response accReportsAfter = invoke(() -> stack.projectResource.getAcceptanceReports(projectId, null, null, null, null));
+            assertEquals(200, accReportsAfter.getStatus());
+            assertEquals(1, DevCheckJson.readTreeStrict((String) accReportsAfter.getEntity()).size());
         }
 
         // AC-17: Restart server stack against the same database URL (re-running V1__init_schema.sql idempotently)
@@ -354,6 +361,63 @@ class VersionedStorageAndRestContractTest {
             Response rev1Map = invoke(() -> restarted.projectResource.getMappings(projectId, "AC-PRICE-01", "1"));
             assertEquals(1, DevCheckJson.readTreeStrict((String) rev1Map.getEntity()).size());
         }
+    }
+
+    @Test
+    void isolatedDeploymentWithoutTheRunHandlerKeeps503NotImplementedPerProcessor() throws Exception {
+        System.setProperty("devcheck.run.disabled", "enabled");
+        try (TestServerStack stack = TestServerStack.create("run_isolated_" + UUID.randomUUID())) {
+            Response createProj = invoke(
+                    () -> stack.projectResource.createProject("{\"name\":\"Isolated Run Guard\"}"));
+            assertEquals(201, createProj.getStatus());
+            String projectId = parseAndValidate(createProj, "Project").path("projectId").asText();
+
+            Response savedCriterion = invoke(() -> stack.projectResource.saveCriterion(projectId, """
+                    {"acId":"AC-1","text":"price not negative","expectedRevision":0,"selectedPaths":[]}
+                    """));
+            assertEquals(201, savedCriterion.getStatus());
+
+            Response snap = invoke(() -> stack.projectResource.createSnapshot(projectId, """
+                    {"manifest":[{"path":"src/main/java/demo/Price.java","sha256":"%s"}],"chunks":[]}
+                    """.formatted(SHA_A), null));
+            assertEquals(201, snap.getStatus());
+            String snapshotId = parseAndValidate(snap, "Snapshot").path("snapshotId").asText();
+
+            String xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+                    + "<testsuite name=\"demo.PriceTest\" tests=\"1\">"
+                    + "<testcase name=\"rejectsNegative\" classname=\"demo.PriceTest\"/></testsuite>";
+            Response runUnimpl = invoke(() -> stack.projectResource.submitRun(projectId,
+                    testRunJson("run-isolated-1", snapshotId, "AC-1", 1,
+                            edu.devcheck.contracts.ContentHashes.utf8(xml), xml)));
+            assertEquals(503, runUnimpl.getStatus());
+            assertEquals("NOT_IMPLEMENTED", parseAndValidate(runUnimpl, "Error").path("code").asText());
+
+            Response accReports = invoke(
+                    () -> stack.projectResource.getAcceptanceReports(projectId, null, null, null, null));
+            assertEquals(200, accReports.getStatus());
+            assertEquals("[]", accReports.getEntity());
+        } finally {
+            System.clearProperty("devcheck.run.disabled");
+        }
+    }
+
+    private static String testRunJson(String runId, String snapshotId, String acId, int revision,
+                                      String reportSha256, String reportXml) {
+        java.util.LinkedHashMap<String, Object> run = new java.util.LinkedHashMap<>();
+        run.put("runId", runId);
+        run.put("snapshotId", snapshotId);
+        run.put("testSuiteHash", SHA_A);
+        run.put("sourceHashBefore", SHA_A);
+        run.put("sourceHashAfter", SHA_A);
+        run.put("testHashBefore", SHA_A);
+        run.put("testHashAfter", SHA_A);
+        run.put("complete", true);
+        run.put("exitCode", 0);
+        run.put("runStatus", "FINISHED");
+        run.put("criteria", List.of(Map.of("acId", acId, "revision", revision)));
+        run.put("reports", List.of(Map.of("path", "target/surefire-reports/TEST-Price.xml",
+                "sha256", reportSha256, "xml", reportXml)));
+        return DevCheckJson.toJson(run);
     }
 
     private static Response invoke(Supplier<Response> call) {
