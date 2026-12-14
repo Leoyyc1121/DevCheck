@@ -6,6 +6,7 @@ import edu.devcheck.ai.ModelTasks;
 import edu.devcheck.server.dto.ApiDtos.ChangeFactDto;
 import edu.devcheck.server.dto.ApiDtos.ChangeJobDto;
 import edu.devcheck.server.dto.ApiDtos.SuggestionDto;
+import edu.devcheck.server.dto.ApiDtos.SourceChunkDto;
 import edu.devcheck.server.support.DevCheckApiException;
 import edu.devcheck.server.support.ServerConfig;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -40,15 +41,48 @@ public class ChangeAnalysis implements ChangeJobHandler {
         return !"SKIPPED".equals(c.type()) && !"NO_NET_CHANGE".equals(c.type());
     }
 
+    private static SourceChunkDto source(Map<String,SourceChunkDto> byId,String id) {
+        var chunk=byId.get(id);
+        if (chunk==null) throw DevCheckApiException.invalidInput("Change references an unknown source");
+        return chunk;
+    }
+
+    private static void verifyChangeSource(ChangeFactDto change,SourceChunkDto chunk) {
+        boolean rename="RENAMED".equals(change.type());
+        String side=chunk.side();
+        boolean samePath=chunk.path().equals(change.path());
+        boolean oldPath=rename && chunk.path().equals(change.oldPath());
+        // Legacy chunks carry no side. Do not infer one from the current tree.
+        boolean valid=side==null ? samePath || oldPath : switch (side) {
+            case "BASELINE" -> !"ADDED".equals(change.type()) && (rename ? oldPath : samePath);
+            case "WORKTREE" -> !"DELETED".equals(change.type()) && samePath;
+            default -> false;
+        };
+        if (!valid) throw DevCheckApiException.invalidInput("Change source path or side mismatch");
+    }
+
     public static void validate(ChangeJobDto request) {
+        Map<String,SourceChunkDto> byId=new HashMap<>();
+        for (var chunk:request.sources()) {
+            if (byId.putIfAbsent(chunk.sourceId(),chunk)!=null)
+                throw DevCheckApiException.invalidInput("Duplicate change source ID");
+        }
         Set<String> ids = new HashSet<>(), activeIds = new HashSet<>(), impacts = new HashSet<>();
         for (var change : request.changes()) {
             if (!ids.add(change.changeId()) || ("SKIPPED".equals(change.type()) != (change.skipReason() != null))) {
                 throw DevCheckApiException.invalidInput("Invalid change ID or skip reason");
             }
             if (active(change)) activeIds.add(change.changeId());
+            for (String ref:change.sourceRefs()) verifyChangeSource(change,source(byId,ref));
         }
         for (var impact : request.impacts()) {
+            for (String ref:impact.sourceRefs()) {
+                var chunk=source(byId,ref);
+                // A 0.2 impact may cite the triggering change. A 0.3 edge cites its dependent.
+                if (impact.changeIds()!=null && (!impact.path().equals(chunk.path())
+                        || "BASELINE".equals(chunk.side())))
+                    throw DevCheckApiException.invalidInput("Impact source path or side mismatch");
+            }
             if (!impacts.add(impact.impactId()) || (impact.changeIds() != null &&
                     (!activeIds.containsAll(impact.changeIds()) || impact.changeIds().isEmpty()
                             || new HashSet<>(impact.changeIds()).size() != impact.changeIds().size()))) {

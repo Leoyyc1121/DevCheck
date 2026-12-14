@@ -75,4 +75,14 @@ class ChangeAdviceTest {
         var offline = new ModelTasks((a,b,c) -> { throw new java.io.IOException("provider details"); });
         assertEquals("MODEL_UNAVAILABLE", offline.advise(input("A"), deadline).unavailableReason());
     }
+
+    @Test void rejectsFalseSuccessAndUnrelatedFileEvenWithValidIds() throws Exception {
+        for (String claim:List.of("All tests are passing.", "All checks have run successfully.",
+                "所有测试均通过。", "本轮已全部验证成功。", "Investigate unrelated/Invented.java.")) {
+            var result=model(VALID.replace("A may affect B.",claim));
+            assertEquals("INVALID_SUGGESTION",result.unavailableReason(),claim);
+            assertTrue(result.checks().isEmpty());
+        }
+        assertNull(model(VALID.replace("A may affect B.","The rename in A.java may affect B.java.")).unavailableReason());
+    }
 }

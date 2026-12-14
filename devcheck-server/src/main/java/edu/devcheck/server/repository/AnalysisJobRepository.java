@@ -29,9 +29,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 
 import java.time.Instant;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 import java.util.Optional;
 
 /**
@@ -169,16 +167,6 @@ public class AnalysisJobRepository {
             }
 
             edu.devcheck.server.spi.ChangeAnalysis.validate(request);
-            Set<String> sources = new HashSet<>();
-            for (var source : request.sources()) {
-                if (!sources.add(source.sourceId())) {
-                    throw DevCheckApiException.invalidInput("Duplicate change source ID");
-                }
-            }
-            if (request.changes().stream().anyMatch(change -> !sources.containsAll(change.sourceRefs()))
-                    || request.impacts().stream().anyMatch(impact -> !sources.containsAll(impact.sourceRefs()))) {
-                throw DevCheckApiException.invalidInput("Change references an unknown source");
-            }
             List<CriterionDto> criteria = request.criteria().stream()
                     .map(ref -> ProjectRepository.findCriterionExactInTx(em, projectId, ref.acId(), ref.revision())
                             .map(ProjectRepository::toCriterionDto)

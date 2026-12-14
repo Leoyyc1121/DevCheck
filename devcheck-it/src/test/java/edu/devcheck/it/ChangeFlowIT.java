@@ -89,6 +89,19 @@ class ChangeFlowIT {
                 invalid=request.deepCopy();
                 ((ObjectNode)invalid.at("/changes/1")).withArray("sourceRefs").add("unknown-source");
                 http.postJson(url,schema,invalid,CONSENT,400);
+                invalid=request.deepCopy();
+                ((ObjectNode)invalid.at("/changes/1")).putArray("sourceRefs")
+                        .add(request.at("/changes/2/sourceRefs/0").asText());
+                http.postJson(url,schema,invalid,CONSENT,400);
+                invalid=request.deepCopy();
+                ((ObjectNode)invalid.at("/impacts/0")).putArray("sourceRefs")
+                        .add(request.at("/impacts/1/sourceRefs/0").asText());
+                http.postJson(url,schema,invalid,CONSENT,400);
+                invalid=request.deepCopy();
+                for (var source:invalid.path("sources"))
+                    if (source.path("sourceId").equals(invalid.at("/changes/1/sourceRefs/0")))
+                        ((ObjectNode)source).put("side","WORKTREE");
+                http.postJson(url,schema,invalid,CONSENT,400);
                 assertEquals(0,count.get());
 
                 var change=request.at("/changes/2");
