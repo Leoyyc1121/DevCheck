@@ -407,8 +407,9 @@ class VersionedStorageAndRestContractTest {
         run.put("runId", runId);
         run.put("snapshotId", snapshotId);
         run.put("testSuiteHash", SHA_A);
-        run.put("sourceHashBefore", SHA_A);
-        run.put("sourceHashAfter", SHA_A);
+        String source = edu.devcheck.contracts.ContentHashes.manifest(Map.of("src/main/java/demo/Price.java", SHA_B));
+        run.put("sourceHashBefore", source);
+        run.put("sourceHashAfter", source);
         run.put("testHashBefore", SHA_A);
         run.put("testHashAfter", SHA_A);
         run.put("complete", true);

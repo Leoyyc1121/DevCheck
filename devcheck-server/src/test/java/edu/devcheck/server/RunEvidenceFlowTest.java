@@ -31,6 +31,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class RunEvidenceFlowTest {
     private static final String HASH = "a".repeat(64);
+    private static final String SOURCE = ContentHashes.manifest(
+            java.util.Map.of("src/main/java/demo/Price.java", HASH));
 
     // ------------------------------------------------------------------ fixtures
 
@@ -67,7 +69,7 @@ class RunEvidenceFlowTest {
     private static TestRunDto run(String runId, String snapshotId, int exitCode, boolean complete,
                                   List<CriterionRefDto> refs, Instant startedAt, Instant endedAt,
                                   List<ReportFileDto> reports) {
-        return new TestRunDto(runId, snapshotId, HASH, HASH, HASH, HASH, HASH,
+        return new TestRunDto(runId, snapshotId, HASH, SOURCE, SOURCE, HASH, HASH,
                 complete, exitCode, complete ? "FINISHED" : "INCOMPLETE",
                 refs, reports, startedAt, endedAt);
     }
@@ -78,6 +80,83 @@ class RunEvidenceFlowTest {
 
     private static List<CriterionRefDto> refs(String... acIds) {
         return java.util.Arrays.stream(acIds).map(acId -> new CriterionRefDto(acId, 1)).toList();
+    }
+
+    @Test
+    void matchingBeforeAfterCannotDisguiseAnUnrelatedSourceManifest() {
+        try (var stack = TestServerStack.create("manifest_" + UUID.randomUUID())) {
+            var seed = seedProject(stack);
+            var forged = new TestRunDto("wrong-source", seed.snapshotId(), HASH, HASH, HASH, HASH, HASH,
+                    true, 0, "FINISHED", refs("AC-PASS"), List.of(report(
+                    "target/surefire-reports/TEST-P.xml", reportXml(null,pass("ok")))));
+            assertEquals(409, assertThrows(DevCheckApiException.class, () ->
+                    stack.testRunRepository.submitRun(seed.projectId(), forged)).httpStatus());
+            assertTrue(stack.testRunRepository.findRunById("wrong-source").isEmpty());
+        }
+    }
+
+    @Test
+    void historyReplaysButNewSubmissionsRequireCurrentCriterionAndSnapshot() {
+        try (var stack = TestServerStack.create("version_" + UUID.randomUUID())) {
+            var seed = seedProject(stack);
+            var project = seed.projectId();
+            var reports = List.of(report("target/surefire-reports/TEST-P.xml",reportXml(null,pass("ok"))));
+            var original = run("saved",seed.snapshotId(),0,true,refs("AC-PASS"),null,null,reports);
+            var saved = stack.testRunRepository.submitRun(project,original);
+            stack.projectRepository.saveCriterion(project,new CriterionInputDto("AC-PASS","new",1,List.of()));
+            assertEquals(409,assertThrows(DevCheckApiException.class, () -> stack.testRunRepository.submitRun(
+                    project,run("old-ac",seed.snapshotId(),0,true,refs("AC-PASS"),null,null,reports))).httpStatus());
+            stack.projectRepository.createSnapshot(project,new SnapshotInputDto(
+                    List.of(new SourceFileDto("src/main/java/demo/Price.java","b".repeat(64))),List.of()),null);
+            assertEquals(409,assertThrows(DevCheckApiException.class, () -> stack.testRunRepository.submitRun(
+                    project,run("old-snapshot",seed.snapshotId(),0,true,refs("AC-FAIL"),null,null,reports))).httpStatus());
+            assertEquals(saved,stack.testRunRepository.submitRun(project,original));
+        }
+    }
+
+    @Test
+    void concurrentMappingEditWhileParsingRejectsTheStaleResult() {
+        try (var stack = TestServerStack.create("during_" + UUID.randomUUID())) {
+            var seed = seedProject(stack);
+            var current = stack.handlerRegistry.runEvaluationHandler().orElseThrow();
+            stack.handlerRegistry.registerRunEvaluationHandler(input -> {
+                var output = current.evaluate(input);
+                stack.projectRepository.saveMapping(seed.projectId(),
+                        new MappingDto("AC-PASS",1,List.of("demo.PriceTest#ok"),"reviewer"));
+                return output;
+            });
+            var input = run("edited",seed.snapshotId(),0,true,refs("AC-PASS"),null,null,
+                    List.of(report("target/surefire-reports/TEST-P.xml",reportXml(null,pass("ok")))));
+            assertEquals(409,assertThrows(DevCheckApiException.class, () ->
+                    stack.testRunRepository.submitRun(seed.projectId(),input)).httpStatus());
+            assertTrue(stack.testRunRepository.findRunById("edited").isEmpty());
+            assertTrue(stack.testRunRepository.findEvidencesByRunId("edited").isEmpty());
+        }
+    }
+
+    @Test
+    void failureDuringReportPersistenceRollsBackRunAndEvidenceBeforeExplanation() {
+        try (var stack = TestServerStack.create("rollback_" + UUID.randomUUID())) {
+            var seed = seedProject(stack);
+            var current = stack.handlerRegistry.runEvaluationHandler().orElseThrow();
+            stack.handlerRegistry.registerRunEvaluationHandler(input -> {
+                var output = current.evaluate(input);
+                // Force the unique (project, run, AC, revision) constraint after evidence inserts.
+                var same = output.reports().getFirst();
+                return new edu.devcheck.server.spi.RunEvaluationHandler.Output(
+                        output.evidences(), List.of(same, same));
+            });
+            var input = run("rollback",seed.snapshotId(),0,true,refs("AC-PASS"),null,null,
+                    List.of(report("target/surefire-reports/TEST-P.xml",reportXml(null,pass("ok")))));
+            var calls = new AtomicInteger();
+            assertThrows(RuntimeException.class, () -> stack.testRunRepository.submitRun(
+                    seed.projectId(),input,facts -> { calls.incrementAndGet(); return null; }));
+            assertEquals(0,calls.get());
+            assertTrue(stack.testRunRepository.findRunById("rollback").isEmpty());
+            assertTrue(stack.testRunRepository.findEvidencesByRunId("rollback").isEmpty());
+            assertTrue(stack.acceptanceReportRepository.findByFilters(
+                    seed.projectId(),"rollback",null,null,null).isEmpty());
+        }
     }
 
     // ------------------------------------------------------------------ tests

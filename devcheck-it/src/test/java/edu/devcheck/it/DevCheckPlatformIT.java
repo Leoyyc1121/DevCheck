@@ -937,8 +937,8 @@ class DevCheckPlatformIT {
         body.put("endedAt", "2026-12-11T00:00:05Z");
         body.put("snapshotId", snapshotId);
         body.put("testSuiteHash", SHA_V2);
-        body.put("sourceHashBefore", SHA_V2);
-        body.put("sourceHashAfter", SHA_V2);
+        body.put("sourceHashBefore", reviewedSourceHash());
+        body.put("sourceHashAfter", reviewedSourceHash());
         body.put("testHashBefore", SHA_V2);
         body.put("testHashAfter", SHA_V2);
         body.put("complete", true);
@@ -952,6 +952,11 @@ class DevCheckPlatformIT {
         return body;
     }
 
+    private static String reviewedSourceHash() {
+        return edu.devcheck.contracts.ContentHashes.manifest(Map.of(
+                "src/main/java/demo/Price.java", SHA_V2, "src/main/java/demo/PricePolicy.java", SHA_V1));
+    }
+
     private static Map<String, Object> sampleTestRunPayload(String runId,
                                                             String snapshotId,
                                                             String acId,
@@ -962,8 +967,8 @@ class DevCheckPlatformIT {
                 Map.entry("endedAt", "2026-12-11T00:00:05Z"),
                 Map.entry("snapshotId", snapshotId),
                 Map.entry("testSuiteHash", SHA_V2),
-                Map.entry("sourceHashBefore", SHA_V2),
-                Map.entry("sourceHashAfter", SHA_V2),
+                Map.entry("sourceHashBefore", reviewedSourceHash()),
+                Map.entry("sourceHashAfter", reviewedSourceHash()),
                 Map.entry("testHashBefore", SHA_V2),
                 Map.entry("testHashAfter", SHA_V2),
                 Map.entry("complete", true),

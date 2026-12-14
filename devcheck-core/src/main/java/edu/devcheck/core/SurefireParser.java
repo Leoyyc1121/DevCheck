@@ -50,13 +50,17 @@ public final class SurefireParser {
         PASS, FAILURE, ERROR, SKIPPED
     }
 
-    /** One parsed testcase; {@code rawElement} preserves the original testcase XML verbatim. */
+    /** One parsed testcase; {@code rawElement} is a serialized fragment; the original document is retained on its file row. */
     public record TestCase(String key, Outcome outcome, String rawElement) {
     }
 
     /** One parsed report; {@code suiteTimestamp} is the earliest parseable suite timestamp, or null. */
-    public record ParsedReport(String path, String reportHash, Instant suiteTimestamp,
+    public record ParsedReport(String path, String reportHash, Instant suiteTimestamp, Instant latestSuiteTimestamp,
                                List<TestCase> testCases) {
+        public ParsedReport(String path, String hash, Instant timestamp, List<TestCase> cases) {
+            this(path, hash, timestamp, timestamp, cases);
+        }
+
         public ParsedReport {
             testCases = List.copyOf(testCases);
         }
@@ -92,6 +96,9 @@ public final class SurefireParser {
             throw new ReportRejectedException("REPORT_PATH_INVALID",
                     "Report path must be project-relative");
         }
+        if (normalizedPath.length() > 1024 || !normalizedPath.matches("target/surefire-reports/TEST-[^/]+\\.xml")) {
+            throw new ReportRejectedException("REPORT_PATH_INVALID", "Expected a current Surefire TEST-*.xml report");
+        }
         byte[] bytes = xml.getBytes(StandardCharsets.UTF_8);
         if (bytes.length > MAX_REPORT_BYTES) {
             throw new ReportRejectedException("REPORT_TOO_LARGE",
@@ -105,7 +112,7 @@ public final class SurefireParser {
 
         Document document;
         try {
-            document = newDocumentBuilder().parse(new InputSource(new StringReader(xml)));
+            document = newDocumentBuilder().parse(new InputSource(new StringReader(xml.startsWith("\uFEFF") ? xml.substring(1) : xml)));
         } catch (SAXParseException malformed) {
             throw new ReportRejectedException("REPORT_INVALID",
                     "Report " + normalizedPath + " is not well-formed XML:" + lineColumn(malformed));
@@ -129,33 +136,44 @@ public final class SurefireParser {
 
         List<TestCase> testCases = new ArrayList<>();
         Instant earliestTimestamp = null;
+        Instant latestTimestamp = null;
         for (Element suite : suites) {
             Instant timestamp = parseTimestamp(suite.getAttribute("timestamp"));
             if (timestamp != null && (earliestTimestamp == null || timestamp.isBefore(earliestTimestamp))) {
                 earliestTimestamp = timestamp;
             }
-            String suiteName = suite.getAttribute("name");
+            if (timestamp != null && (latestTimestamp == null || timestamp.isAfter(latestTimestamp))) {
+                latestTimestamp = timestamp;
+            }
+            int start = testCases.size();
             for (Element testCase : childElements(suite, "testcase")) {
                 String name = testCase.getAttribute("name");
                 String classname = testCase.getAttribute("classname");
-                if (name.isBlank() || (classname.isBlank() && suiteName.isBlank())) {
+                if (name.isBlank() || classname.isBlank()) {
                     throw new ReportRejectedException("REPORT_INVALID",
                             "Report " + normalizedPath + " contains a testcase without name/classname");
                 }
-                String prefix = classname.isBlank() ? suiteName : classname;
-                String key = prefix + "#" + name;
+                String key = classname + "#" + name;
+                if (key.length() > 512) {
+                    throw new ReportRejectedException("REPORT_INVALID", "Testcase key exceeds the storage limit");
+                }
                 testCases.add(new TestCase(key, outcomeOf(testCase), serialize(testCase)));
                 if (testCases.size() > MAX_TESTCASES_PER_REPORT) {
                     throw new ReportRejectedException("REPORT_INVALID",
                             "Report " + normalizedPath + " contains too many testcases");
                 }
             }
+            validateCounts(suite, testCases.subList(start, testCases.size()));
         }
-        return new ParsedReport(normalizedPath, actualHash, earliestTimestamp, testCases);
+        if ("testsuites".equals(root.getTagName())) {
+            validateCounts(root, testCases);
+        }
+        return new ParsedReport(normalizedPath, actualHash, earliestTimestamp, latestTimestamp, testCases);
     }
 
     private static DocumentBuilder newDocumentBuilder() throws ParserConfigurationException {
         DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+        factory.setAttribute("jdk.xml.maxElementDepth", "64");
         factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
         factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
         factory.setFeature("http://xml.org/sax/features/external-general-entities", false);
@@ -198,17 +216,50 @@ public final class SurefireParser {
         return matches;
     }
 
+    private static void validateCounts(Element suite, List<TestCase> cases) {
+        int failures = 0, errors = 0, skipped = 0;
+        for (var item : cases) {
+            switch (item.outcome()) {
+                case FAILURE -> failures++;
+                case ERROR -> errors++;
+                case SKIPPED -> skipped++;
+                case PASS -> { }
+            }
+        }
+        count(suite, "tests", cases.size());
+        count(suite, "failures", failures);
+        count(suite, "errors", errors);
+        count(suite, "skipped", skipped);
+    }
+
+    private static void count(Element suite, String name, int actual) {
+        if (!suite.hasAttribute(name)) return;
+        try {
+            if (Integer.parseInt(suite.getAttribute(name)) == actual) return;
+        } catch (NumberFormatException invalid) {
+            // Return only a fixed diagnostic, never XML input.
+        }
+        throw new ReportRejectedException("REPORT_INVALID", "Inconsistent Surefire " + name + " count");
+    }
+
     private static Outcome outcomeOf(Element testCase) {
-        if (!childElements(testCase, "failure").isEmpty()) {
-            return Outcome.FAILURE;
+        Outcome outcome = Outcome.PASS;
+        for (Node node = testCase.getFirstChild(); node != null; node = node.getNextSibling()) {
+            if (!(node instanceof Element element)) continue;
+            Outcome marker = switch (element.getTagName()) {
+                case "failure" -> Outcome.FAILURE;
+                case "error" -> Outcome.ERROR;
+                case "skipped" -> Outcome.SKIPPED;
+                case "system-out", "system-err", "properties" -> null;
+                default -> throw new ReportRejectedException("REPORT_INVALID", "Unsupported testcase result");
+            };
+            if (marker == null) continue;
+            if (outcome != Outcome.PASS) {
+                throw new ReportRejectedException("REPORT_INVALID", "Conflicting testcase results");
+            }
+            outcome = marker;
         }
-        if (!childElements(testCase, "error").isEmpty()) {
-            return Outcome.ERROR;
-        }
-        if (!childElements(testCase, "skipped").isEmpty()) {
-            return Outcome.SKIPPED;
-        }
-        return Outcome.PASS;
+        return outcome;
     }
 
     private static String serialize(Element element) {
@@ -244,7 +295,7 @@ public final class SurefireParser {
         try {
             return OffsetDateTime.parse(value).toInstant();
         } catch (DateTimeParseException ignored) {
-            return null;
+            throw new ReportRejectedException("REPORT_INVALID", "Invalid suite timestamp");
         }
     }
 

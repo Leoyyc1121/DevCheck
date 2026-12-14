@@ -27,6 +27,18 @@ class SurefireParserTest {
     }
 
     @Test
+    void refusesContradictoryOrUnidentifiableCasesAndOutOfScopeReports() {
+        String path = "target/surefire-reports/TEST-P.xml";
+        String good = "<testsuite name='P' tests='1'><testcase classname='P' name='a'/></testsuite>";
+        for (String bad : List.of(good.replace("tests='1'", "tests='2'"),
+                good.replace("tests='1'", "timestamp='bad'"),good.replace("tests='1'", "failures='1'"),
+                good.replace("classname='P'", ""),good.replace("/>","><failure/><skipped/></testcase>"),
+                good.replace("/>","><fail/></testcase>")))
+            assertThrows(SurefireParser.ReportRejectedException.class, () -> parse(path,bad),bad);
+        assertThrows(SurefireParser.ReportRejectedException.class, () -> parse("target/old/TEST-P.xml",good));
+    }
+
+    @Test
     void parsesAllFourOutcomesWithExactKeys() {
         String report = xml("""
                 <testsuite xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"

@@ -1,5 +1,6 @@
 package edu.devcheck.server.spi;
 
+import edu.devcheck.contracts.ContentHashes;
 import edu.devcheck.core.EvidenceEngine;
 import edu.devcheck.core.SurefireParser;
 import edu.devcheck.server.dto.ApiDtos.ReportFileDto;
@@ -27,6 +28,12 @@ public final class CoreRunEvaluationAdapter implements RunEvaluationHandler {
     @Override
     public Output evaluate(Input input) {
         TestRunDto run = input.testRun();
+        var manifest = new java.util.LinkedHashMap<String, String>();
+        input.snapshot().manifest().forEach(file -> manifest.put(file.path(), file.sha256()));
+        if (!input.snapshot().snapshotId().equals(run.snapshotId())
+                || !ContentHashes.manifest(manifest).equals(run.sourceHashBefore())) {
+            throw DevCheckApiException.snapshotConflict("Reviewed source manifest does not match the run");
+        }
         List<EvidenceEngine.CriterionRef> criteria = run.criteria().stream()
                 .map(ref -> new EvidenceEngine.CriterionRef(ref.acId(), ref.revision()))
                 .toList();

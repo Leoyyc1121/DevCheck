@@ -88,7 +88,7 @@ class EvidenceFlowIT {
                 Map.of("name", "DEV-005 evidence flow " + runTag), 201);
         projectId = project.path("projectId").asText();
 
-        for (String acId : List.of("AC-PASS", "AC-FAIL", "AC-NONE")) {
+        for (String acId : List.of("AC-PASS", "AC-FAIL", "AC-NONE", "AC-ERROR", "AC-SKIP")) {
             Map<String, Object> criterion = new LinkedHashMap<>();
             criterion.put("acId", acId);
             criterion.put("text", "criterion " + acId);
@@ -98,20 +98,7 @@ class EvidenceFlowIT {
         }
 
         Path demo = copyDemoWithRegressionTests("three-state");
-        String priceHash = ContentHashes.utf8(Files.readString(
-                demo.resolve("src/main/java/demo/Price.java")));
-        Map<String, Object> snapshotBody = new LinkedHashMap<>();
-        snapshotBody.put("manifest", List.of(Map.of(
-                "path", "src/main/java/demo/Price.java", "sha256", priceHash)));
-        Map<String, Object> chunk = new LinkedHashMap<>();
-        chunk.put("sourceId", "chunk-price");
-        chunk.put("path", "src/main/java/demo/Price.java");
-        chunk.put("startLine", 1);
-        chunk.put("text", "package demo; public record Price(int cents) {}");
-        snapshotBody.put("chunks", List.of(chunk));
-        snapshotId = http.postJson(base() + "/snapshots", "/api/projects/{projectId}/snapshots",
-                        snapshotBody, 201)
-                .path("snapshotId").asText();
+        snapshotId = uploadSnapshot(demo);
 
         int passMappingVersion = saveMapping("AC-PASS", "demo.PriceTest#rejectsNegative");
         int failMappingVersion = saveMapping("AC-FAIL", "demo.FailingTest#plantedRegression");
@@ -121,7 +108,9 @@ class EvidenceFlowIT {
         MavenRunner.Result result = runMaven(demo, List.of(
                 new Review.Ref("AC-PASS", 1, passMappingVersion),
                 new Review.Ref("AC-FAIL", 1, failMappingVersion),
-                new Review.Ref("AC-NONE", 1, 0)));
+                new Review.Ref("AC-NONE", 1, 0),
+                new Review.Ref("AC-ERROR", 1, saveMapping("AC-ERROR", "demo.FailingTest#unexpectedError")),
+                new Review.Ref("AC-SKIP", 1, saveMapping("AC-SKIP", "demo.FailingTest#notRun"))));
         assertEquals("FINISHED", result.run().runStatus());
         assertEquals(1, result.run().exitCode(), "the planted failing test must make Maven exit non-zero");
         assertEquals(3, result.run().reports().size());
@@ -131,7 +120,12 @@ class EvidenceFlowIT {
         threeStateReports = http.postJson(base() + "/runs", "/api/projects/{projectId}/runs",
                 threeStatePayload, 201);
 
-        assertEquals(3, threeStateReports.size());
+        assertEquals(5, threeStateReports.size());
+        verifyEvidence("mixed", result.run(), threeStateReports);
+        assertEquals("FAILED", threeStateReports.at("/3/status").asText());
+        assertEquals("TEST_FAILED", threeStateReports.at("/3/reasonCodes/0").asText());
+        assertEquals("NEEDS_EVIDENCE", threeStateReports.at("/4/status").asText());
+        assertEquals("SKIPPED", threeStateReports.at("/4/reasonCodes/0").asText());
         JsonNode verified = threeStateReports.get(0);
         assertEquals("AC-PASS", verified.path("acId").asText());
         assertEquals("VERIFIED", verified.path("status").asText());
@@ -155,14 +149,14 @@ class EvidenceFlowIT {
         // Persistence in real PostgreSQL: one run, one file-level + one exact-key row per testcase
         // (FailingTest, PriceTest, ZeroTest), and one immutable report per acceptance criterion.
         assertEquals(1, db.countRows("SELECT COUNT(*) FROM test_runs WHERE id = ?", threeStateRunId));
-        assertEquals(6, db.countRows("SELECT COUNT(*) FROM test_evidences WHERE run_id = ?", threeStateRunId));
-        assertEquals(3, db.countRows(
+        assertEquals(8, db.countRows("SELECT COUNT(*) FROM test_evidences WHERE run_id = ?", threeStateRunId));
+        assertEquals(5, db.countRows(
                 "SELECT COUNT(*) FROM acceptance_reports WHERE run_id = ?", threeStateRunId));
 
         JsonNode queried = http.get(
                 base() + "/acceptance-reports?runId=" + threeStateRunId,
                 "/api/projects/{projectId}/acceptance-reports", 200);
-        assertEquals(3, queried.size());
+        assertEquals(5, queried.size());
 
         // The XML was accepted exactly as the real Maven/Surefire plugin wrote it.
         assertTrue(result.run().reports().stream()
@@ -186,8 +180,8 @@ class EvidenceFlowIT {
             assertEquals(original.path("evidenceIds"), replayed.path("evidenceIds"));
         }
         assertEquals(1, db.countRows("SELECT COUNT(*) FROM test_runs WHERE id = ?", threeStateRunId));
-        assertEquals(6, db.countRows("SELECT COUNT(*) FROM test_evidences WHERE run_id = ?", threeStateRunId));
-        assertEquals(3, db.countRows(
+        assertEquals(8, db.countRows("SELECT COUNT(*) FROM test_evidences WHERE run_id = ?", threeStateRunId));
+        assertEquals(5, db.countRows(
                 "SELECT COUNT(*) FROM acceptance_reports WHERE run_id = ?", threeStateRunId));
 
         Map<String, Object> conflicting = new LinkedHashMap<>(threeStatePayload);
@@ -217,6 +211,7 @@ class EvidenceFlowIT {
                 public record Price(int cents) {
                 }
                 """);
+        snapshotId = uploadSnapshot(demo);
         MavenRunner.Result failing = runMaven(demo, List.of(new Review.Ref("AC-REG", 1, mappingVersion)));
         assertEquals("FINISHED", failing.run().runStatus());
         assertNotEquals(0, failing.run().exitCode());
@@ -225,6 +220,8 @@ class EvidenceFlowIT {
                 runPayload(failing.run()), 201);
         assertEquals("FAILED", failedVerdict.get(0).path("status").asText());
         assertEquals("TEST_FAILED", failedVerdict.get(0).path("reasonCodes").get(0).asText());
+
+        verifyEvidence("broken", failing.run(), failedVerdict);
 
         // Fix the bug; the same regression test now passes on a second real Maven run.
         write(demo, "src/main/java/demo/Price.java", """
@@ -236,13 +233,25 @@ class EvidenceFlowIT {
                     }
                 }
                 """);
+        snapshotId = uploadSnapshot(demo);
         MavenRunner.Result fixed = runMaven(demo, List.of(new Review.Ref("AC-REG", 1, mappingVersion)));
         assertEquals("FINISHED", fixed.run().runStatus());
         assertEquals(0, fixed.run().exitCode());
+        assertNotEquals(failing.run().snapshotId(), fixed.run().snapshotId());
+        assertNotEquals(failing.run().sourceHashBefore(), fixed.run().sourceHashBefore());
+        assertEquals(failing.run().testSuiteHash(), fixed.run().testSuiteHash());
         String fixedRunId = fixed.run().runId();
+        var stale = runPayload(failing.run());
+        stale.put("runId","stale-" + runTag);
+        assertEquals("SNAPSHOT_CONFLICT",http.postJson(base()+"/runs","/api/projects/{projectId}/runs",
+                stale,409).path("code").asText());
+        assertEquals(0,db.countRows("SELECT COUNT(*) FROM test_runs WHERE id = ?",stale.get("runId")));
+        assertEquals(failedVerdict.at("/0/evidenceIds"),http.postJson(base()+"/runs",
+                "/api/projects/{projectId}/runs",runPayload(failing.run()),201).at("/0/evidenceIds"));
         JsonNode verifiedVerdict = http.postJson(base() + "/runs", "/api/projects/{projectId}/runs",
                 runPayload(fixed.run()), 201);
         assertEquals("VERIFIED", verifiedVerdict.get(0).path("status").asText());
+        verifyEvidence("fixed", fixed.run(), verifiedVerdict);
 
         // Both real XML runs remain frozen history: the failed verdict is never overwritten.
         JsonNode failedHistory = http.get(
@@ -263,6 +272,49 @@ class EvidenceFlowIT {
     }
 
     // ------------------------------------------------------------------ helpers
+
+    private static String uploadSnapshot(Path demo) throws Exception {
+        var workspace = new Workspace(demo);
+        String path = "src/main/java/demo/Price.java";
+        var files = workspace.snapshot(Workspace.Scope.SOURCE).files();
+        var manifest = files.entrySet().stream().map(e -> Map.of("path",e.getKey(),"sha256",e.getValue())).toList();
+        var chunk = Map.of("sourceId","chunk-price","path",path,"startLine",1,"text",Files.readString(demo.resolve(path)));
+        return http.postJson(base()+"/snapshots","/api/projects/{projectId}/snapshots",
+                Map.of("manifest",manifest,"chunks",List.of(chunk)),201).path("snapshotId").asText();
+    }
+
+    private static void verifyEvidence(String phase, MavenRunner.Run run, JsonNode reports) throws Exception {
+        // Compare original XML in memory. Never print system properties or full XML to CI logs.
+        for (var file : run.reports()) {
+            assertEquals(1,db.countRows("SELECT COUNT(*) FROM test_evidences WHERE run_id=? "
+                    + "AND relative_report_path=? AND report_hash=? AND testcase_key IS NULL AND raw_xml=?",
+                    run.runId(),file.path(),file.sha256(),file.xml()));
+            System.out.printf("DEV005-FILE %s %s %s%n", phase, file.path(), file.sha256());
+        }
+        System.out.printf("DEV005-RUN %s %s %s %s %s %d%n", phase, run.runId(), run.snapshotId(),
+                run.sourceHashBefore(),run.testSuiteHash(),run.exitCode());
+        var expected = Map.of("AC-PASS","demo.PriceTest#rejectsNegative", "AC-REG","demo.PriceTest#rejectsNegative",
+                "AC-FAIL","demo.FailingTest#plantedRegression", "AC-ERROR","demo.FailingTest#unexpectedError",
+                "AC-SKIP","demo.FailingTest#notRun");
+        for (var result : reports) {
+            String ac = result.path("acId").asText();
+            String key = expected.get(ac);
+            int version = key==null ? 0 : 1;
+            assertEquals(run.runId(),result.path("runId").asText());
+            assertEquals(run.snapshotId(),result.path("snapshotId").asText());
+            assertEquals(version,result.path("mappingVersion").asInt(-1));
+            assertEquals(version,result.path("evidenceIds").size());
+            assertEquals(1,db.countRows("SELECT COUNT(*) FROM acceptance_reports WHERE run_id=? "
+                    + "AND ac_id=? AND mapping_version=? AND deterministic_status=?",
+                    run.runId(),ac,version,result.path("status").asText()));
+            if (key!=null) {
+                assertEquals(1,db.countRows("SELECT COUNT(*) FROM test_evidences WHERE id=? AND run_id=? AND testcase_key=?",
+                        result.at("/evidenceIds/0").asText(),run.runId(),key));
+            }
+            System.out.printf("DEV005-AC %s %s %d %s %s %s %s%n",phase,ac,version,key,
+                    result.path("status").asText(),result.path("evidenceIds"),result.path("reasonCodes"));
+        }
+    }
 
     private static String base() {
         return "/api/projects/" + projectId;
@@ -372,6 +424,8 @@ class EvidenceFlowIT {
                         @Test void plantedRegression() {
                             fail("planted regression for the DEV-005 evidence flow");
                         }
+                        @Test void unexpectedError() { throw new IllegalStateException("demo error"); }
+                        @Test @org.junit.jupiter.api.Disabled("demo skip") void notRun() {}
                     }
                     """);
         }

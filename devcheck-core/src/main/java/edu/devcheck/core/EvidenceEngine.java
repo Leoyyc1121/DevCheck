@@ -29,7 +29,7 @@ import java.util.UUID;
  */
 public final class EvidenceEngine {
     /** Timestamp tolerance when deciding whether an uploaded report belongs to this run. */
-    public static final Duration STALE_TOLERANCE = Duration.ofMinutes(10);
+    public static final Duration STALE_TOLERANCE = Duration.ofSeconds(1);
 
     public record CriterionRef(String acId, int revision) {
         public CriterionRef {
@@ -113,8 +113,12 @@ public final class EvidenceEngine {
         List<String> allReportEvidenceIds = new ArrayList<>();
         Map<String, List<Hit>> hitsByKey = new LinkedHashMap<>();
         Map<String, List<String>> staleFileIdsByKey = new HashMap<>();
+        var paths = new java.util.HashSet<String>();
         for (ReportFile report : input.reports()) {
             ParsedReport parsed = parser.parse(report.path(), report.sha256(), report.xml());
+            if (!paths.add(parsed.path())) {
+                throw new SurefireParser.ReportRejectedException("REPORT_INVALID", "Duplicate report path");
+            }
             String fileEvidenceId = newEvidenceId();
             boolean stale = isStale(parsed, run);
             allReportEvidenceIds.add(fileEvidenceId);
@@ -136,7 +140,7 @@ public final class EvidenceEngine {
             }
         }
 
-        List<String> runIssues = runIssues(run, !input.reports().isEmpty());
+        List<String> runIssues = runIssues(run, !hitsByKey.isEmpty() || !staleFileIdsByKey.isEmpty());
 
         List<EvaluatedCriterion> evaluated = new ArrayList<>();
         for (CriterionRef criterion : input.criteria()) {
@@ -219,6 +223,7 @@ public final class EvidenceEngine {
     private static List<String> runIssues(RunInfo run, boolean hasReports) {
         LinkedHashSet<String> issues = new LinkedHashSet<>();
         if (!Objects.equals(run.sourceHashBefore(), run.sourceHashAfter())
+                || !Objects.equals(run.testSuiteHash(), run.testHashBefore())
                 || !Objects.equals(run.testHashBefore(), run.testHashAfter())) {
             issues.add(EvidenceReason.SNAPSHOT_CHANGED.name());
         }
@@ -249,7 +254,7 @@ public final class EvidenceEngine {
             return true;
         }
         return run.endedAt() != null
-                && parsed.suiteTimestamp().isAfter(run.endedAt().plus(STALE_TOLERANCE));
+                && parsed.latestSuiteTimestamp().isAfter(run.endedAt().plus(STALE_TOLERANCE));
     }
 
     private static String explanation(CriterionRef criterion, Integer mappingVersion,

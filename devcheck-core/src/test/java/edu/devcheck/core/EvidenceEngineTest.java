@@ -84,6 +84,38 @@ class EvidenceEngineTest {
         return result.criteria().get(0);
     }
 
+    @Test
+    void approvedSuiteMustMatchEvenWhenTheBeforeAndAfterHashesAgree() {
+        var unapproved = new RunInfo("run-1","snapshot-1","b".repeat(64),HASH,HASH,HASH,HASH,
+                true,0,"FINISHED",START,END);
+        var verdict = only(evaluate(unapproved, List.of(new CriterionRef("AC-1",1)),
+                List.of(mapping("AC-1",1,"demo.PriceTest#ok")),
+                List.of(report("target/surefire-reports/TEST-demo.PriceTest.xml",pass("ok")))));
+        assertEquals(AcceptanceStatus.NEEDS_EVIDENCE, verdict.status());
+        assertTrue(verdict.reasonCodes().contains("SNAPSHOT_CHANGED"));
+    }
+
+    @Test
+    void reportFromThePreviousMinuteIsNotCurrent() {
+        var result = evaluate(run(),List.of(new CriterionRef("AC-1",1)),
+                List.of(mapping("AC-1",1,"demo.PriceTest#ok")),
+                List.of(reportWithTimestamp(START.minusSeconds(60).toString(),pass("ok"))));
+        assertEquals(AcceptanceStatus.NEEDS_EVIDENCE,only(result).status());
+        assertTrue(only(result).reasonCodes().contains("STALE"));
+    }
+
+    @Test
+    void futureSuiteCannotUseAnotherSuitesTimestampAndDuplicatePathsAreRejected() {
+        var refs = List.of(new CriterionRef("AC-1",1));
+        var mappings = List.of(mapping("AC-1",1,"demo.PriceTest#ok"));
+        String xml = "<testsuites><testsuite timestamp='" + START + "'/>"
+                + "<testsuite timestamp='" + END.plusSeconds(40) + "'>" + pass("ok") + "</testsuite></testsuites>";
+        var file = new ReportFile("target/surefire-reports/TEST-X.xml",ContentHashes.utf8(xml),xml);
+        assertEquals(List.of("STALE"),only(evaluate(run(),refs,mappings,List.of(file))).reasonCodes());
+        assertThrows(SurefireParser.ReportRejectedException.class, () ->
+                evaluate(run(),refs,mappings,List.of(file,file)));
+    }
+
     // ------------------------------------------------------------------ verdicts
 
     @Test

@@ -259,8 +259,10 @@ class BoundedJobAndAtomicRollbackTest {
                     + "<testsuite name=\"demo.PriceTest\" tests=\"1\">"
                     + "<testcase name=\"ok\" classname=\"demo.PriceTest\"/></testsuite>";
             String runXmlHash = edu.devcheck.contracts.ContentHashes.utf8(runXml);
-            TestRunDto runReq = new TestRunDto(
-                    "run-idem-1", fixture.snapshotId(), SHA_A, SHA_A, SHA_A, SHA_A, SHA_A,
+            String currentSource = edu.devcheck.contracts.ContentHashes.manifest(
+                Map.of("src/main/java/demo/Price.java", "e".repeat(64)));
+        TestRunDto runReq = new TestRunDto(
+                    "run-idem-1", secondSnap.snapshotId(), SHA_A, currentSource, currentSource, SHA_A, SHA_A,
                     true, 0, "FINISHED",
                     List.of(new CriterionRefDto("AC-01", 1)),
                     List.of(new ReportFileDto("target/surefire-reports/TEST-Price.xml", runXmlHash, runXml)));
@@ -271,7 +273,7 @@ class BoundedJobAndAtomicRollbackTest {
             assertEquals(reports1, reports2);
 
             TestRunDto conflictingRun = new TestRunDto(
-                    "run-idem-1", fixture.snapshotId(), SHA_A, SHA_A, SHA_A, SHA_A, SHA_A,
+                    "run-idem-1", secondSnap.snapshotId(), SHA_A, currentSource, currentSource, SHA_A, SHA_A,
                     true, 1, "FINISHED",
                     List.of(new CriterionRefDto("AC-01", 1)),
                     List.of(new ReportFileDto("target/surefire-reports/TEST-Price.xml", runXmlHash, runXml)));
@@ -397,7 +399,7 @@ class BoundedJobAndAtomicRollbackTest {
                 refs.add(new CriterionRefDto(ac, 1));
             }
             stack.handlerRegistry.enableScriptedTestHandlers();
-            var run = new TestRunDto("run-budget", fixture.snapshotId(), SHA_A, SHA_A, SHA_A, SHA_A, SHA_A,
+            var run = new TestRunDto("run-budget", fixture.snapshotId(), SHA_A, SOURCE_HASH, SOURCE_HASH, SHA_A, SHA_A,
                     true, 0, "FINISHED", refs, List.of());
             var start = Instant.now();
             var calls = new AtomicInteger();
@@ -421,7 +423,7 @@ class BoundedJobAndAtomicRollbackTest {
     }
 
     private static TestRunDto reviewedRun(Fixture fixture, String runId, int version) {
-        return new TestRunDto(runId, fixture.snapshotId(), SHA_A, SHA_A, SHA_A, SHA_A, SHA_A, true, 0,
+        return new TestRunDto(runId, fixture.snapshotId(), SHA_A, SOURCE_HASH, SOURCE_HASH, SHA_A, SHA_A, true, 0,
                 "FINISHED", List.of(new CriterionRefDto("AC-01", 1, version)), List.of());
     }
 
@@ -445,6 +447,9 @@ class BoundedJobAndAtomicRollbackTest {
             assertEquals("QUEUED", jobs.getJob(fresh.jobId()).status());
         }
     }
+
+    private static final String SOURCE_HASH = edu.devcheck.contracts.ContentHashes.manifest(
+            Map.of("src/main/java/demo/Price.java", SHA_A));
 
     private record Fixture(String projectId, String snapshotId) {
     }
