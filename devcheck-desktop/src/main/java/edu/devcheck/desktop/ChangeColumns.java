@@ -37,7 +37,7 @@ final class ChangeColumns extends VBox {
         String disposition=report.path("suggestionStatus").asText();
         String empty=local?(count>0?"仅本地比较，尚未请求建议":"无可分析净变化，无需模型"):
                 !valid?"旧版或缺少可核对的建议依据，不展示建议":
-                "UNAVAILABLE".equals(disposition)?"模型不可用 · 已降级，事实仍可查看\n"+reason:"无可分析净变化，未请求模型";
+                "UNAVAILABLE".equals(disposition)?"模型不可用 · 已降级，事实仍可查看\n"+reason:ChangeReport.notRequestedSummary(report);
         GridPane grid=new GridPane();
         grid.setHgap(10);
         for (int i=0;i<3;i++) {

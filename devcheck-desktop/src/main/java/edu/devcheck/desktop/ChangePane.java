@@ -255,7 +255,8 @@ final class ChangePane {
         result.getChildren().setAll(new ChangeColumns(report,tag,archive.freshness()));
         String detail=switch (report.path("suggestionStatus").asText()) {
             case "UNAVAILABLE" -> "已降级 · 保留 Git 事实，重新比较后可再次授权";
-            case "NOT_REQUESTED" -> "无净变化 · 未调用模型";
+            case "NOT_REQUESTED" -> ChangeReport.validSuggestions(report)
+                    ? ChangeReport.notRequestedSummary(report) : "建议状态与内容矛盾，未展示建议";
             case "AVAILABLE" -> ChangeReport.validSuggestions(report)?"验证建议仅供参考":"建议缺少有效依据";
             default -> "旧版 · 缺失的来源无法定位";
         };

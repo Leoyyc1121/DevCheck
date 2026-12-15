@@ -93,6 +93,21 @@ class ChangeReportTest {
         assertFalse(ChangeReport.validSuggestions(result)); // SKIPPED is not an active change
     }
 
+    @Test void unrequestedAdviceDoesNotImplyAnEmptyDiff() throws Exception {
+        var request=sample();
+        var report=request.deepCopy().put("reportId","facts-only").put("suggestionStatus","NOT_REQUESTED");
+        report.putArray("suggestedChecks");
+        ChangeReport.checkBinding(request,report);
+        assertEquals("保留改动事实 · 未请求模型建议",ChangeReport.notRequestedSummary(report));
+        var empty=report.deepCopy();
+        empty.putArray("changes");
+        assertEquals("无净变化 · 未调用模型",ChangeReport.notRequestedSummary(empty));
+        empty.withArray("changes").addObject().put("type","SKIPPED");
+        assertEquals("无净变化 · 未调用模型",ChangeReport.notRequestedSummary(empty));
+        report.withArray("suggestedChecks").addObject().put("text","untrusted");
+        assertThrows(IOException.class,()->ChangeReport.checkBinding(request,report));
+    }
+
     @Test void externalJobReceivesOnlyBackendConsentAndBoundFacts() throws Exception {
         var server=HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);
         var posted=new AtomicInteger();
