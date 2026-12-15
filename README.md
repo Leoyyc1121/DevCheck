@@ -70,6 +70,22 @@ Windows 启动器由[源码](devcheck-desktop/windows/DevCheck.cs)在本机编�
 
 固定样例的「重放样例」只发送空对象，展示 DEV-006 的冻结响应，不会将本机 Git 差异发给样例服务。样例项目的条件与冻结报告不同，出现过期提示符合预期。详见 [DEV-008 实测与截图](evidence/M3/DEV-008/verification.md)。
 
+### 在独立 Compose 项目中部署
+
+准备支持 Linux 容器和 BuildKit 的 Docker、Compose v2（含 `--wait`）、网络和宿主机 JDK 21–25。部署冒烟另需 Python 3.10+。从仓库根目录复制 `deploy/.env.example` 为 `deploy/.env`，只在本机填入新生成的随机数据库密码 `DEV_CHECK_DB_PASSWORD`。复用同一数据卷时保持密码不变。可选 `DEV_CHECK_HTTP_PORT` 默认 18081。用独立终端，确保现有同名环境变量没有覆盖该文件。不要把真实密钥交给构建、版本库或客户端启动脚本。
+
+~~~powershell
+docker compose -p devcheck-m4 -f deploy/compose.yaml config --quiet
+docker compose -p devcheck-m4 -f deploy/compose.yaml up --build -d --wait
+docker compose -p devcheck-m4 -f deploy/compose.yaml ps
+~~~
+
+构建阶段用 Maven 编译 WAR 并复用 WildFly 35 配置器、JDBC 驱动和 SQL 迁移。运行阶段仅应用的 HTTP 端口绑定宿主回环，数据库留在项目默认网络。首次启动和重建会校验迁移。`/api/health/live` 只验证进程，`/api/health/ready` 需要数据库和模式校验。若连接失败，检查 app 与 db 是否均为 healthy，恢复后在桌面点击“重试连接”。
+
+默认不调用模型，也不会自动替换为样例。显式选择外部后端时，模型功能可由部署者在服务端运行环境注入 `DEV_CHECK_MODEL_PROFILE=deepseek-flash` 和 `DEV_CHECK_MODEL_KEY` 后重建 app，仅在受信任主机上启用。拥有 Docker 管理权的用户能读取容器环境。每次业务请求仍需在桌面授权。检查配置只用 `config --quiet`，不要打印配置全文。
+
+在专用测试栈执行 `python deploy/smoke.py -p devcheck-m4`。脚本会创建带唯一 ID 的项目、条件和空差异报告，重建 app，重启并暂时停止 db，核对 503 和恢复后完整历史。它会中断该栈，保留数据卷。接下来按下节启动桌面并核对相同项目 ID。用 `docker compose -p devcheck-m4 -f deploy/compose.yaml stop` 停止测试栈，`up -d --wait` 可复用原卷。不要给其他项目执行清卷操作。
+
 ### 使用已运行的后端
 
 启动前在当前进程设置 `DEV_CHECK_BACKEND_URL`。Windows 可在仓库根目录执行以下命令，端口替换为已映射到宿主机的实际端口。

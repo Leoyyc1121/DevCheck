@@ -1,0 +1,15 @@
+**
+!pom.xml
+!devcheck-*/pom.xml
+!devcheck-contracts/src/main/**
+!devcheck-core/src/main/**
+!devcheck-ai/src/main/**
+!devcheck-it/src/main/**
+!devcheck-server/src/main/**
+!deploy/db/*.sql
+!deploy/Provision.java
+**/.env*
+**/*.key
+**/*.pem
+**/*.p12
+**/*.jks

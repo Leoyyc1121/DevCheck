@@ -1,0 +1,38 @@
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: devcheck
+      POSTGRES_USER: devcheck
+      POSTGRES_PASSWORD: ${DEV_CHECK_DB_PASSWORD:?Set a new database password}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "devcheck", "-d", "devcheck"]
+      interval: 4s
+      timeout: 3s
+      retries: 20
+  app:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    init: true
+    ports:
+      - "127.0.0.1:${DEV_CHECK_HTTP_PORT:-18081}:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DEV_CHECK_DB_URL: jdbc:postgresql://db:5432/devcheck?connectTimeout=3
+      DEV_CHECK_DB_USER: devcheck
+      DEV_CHECK_DB_PASSWORD: ${DEV_CHECK_DB_PASSWORD:?Set a new database password}
+      DEV_CHECK_MODEL_PROFILE: ${DEV_CHECK_MODEL_PROFILE:-}
+      DEV_CHECK_MODEL_KEY: ${DEV_CHECK_MODEL_KEY:-}
+    healthcheck:
+      test: ["CMD", "curl", "--max-time", "4", "--fail", "--silent", "http://127.0.0.1:8080/api/health/ready"]
+      start_period: 50s
+      interval: 6s
+      timeout: 5s
+      retries: 12
+volumes:
+  pgdata:
