@@ -84,3 +84,15 @@
 | `mvn -o -B -ntp -pl devcheck-desktop,devcheck-server -am package -DskipTests` | 当前工作区的桌面端和服务端构建成功。 | 0 |
 
 如需独立复现，可按 [README](../../../README.md) 准备测试库，执行完整的 `./mvnw -B -ntp clean verify -Pcoverage,integration` 和 `python ci/gate.py`。只提交了脱敏统计，保留前一次交互验证的 [168 项报告](../workflow/reports.json) 供对照。本次不代表 M5 已完成。
+
+## Git 功能与架构分析
+
+负责人要求移除 Git 页的需求选择和按需求审查。保留左侧改动与依赖证据，右侧合并展示功能变化、架构变化、潜在影响和验证建议。Git 比较对象为选定基准与当前工作区，含未提交的改动。新客户端明确传空需求列表，避免隐式发送项目需求。旧报告中的关联版本仍保留。
+
+### 工程验证
+
+- [模型适配器测试](../../../devcheck-ai/src/test/java/edu/devcheck/ai/ChangeAdviceTest.java) 核对多文件顺序、遗漏或重复编号、来源绑定、代码和虚假执行结论。针对免运费示例的等号增删，两种方向分别复核，模型只解释两个分支各自的业务含义，由程序排列前后次序。
+- [后端集成测试](../../../devcheck-it/src/test/java/edu/devcheck/it/ChangeFlowIT.java) 经 WildFly 和 PostgreSQL 写入四部分报告，检查两侧来源及重启读回。旧格式的建议继续可读。
+- [桌面端检查](../../../devcheck-desktop/src/test/java/edu/devcheck/desktop/WorkbenchIT.java) 验证需求菜单和审查面板已移除。修改验收需求不阻塞提交，文件在本地比较后发生变化则须重新比较。先取消授权，再核对模型不可用时的事实保留，最后检查完整报告四个标题、内容和引用。
+
+2026-12-15，隔离目录执行 `mvn -o -B -ntp clean verify -Pcoverage,integration` 和 `python ci/gate.py`，退出码均为 0。[177 项全部通过](git-overview-reports.json)，无失败、错误或跳过。core 分支覆盖率 86.11%，ai 83.19%。工程检查中的模型替身仅用于回归，实际录屏效果需另外核对。

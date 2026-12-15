@@ -12,10 +12,6 @@ final class ChangeNarrative {
     private ChangeNarrative() {}
 
     static String describe(JsonNode report,JsonNode fact) {
-        return describe(report,fact,false);
-    }
-
-    private static String describe(JsonNode report,JsonNode fact,boolean forReview) {
         String path=fact.path("path").asText();
         String action=switch(fact.path("type").asText()) {
             case "RENAMED" -> "将 "+fact.path("oldPath").asText()+" 重命名为 "+path;
@@ -47,7 +43,7 @@ final class ChangeNarrative {
             var change=boundary.get();
             return summary+"基准「"+change.baseline()+"」，工作区「"+change.worktree()+"」。"
                     +(change.includesEquality()?"两侧相等时，条件由不成立变为成立。":"两侧相等时，条件由成立变为不成立。")
-                    +(forReview?recheck(change):"");
+                    +recheck(change);
         }
         List<String> before=List.of(),after=List.of();
         for (var ref:fact.path("sourceRefs")) {
@@ -79,8 +75,8 @@ final class ChangeNarrative {
             added.remove(update.line());
         }
         if(removed.size()==1 && added.size()==1 && path.endsWith(".java")) {
-            String rule=addedGuard(removed.getFirst(),added.getFirst(),forReview);
-            if(rule!=null)return (forReview?path.substring(path.lastIndexOf('/')+1)+" 的判断已修改。":summary)
+            String rule=addedGuard(removed.getFirst(),added.getFirst(),false);
+            if(rule!=null)return summary
                     +String.join("",sentences)+rule;
         }
         for(String value:removed)sentences.add("移除"+kind(value)+quote(value)+"。");
@@ -175,36 +171,5 @@ final class ChangeNarrative {
 
     private static String quote(String value) {
         return "「"+(value.length()>130?value.substring(0,130)+"…":value)+"」";
-    }
-
-    static String review(JsonNode report, JsonNode ref, Api.State state) {
-        String id=ref.path("acId").asText();
-        var ac=state==null?Api.JSON.nullNode():state.ac(id);
-        if(ac.isNull() || ac.path("revision").asInt(-1)!=ref.path("revision").asInt())
-            return id+" · 无法核对原需求版本，不能使用当前需求推断影响。";
-        String heading=id+" · "+ac.path("text").asText()+"\n";
-        Set<String> paths=new HashSet<>();
-        ac.path("selectedPaths").forEach(p->paths.add(p.asText()));
-        if(paths.isEmpty())return heading+"未关联源码，无法确定改动与需求的关系。";
-        Map<String,String> touched=new LinkedHashMap<>();
-        List<String> findings=new ArrayList<>();
-        for(var fact:report.path("changes")) {
-            String path=fact.path("path").asText();
-            boolean related=paths.contains(path)||paths.contains(fact.path("oldPath").asText(""));
-            if(ChangeReport.active(fact)) {
-                touched.put(fact.path("changeId").asText(),path);
-                if(related)findings.add("直接涉及需求源码。"+describe(report,fact,true));
-            } else if(related)findings.add(describe(report,fact));
-        }
-        for(var impact:report.path("impacts")) {
-            String path=impact.path("path").asText();
-            if(!paths.contains(path))continue;
-            for(var key:impact.path("changeIds")) {
-                String from=touched.get(key.asText());
-                if(from!=null)findings.add("需求源码 "+path+" 直接依赖变更文件 "+from+"，可能受影响。");
-            }
-        }
-        if(findings.isEmpty())return heading+"未发现关联文件或其一跳依赖发生变化，仍需运行测试确认。";
-        return heading+String.join("\n",findings)+"\n请按这条需求复测，仅凭改动无法判定验收通过。";
     }
 }

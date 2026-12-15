@@ -200,6 +200,20 @@ class ChangeFlowIT {
                 assertEquals(">=",received.get().at("/boundaryFacts/chg-shipping/baselineOperator").asText());
                 assertEquals(4,count.get());
 
+                shipping.put("idempotencyKey","shipping-overview");
+                response.set("""
+                        {"functionality":[{"n":1,"subject":"订单金额恰好为五千分时","ifTrue":"免运费","ifFalse":"收取运费"}],
+                        "architecture":"未见模块边界变化。","impact":"门槛订单可能多付运费。",
+                        "verification":"核对门槛金额及其相邻订单。"}
+                        """);
+                var overviewId=http.postJson(url,schema,shipping,CONSENT,202).path("jobId").asText();
+                var detailed=finish(http,overviewId);
+                assertEquals("AVAILABLE",detailed.path("suggestionStatus").asText());
+                assertEquals("订单金额恰好为五千分时，基准版本免运费，当前版本收取运费。",
+                        detailed.at("/suggestedChecks/0/overview/functionality/0").asText());
+                assertEquals("未见模块边界变化。",detailed.at("/suggestedChecks/0/overview/architecture").asText());
+                assertEquals(5,count.get());
+
                 harness.restartWildFly(Map.of("devcheck.test.modelPort", properties.get("devcheck.test.modelPort"),
                         "devcheck.jobs.timeoutMs", "2000"));
                 var history=http.get(path+"/change-reports?baselineCommitSha="+request.get("baselineCommitSha").asText()
@@ -208,7 +222,8 @@ class ChangeFlowIT {
                 assertTrue(history.findValues("reportId").contains(report.get("reportId")));
                 assertEquals(2,history.size());
                 assertEquals(report,finish(http,id));
-                assertEquals(4,count.get());
+                assertEquals(5,count.get());
+                assertEquals(detailed,finish(http,overviewId));
                 assertEquals(blocked,finish(http,shippingId));
 
                 response.set(null);
@@ -218,7 +233,7 @@ class ChangeFlowIT {
                 assertEquals("MODEL_TIMEOUT",slow.path("suggestionReason").asText());
                 assertTrue(slow.path("suggestedChecks").isEmpty());
                 assertEquals(request.get("impacts"),slow.get("impacts"));
-                assertEquals(5,count.get());
+                assertEquals(6,count.get());
                 assertEquals(1,db.countRows("SELECT COUNT(*) FROM schema_migrations WHERE version = ?",
                         "V3__change_suggestions.sql"));
             }

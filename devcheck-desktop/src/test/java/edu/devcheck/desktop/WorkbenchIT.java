@@ -485,34 +485,18 @@ class WorkbenchIT {
         step("nav7");
         changeIdle();
         assertTrue(fx(()->((ComboBox<?>)find("branch")).getItems().contains("main")),text("changeStatus"));
-        requireWidth("nav6","nav7","branch","changeCriteria","compare","analyze","loadChanges");
+        requireWidth("nav6","nav7","branch","compare","analyze","loadChanges");
         branch("missing-branch");
         change("compare");
         assertTrue(text("changeStatus").contains("INVALID_INPUT"),text("changeStatus"));
         branch(built.baselineCommitSha());
-        fx(()->{
-            var item=(CheckMenuItem)((MenuButton)find("changeCriteria")).getItems().getFirst();
-            item.setSelected(true);
-            item.fire();
-            return null;
-        });
+        assertTrue(fx(()->find("changeCriteria")==null && find("criterionReviews")==null));
         change("retryChange");
         assertTrue(fx(()->find("changeHashes")!=null),text("changeStatus"));
         assertTrue(text("changeHashes").contains(built.baselineCommitSha()));
-        assertTrue(text("changeHashes").contains("AC-DEMO-01 · r1"));
+        assertFalse(text("changeHashes").contains("AC-DEMO-01"));
+        assertTrue(fx(()->find("criterionReviews")==null));
         assertEquals(11,count("facts"));
-        assertEquals(1,count("criterionReviews"));
-        for(boolean enabled:List.of(false,true)) {
-            fx(()->{
-                var item=(CheckMenuItem)((MenuButton)find("changeCriteria")).getItems().getFirst();
-                item.setSelected(enabled);
-                item.fire();
-                return null;
-            });
-            assertEquals(enabled?1:0,count("criterionReviews"));
-            assertEquals(11,count("facts"));
-            assertTrue(text("changeHashes").contains(built.baselineCommitSha()));
-        }
         assertEquals(4,count("impacts"));
         assertEquals(0,count("checks"));
         shot("git-minimum");
@@ -733,6 +717,21 @@ class WorkbenchIT {
                         report.remove("idempotencyKey");
                         report.put("reportId","verified-binding").put("suggestionStatus","UNAVAILABLE")
                                 .put("suggestionReason","Synthetic timeout").putArray("suggestedChecks");
+                        if (sent.size()==2) {
+                            report.put("suggestionStatus","AVAILABLE").remove("suggestionReason");
+                            var item=report.withArray("suggestedChecks").addObject()
+                                    .put("text","复测折扣上限和相邻金额。").put("reason","优惠订单金额可能受影响。");
+                            item.putArray("possibleImpactIds");
+                            var ids=item.putArray("changeIds");
+                            var refs=item.putArray("sourceRefs");
+                            var descriptions=item.putObject("overview").put("architecture","没有观察到组件职责变化。")
+                                    .putArray("functionality");
+                            for (var fact:report.path("changes")) if (ChangeReport.active(fact)) {
+                                ids.add(fact.path("changeId"));
+                                fact.path("sourceRefs").forEach(refs::add);
+                                descriptions.add("折扣金额增加了上限。");
+                            }
+                        }
                         yield Map.of("jobId","j","kind","CHANGE","status","SUCCEEDED","changeReport",report);
                     }
                     default -> List.of();
@@ -751,32 +750,28 @@ class WorkbenchIT {
             step("connect"); step("restore"); step("nav6"); select("access",2); step("nav7");
             changeIdle();
             branch("main");
-            fx(()->{
-                var item=(CheckMenuItem)((MenuButton)find("changeCriteria")).getItems().getFirst();
-                item.setSelected(true);
-                item.fire();
-                return null;
-            });
             change("compare");
             assertFalse(fx(()->find("analyze").isDisabled()),text("changeStatus"));
-        assertEquals(1,count("criterionReviews"));
-        shot("git-review");
-        assertTrue(fx(()->find("criterionReviews").lookupAll(".label").stream()
-                .anyMatch(v->((Label)v).getText().contains("直接涉及需求源码"))));
+            assertTrue(fx(()->find("changeCriteria")==null && find("criterionReviews")==null));
+            assertTrue(count("facts")>0);
+            assertEquals(0,count("checks"));
+            shot("git-review");
             click("analyze"); answer(true); answer(false);
             assertTrue(text("changeStatus").contains("取消"),text("changeStatus"));
             assertTrue(sent.isEmpty());
             click("analyze"); answer(true);
-            revision.set(2);
+            var original=Files.readString(price);
+            Files.writeString(price,original+"\n// changed after preview\n");
             answer(true); changeIdle();
             assertTrue(text("changeStatus").contains("过期"),text("changeStatus"));
             assertTrue(sent.isEmpty());
-            revision.set(1);
+            Files.writeString(price,original);
+            revision.set(2); // A project AC edit must not invalidate an independent Git comparison.
             click("retryChange"); answer(true); answer(true); changeIdle();
             assertEquals(1,sent.size(),text("changeStatus"));
             var request=sent.getFirst();
             assertEquals(repo.baselineCommitSha(),request.path("baselineCommitSha").asText());
-            assertEquals(Api.JSON.readTree("[{\"acId\":\"AC-1\",\"revision\":1}]"),request.path("criteria"));
+            assertEquals(Api.JSON.createArrayNode(),request.path("criteria"));
             assertTrue(text("changeStatus").contains("已降级"),text("changeStatus"));
             assertTrue(text("changeVersion").contains("版本一致"));
             assertTrue(count("facts")>0);
@@ -791,6 +786,10 @@ class WorkbenchIT {
             assertNotEquals(request.get("idempotencyKey"),sent.getLast().get("idempotencyKey"));
             assertEquals(request.get("workingTreeSnapshotId"),sent.getLast().get("workingTreeSnapshotId"));
             assertTrue(unexpected.isEmpty(),unexpected.toString());
+            assertEquals(1,count("checks"),text("changeStatus"));
+            waitFor(()->find("checks").lookupAll(".label").stream().map(n->((Label)n).getText()).toList()
+                    .containsAll(List.of("功能变化","架构变化","潜在影响","验证建议","复测折扣上限和相邻金额。")));
+            shot("git-overview");
             System.out.println("New comparison after degradation: fresh key, fresh consent, unchanged workspace");
         } finally { peer.stop(0); }
     }

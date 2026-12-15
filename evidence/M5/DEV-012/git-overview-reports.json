@@ -1,0 +1,259 @@
+{
+  "tests": 177,
+  "skipped": 0,
+  "errors": 0,
+  "failures": 0,
+  "branches": {
+    "core": {
+      "covered": 186,
+      "missed": 30,
+      "percent": 86.11
+    },
+    "ai": {
+      "covered": 292,
+      "missed": 59,
+      "percent": 83.19
+    }
+  },
+  "suites": {
+    "contracts/surefire/BoundaryChangeTest": [
+      "keepsTheRecordedDirectionForBothUpperAndLowerBounds",
+      "requiresTwoKnownCompleteSidesAndOneChangedComparison"
+    ],
+    "contracts/surefire/ChangeContract03Test": [
+      "openApiVersion03AndEnumsAlignWithDevCheckStates",
+      "historicalSkippedFactsRemainReadableWithoutWeakeningNewPayloads",
+      "preservesBackwardCompatibilityForMinimal02Payloads",
+      "fixtureServerReplaysSuccessEmptyDegradedAndLegacyChangeScenariosEndToEnd",
+      "enforcesSkippedRequiresSkipReasonAndRejectsInvalidSchemaPayloads",
+      "allOpenApiExamplesAndHttpFixturesValidateAgainstOpenApi03Schemas",
+      "enforcesEndToEndReferenceIntegrityAndRejectsOutOfBoundsCitations",
+      "archivedGitRequestsAndHttpJobAndHistoryAgree"
+    ],
+    "contracts/surefire/ContentHashesTest": [
+      "canonicalManifestUsesTheSamePathsOnWindowsAndUnixAndExactContent"
+    ],
+    "contracts/surefire/ContractSmokeTest": [
+      "rejectsUnknownRoutesAndScenarios",
+      "allOpenApiOperationsHaveExactlyOneReachableFixtureAndDeclaredStatuses",
+      "fixturesExposeReviewAndThreeDeterministicAcceptanceStates"
+    ],
+    "core/surefire/EvidenceEngineTest": [
+      "oneRunProducesAllThreeVerdictsIndependently",
+      "emptyRequiredKeyListIsTreatedAsNoMapping",
+      "duplicateKeysAreAmbiguousEvenWhenOneCopyFails",
+      "nonZeroExitCodeAloneDoesNotFailAnAc",
+      "leftoverReportFromAnEarlierRunIsStaleNotEvidence",
+      "onlySkippedIsMissingEvidenceNotSuccess",
+      "unmappedFailureDoesNotOverturnAPassingAc",
+      "unmappedAcIsNeedsEvidenceWithNoMapping",
+      "incompleteRunNeverYieldsFailedFromResidualFailures",
+      "reportFromThePreviousMinuteIsNotCurrent",
+      "runStatusReasonsAreMappedDeterministically",
+      "approvedSuiteMustMatchEvenWhenTheBeforeAndAfterHashesAgree",
+      "tamperedReportContentIsRejectedBeforeAnyVerdict",
+      "similarTestNamesDoNotSatisfyTheMapping",
+      "evidenceRowsCarryExactKeysAndRawXml",
+      "parameterizedNamesMatchVerbatim",
+      "zeroReportsIsNoReport",
+      "futureSuiteCannotUseAnotherSuitesTimestampAndDuplicatePathsAreRejected",
+      "describesOnlyBoundFailuresAndWithholdsArbitraryMessages",
+      "reportTimestampInsideTheRunWindowIsFresh",
+      "failureInRequiredKeyWinsEvenWithMissingCompanions",
+      "changedHashesDuringRunAreSnapshotChanged",
+      "verifiedOnlyWhenEveryRequiredKeyUniquelyPasses"
+    ],
+    "core/surefire/SurefireParserTest": [
+      "keepsParametrizedNamesVerbatim",
+      "zeroTestSuiteParsesAsEmpty",
+      "parsesAllFourOutcomesWithExactKeys",
+      "rejectsMalformedXml",
+      "rejectsHashMismatch",
+      "refusesContradictoryOrUnidentifiableCasesAndOutOfScopeReports",
+      "rejectsTraversalAndAbsolutePaths",
+      "rejectsTestcaseWithoutName",
+      "rejectsNonSurefireRoot",
+      "supportsTestsuitesWrapper",
+      "rejectsDoctypeAndExternalEntities"
+    ],
+    "ai/surefire/ChangeAdviceTest": [
+      "rejectsReversedDemoReasonOrCheckAndOneSidedCitations",
+      "bindsFullChineseOverviewToEverySourcedChangeInGitOrder",
+      "skipsOverBudgetCallsAndSeparatesCancellationFromProviderTimeout",
+      "noPartialOrUntraceableBusinessReport",
+      "rejectsMalformedOutputCommandsAndClaimsOfExecution",
+      "rejectsEntireResponseOnUnknownUnrelatedMissingOrDuplicatedEvidence",
+      "rejectsFalseSuccessAndUnrelatedFileEvenWithValidIds",
+      "branchOutcomesUseGitSidesForBothDirections",
+      "acceptsChecksWithOrWithoutPossibleImpacts",
+      "hintsAllowExactCitationCopyButDoNotSubstituteForValidation",
+      "sendsOrientedFactsAndRetainsConditionalAdvice"
+    ],
+    "ai/surefire/ModelTasksTest": [
+      "explanationHonorsTheEarlierOfRequestAndProviderDeadlines",
+      "limitsBeforeCallingModel",
+      "contextualAnalysisRequiresEvidenceAndCannotSupplyAnotherVerdict",
+      "concurrentCallsUseIndependentRequestData",
+      "malformedHttpAndTimeout",
+      "proofAndPayloadAreSessionSpecific",
+      "explanationsAreBoundToCommittedFacts",
+      "draftRequiresExactBindingsAndShape",
+      "onlyActualJupiterMethodsInMatchingSourceUnitsReachReview"
+    ],
+    "ai/surefire/ProviderBoundaryTest": [
+      "rejectsInvalidDestinationsBeforeSending",
+      "neverExposeEchoedCredentialsOrOversizedReplies",
+      "rejectAmbiguousOrNonRunnableUnits"
+    ],
+    "local/surefire/GitFactsTest": [
+      "cleanCheckoutAndRealEditRespectGitEolRules",
+      "ac02UnreadableNeverDisguisedAsDeletedCredentialExclusionsAndLargeSnippetTruncation",
+      "attributesOverrideAutoCrlfInBothDirections",
+      "ac15StagedThenDeletedCancellationCommittedRevertedInIndexDiskRenameAndDeleteAddFallback",
+      "stagingAnUnchangedFileChangesTheRequestKeyButRetriesAreStable",
+      "legacy02PayloadCompatibilityUnlocatableSourcesAndNegativeReferenceRejections",
+      "ac16IgnoresCommentsStringsTextBlocksSupportsStaticAndWildcardImportsAndConfigStaysFactOnly",
+      "reconstructsFixturesDeterministicallyMatchesOracleCommittedJsonAndOpenApi03",
+      "ac14BranchResolutionPinnedShaAfterBranchAdvancesAndBoundaryRejections"
+    ],
+    "local/surefire/TestCatalogTest": [
+      "onlyParsedTestsAreOffered",
+      "renameIsASeparateValidatedPreview",
+      "xmlKeysKeepInvocationNamesAndRejectEntities"
+    ],
+    "local/surefire/WorkspaceTest": [
+      "approvalIsScopedAndOneShot",
+      "controlledExecutionAndCancellation",
+      "realMavenAndCompileFailure",
+      "scopeAndSensitiveContent",
+      "realGitBranch",
+      "capturesActualFailureErrorSkippedAndPass",
+      "invalidEmptyAndExternalXmlNeverPassTheGate",
+      "processTreeAndSourceChanges"
+    ],
+    "server/surefire/BoundedJobAndAtomicRollbackTest": [
+      "verdictIsDurableBeforeExplanationAndRetainsTheReviewedMapping",
+      "lateChangeResultCannotCreateAReportOrReplaceTimeout",
+      "enforcesIdempotencySamePayloadVsConflictOnDraftChangeAndTestRuns",
+      "tenCriteriaShareOneExplanationBudgetAndReplayKeepsCommittedResults",
+      "timedOutHandlerRetainsItsSlotUntilItActuallyExits",
+      "rollsBackResultAndAuditEventAtomicallyInShortTransactionOnFaultInjection",
+      "delayedStorageRecoveryRunsOnlyOnce",
+      "enforcesBoundedConcurrencyNonTransactionalHandlerWaitAndTimeoutIsolation"
+    ],
+    "server/surefire/ChangeSourceBindingTest": [
+      "rejectsExistingIdFromWrongFileOrSide",
+      "preservesBothRenameSidesAndOlderUnlabelledChunks"
+    ],
+    "server/surefire/OpenApiAndDtoValidationTest": [
+      "enforcesChunkItemBoundsAndValidatesComplexPayloads",
+      "rejectsBlankStringsMalformedJsonAndPatternViolations",
+      "rejectsUnknownAdditionalPropertiesAndTypeCoercion",
+      "serverModeNeverAllowsFixtureAndSanitizerRedactsSecrets",
+      "resteasyResourceBuilderResolvesPublicConstructorsOnAllJaxRsResources"
+    ],
+    "server/surefire/RunEvidenceFlowTest": [
+      "replayIsIdempotentAndConflictingReplayIs409",
+      "oneRunYieldsAllThreeVerdictsAndPersistsTraceableEvidence",
+      "replayPreservesRequestOrderEvenWhenAllDatabaseTimestampsTie",
+      "incompleteRunWithResidualFailureIsNotFailed",
+      "leftoverXmlFromAnEarlierRunIsStaleEvidence",
+      "duplicateKeysAcrossReportsAreAmbiguous",
+      "historyReplaysButNewSubmissionsRequireCurrentCriterionAndSnapshot",
+      "modelExplanationFailuresNeverChangeTheCommittedVerdict",
+      "matchingBeforeAfterCannotDisguiseAnUnrelatedSourceManifest",
+      "rejectedUploadPersistsNoRunEvidenceOrVerdict",
+      "failureDuringReportPersistenceRollsBackRunAndEvidenceBeforeExplanation",
+      "concurrentMappingEditWhileParsingRejectsTheStaleResult"
+    ],
+    "server/surefire/VersionedStorageAndRestContractTest": [
+      "healthLiveAndReadyReflectRealDatabaseConnectivityAndNeverReturnFixture",
+      "upgradesExistingV1MappingsWithoutLosingReviewedKeys",
+      "enforcesCriterionVersioningSnapshotImmutabilityMappingsAndDefault503Guard",
+      "isolatedDeploymentWithoutTheRunHandlerKeeps503NotImplementedPerProcessor"
+    ],
+    "it/surefire/DevCheckLauncherTest": [
+      "explicitBackendSkipsBootstrapAndSendsNoSecretsToDesktop",
+      "existingDatabaseDoesNotNeedDockerOrGenerateCredentials",
+      "oneClickKeepsBackendCredentialsOutOfTheBuild",
+      "protectedKeySurvivesRelaunchAndNeverResetsExistingData",
+      "modelVariablesAreRemovedFromNonServerChildren",
+      "portReuseRequiresHealthyRealBackendAndRejectsMockOrUnrelatedServices"
+    ],
+    "it/surefire/DevCheckRuntimeHarnessTest": [
+      "stopDiscardsLegacyAndReusedPidRecordsWithoutStoppingTheProcess"
+    ],
+    "it/surefire/WildFlyConfigPatcherTest": [
+      "patchesStandaloneXmlToPostgresWithoutEmbeddingPlaintextSecrets",
+      "installsPostgresModuleDescriptor"
+    ],
+    "it/surefire/EvaluationManifestTest": [
+      "tenDistinctDraftInputsAndIndependentExpectations"
+    ],
+    "it/surefire/OpenApiContractValidatorTest": [
+      "rejectsExtraFieldsUndeclaredStatusAndMissingRequiredFields",
+      "acceptsValidOpenApiResponses"
+    ],
+    "it/failsafe/ChangeFlowIT": [
+      "changeHistoryAndScopedAdvice"
+    ],
+    "it/failsafe/DevCheckPlatformIT": [
+      "schemaMigrationAndHealthEndpointsWorkInRealMode",
+      "projectCrudNotFoundAndStrictJsonValidation",
+      "ac03AndAc04CriteriaRevisioningSnapshotsAndMappings",
+      "m1DefaultProductionModeRejectsUnimplementedHandlersAndQueriesRealDb",
+      "ac18AsyncJobLifecycleBoundedConcurrencyAndTimeoutIsolation",
+      "ac19IdempotencyAndShortTransactionAtomicRollback",
+      "ac17ServerRestartPreservesAllVersionedHistorySnapshotsMappingsAndJobs",
+      "editMappingWithOptimisticVersionAndRecoverHistory"
+    ],
+    "it/failsafe/DraftFlowIT": [
+      "realStorageAndHttpModelDouble"
+    ],
+    "it/failsafe/EvidenceFlowIT": [
+      "oneRealMavenRunProducesAllThreeVerdictsOverRestAndDatabase",
+      "replayIsIdempotentAndConflictingReplayIsRejected",
+      "plantedRegressionFailsThenPassesWithTheSameTest"
+    ],
+    "desktop/surefire/ApiTest": [
+      "neverAttachModelConsentToOtherRequests",
+      "draftErrorsShowOnlyValidatedStatusAndLocalAdvice",
+      "historyRequiresEveryBinding",
+      "requireOneRealModeOnEverySuccessfulResponse",
+      "noFixtureOrPrivateErrorsInRealMode",
+      "uploadTimeoutLooksUpOnlyTheCommittedRunWithoutReauthorizing"
+    ],
+    "desktop/surefire/ChangeReportTest": [
+      "selectedCriteriaAndPinnedArchive",
+      "actualGitDirectionSurvivesReverseEditAndStaleModelAdvice",
+      "allFactsIndependentOfHistoricalCriteria",
+      "externalJobReceivesOnlyBackendConsentAndBoundFacts",
+      "unrequestedAdviceDoesNotImplyAnEmptyDiff",
+      "malformedHistoryEntryDoesNotHideOtherReports",
+      "targetPrecedenceAndUntrustedOrigins",
+      "newComparisonCanRecoverFromAStoredDegradedResult",
+      "describesOnlyTheSupportedGuardAndSuggestsBoundaries",
+      "rejectsSubstitutedReportsOrUnboundAdvice"
+    ],
+    "desktop/surefire/ModelProbeTest": [
+      "refusesBadInputWithoutSending",
+      "httpClientDeliversBearerButDoesNotFollowRedirects",
+      "forbiddenUsesFixedHintsAndNeverEchoesErrors",
+      "sendsOnlyToSelectedHttpsEndpoint",
+      "catalogIsReadOnlyAndComparesIdsLocally",
+      "onlyReturnsControlledStatusText",
+      "classifiesCampusErrorsWithoutShowingTheOriginal"
+    ],
+    "desktop/failsafe/RealWorkbenchIT": [
+      "realWorkflow"
+    ],
+    "desktop/failsafe/WorkbenchIT": [
+      "staleApprovalAndTimeout",
+      "workflow",
+      "externalChangeSubmissionRequiresFreshApproval",
+      "changeWorkbench",
+      "externalTargetAndLateProjectResponse",
+      "modelOptionsRequireExplicitConfirmation"
+    ]
+  }
+}

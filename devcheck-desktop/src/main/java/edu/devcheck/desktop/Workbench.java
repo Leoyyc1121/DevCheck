@@ -25,7 +25,7 @@ public final class Workbench extends Application {
             PROJECT,"打开受信任的本地 Maven 项目。",REQUIREMENTS,"描述期望的行为，选择相关源码。",
             REVIEW,"选择一条或多条需求生成测试。确认代码和勾选的方法后再写入。",
             RUN,"本地运行 Maven，确认上传本次报告后查看逐条结果。",
-            GIT,"先在本机查看全部改动。选择需求可额外检查直接修改和一跳依赖。",
+            GIT,"比较所选分支与当前工作区。查看改动后，可授权 AI 解释功能和架构变化。",
             SETTINGS,"模型连接与业务授权分开设置。");
     private final List<Button> nav = new ArrayList<>();
     private final Map<Integer,Node> pages = new LinkedHashMap<>();

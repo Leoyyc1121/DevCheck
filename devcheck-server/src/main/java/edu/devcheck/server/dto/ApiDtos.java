@@ -1,6 +1,7 @@
 package edu.devcheck.server.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import edu.devcheck.contracts.ChangeOverview;
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 
 import java.time.Instant;
@@ -274,7 +275,11 @@ public final class ApiDtos {
     public record SuggestionDto(String text, List<String> sourceRefs,
                                 @JsonInclude(JsonInclude.Include.NON_NULL) String reason,
                                 @JsonInclude(JsonInclude.Include.NON_NULL) List<String> changeIds,
-                                @JsonInclude(JsonInclude.Include.NON_NULL) List<String> possibleImpactIds) {
+                                @JsonInclude(JsonInclude.Include.NON_NULL) List<String> possibleImpactIds,
+                                @JsonInclude(JsonInclude.Include.NON_NULL) ChangeOverview overview) {
+        public SuggestionDto(String text, List<String> sourceRefs, String reason, List<String> changes, List<String> impacts) {
+            this(text, sourceRefs, reason, changes, impacts, null);
+        }
         public SuggestionDto(String text, List<String> sourceRefs) {
             this(text, sourceRefs, null, null, null);
         }

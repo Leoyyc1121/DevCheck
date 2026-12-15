@@ -12,10 +12,8 @@ import static edu.devcheck.desktop.Api.items;
 
 /** Separate facts, bounded inference and non-executable advice. Virtualize large diffs. */
 final class ChangeColumns extends VBox {
-    private final Api.State state;
-    ChangeColumns(JsonNode report, String caption, String status, Api.State state) {
+    ChangeColumns(JsonNode report, String caption, String status) {
         super(9);
-        this.state=state;
         setId("changeResult");
         var facts=items(report.path("changes"));
         var impacts=items(report.path("impacts"));
@@ -30,8 +28,8 @@ final class ChangeColumns extends VBox {
         var heading=label(caption+"   /   "+status,"heading");
         heading.setId("changeVersion");
         var version=label("基准  "+report.path("baselineCommitSha").asText()+"\n快照  "
-                +report.path("workingTreeSnapshotId").asText()+"\n条件  "
-                +(context.isBlank()?(report.has("criteria")?"未选择":"旧版未记录"):context),"version");
+                +report.path("workingTreeSnapshotId").asText()
+                +(context.isBlank()?"":"\n历史关联  "+context),"version");
         version.setId("changeHashes");
         var meta=new VBox(5,heading,collapsed("版本与范围",version));
         meta.getStyleClass().add("changeMeta");
@@ -39,9 +37,9 @@ final class ChangeColumns extends VBox {
         String disposition=report.path("suggestionStatus").asText();
         boolean rejected=!local && ChangeReport.directionRejected(report);
         String empty=rejected?"建议未通过边界方向核对，已隐藏。请查看「全部改动」中的基准和工作区条件，复测两侧相等时的结果。"
-                :local?(count>0?"仅本地比较，尚未请求建议":"无可分析净变化，无需模型"):
+                :local?(count>0?"点击上方「AI 变更分析」，查看功能、架构、潜在影响及复测建议。":"无可分析净变化，无需模型"):
                 !valid?"旧版或缺少可核对的建议依据，不展示建议":
-                "UNAVAILABLE".equals(disposition)?"模型不可用 · 已降级，事实仍可查看\n"+reason:ChangeReport.notRequestedSummary(report);
+                "UNAVAILABLE".equals(disposition)?"未获得可核对的完整分析，仍可查看改动事实\n"+reason:ChangeReport.notRequestedSummary(report);
         GridPane grid=new GridPane();
         grid.setHgap(10);
         grid.setVgap(10);
@@ -52,13 +50,12 @@ final class ChangeColumns extends VBox {
         }
         grid.add(column(report,"facts","全部改动",summary+" · 抵消 "+(facts.size()-count-skipped)+" · 跳过 "+skipped,
                 facts,"无差异，当前范围内没有变更"),0,0);
-        var refs=items(report.path("criteria"));
-        grid.add(column(report,"criterionReviews","按需求审查","已选 "+refs.size()+" 项 · 仅判断关联，不代替测试",
-                refs,"可选择需求查看相关改动，不影响左侧全部差异"),1,0);
         grid.add(column(report,"impacts","可能影响","一跳静态依赖 · "+impacts.size(),
                 impacts,"缺少可追溯的静态影响证据"),0,1);
-        grid.add(column(report,"checks","验证建议",rejected?"方向未核实":local?"尚未提交":disposition.isBlank()?"旧版":disposition,
-                advice,empty),1,1);
+        String note=local ? "比较结果已就绪" : rejected?"方向未核实":!advice.isEmpty()
+                ? (advice.getFirst().hasNonNull("overview")?"根据本次差异生成 · 请核对实际行为":"历史验证建议")
+                : "本次没有可用的分析";
+        grid.add(column(report,"checks","AI 变更分析与验证建议",note,advice,empty),1,0,1,2);
         getChildren().addAll(meta,grid);
     }
 
@@ -66,14 +63,14 @@ final class ChangeColumns extends VBox {
         var view=new ListView<>(FXCollections.observableArrayList(entries));
         view.setId(id);
         view.setMinWidth(0);
-        view.setPrefHeight(224);
+        view.setPrefHeight(id.equals("checks")?510:220);
+        VBox.setVgrow(view,Priority.ALWAYS);
         view.setPlaceholder(label(empty,"sub"));
         view.setCellFactory(list -> new ListCell<>() {
             @Override protected void updateItem(JsonNode item,boolean blank) {
                 super.updateItem(item,blank);
                 if (blank || item==null) { setGraphic(null); return; }
-                VBox lines=id.equals("criterionReviews")
-                        ? new VBox(label(ChangeNarrative.review(report,item,state),"detail")) : entry(report,item);
+                VBox lines=entry(report,item);
                 lines.prefWidthProperty().bind(list.widthProperty().subtract(38));
                 setGraphic(lines);
             }
@@ -86,12 +83,22 @@ final class ChangeColumns extends VBox {
 
     private static VBox entry(JsonNode report,JsonNode item) {
         var lines=new VBox(5);
-        if (item.has("type")) {
+        boolean full=item.hasNonNull("overview");
+        if (full) {
+            var overview=item.path("overview");
+            lines.setSpacing(9);
+            lines.getChildren().add(label("功能变化","heading"));
+            for (var value:overview.path("functionality"))
+                lines.getChildren().add(label("•  "+value.asText(),"detail"));
+            lines.getChildren().addAll(label("架构变化","heading"),label(overview.path("architecture").asText(),"detail"),
+                    label("潜在影响","heading"),label(item.path("reason").asText(),"detail"),
+                    label("验证建议","heading"),label(item.path("text").asText(),"detail"));
+        } else if (item.has("type")) {
             lines.getChildren().add(label(ChangeNarrative.describe(report,item),"detail"));
         } else {
             lines.getChildren().add(label(item.path("path").asText(item.path("text").asText()),"detail"));
         }
-        if (item.has("reason")) lines.getChildren().add(label(item.path("reason").asText(),"sub"));
+        if (!full && item.has("reason")) lines.getChildren().add(label(item.path("reason").asText(),"sub"));
         for (String name:List.of("changeId","impactId","changeIds","possibleImpactIds")) {
             var node=item.path(name);
             String ids=node.isTextual()?node.asText():join(node);
@@ -99,10 +106,11 @@ final class ChangeColumns extends VBox {
         }
         if (item.path("sourceRefs").isEmpty() && !"SKIPPED".equals(item.path("type").asText()))
             lines.getChildren().add(label("无片段证据","sub"));
+        VBox citations=full?new VBox(3):lines;
         for (var ref:item.path("sourceRefs")) {
             var source=DiffFacts.resolveSourceLocation(report,ref.asText());
             if (!source.isLocated()) {
-                lines.getChildren().add(label("无法定位 · "+source.reason(),"missingSource"));
+                citations.getChildren().add(label("无法定位 · "+source.reason(),"missingSource"));
                 continue;
             }
             String side=source.side()==null?"旧版 · 侧别未知":source.side()==DiffFacts.SourceSide.BASELINE?"基准":"工作区";
@@ -126,8 +134,9 @@ final class ChangeColumns extends VBox {
                 dialog.getDialogPane().setContent(new VBox(8,label("仅显示当时记录的原始片段","sub"),text));
                 dialog.showAndWait();
             });
-            lines.getChildren().add(link);
+            citations.getChildren().add(link);
         }
+        if (full) lines.getChildren().add(collapsed("查看依据 · "+item.path("sourceRefs").size()+" 处",citations));
         return lines;
     }
 

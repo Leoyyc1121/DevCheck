@@ -97,6 +97,23 @@ final class ChangeReport {
             if (check.path("reason").asText().isBlank() || check.path("changeIds").isEmpty()
                     || !check.path("possibleImpactIds").isArray() || check.path("sourceRefs").isEmpty()) return false;
             for (var id:check.path("changeIds")) if (!active.contains(id.asText())) return false;
+            if (check.hasNonNull("overview")) {
+                var overview=check.path("overview");
+                var summaries=overview.path("functionality");
+                var sourced=items(report.path("changes")).stream().filter(ChangeReport::active)
+                        .filter(c->!c.path("sourceRefs").isEmpty()).toList();
+                if (checks.size()!=1 || !summaries.isArray() || summaries.size()!=sourced.size()
+                        || check.path("changeIds").size()!=sourced.size()
+                        || !overview.path("architecture").isTextual()
+                        || overview.path("architecture").asText().isBlank()) return false;
+                var refs=new HashSet<>(items(check.path("sourceRefs")));
+                for (int i=0;i<sourced.size();i++) {
+                    var fact=sourced.get(i);
+                    if (!summaries.get(i).isTextual() || summaries.get(i).asText().isBlank()
+                            || !fact.path("changeId").equals(check.path("changeIds").path(i))
+                            || !refs.containsAll(items(fact.path("sourceRefs")))) return false;
+                }
+            }
         }
         return !directionRejected(report);
     }
@@ -115,6 +132,7 @@ final class ChangeReport {
             if (!now.workingTreeSnapshotId().equals(report.path("workingTreeSnapshotId").asText()))
                 return "过期 · 工作区已变更";
         } catch (IOException e) { return "无法核对原基准 · 仅供追溯"; }
+        if (report.path("criteria").isEmpty()) return "工作区版本一致";
         return criteriaCurrent(report,current) ? "工作区与条件版本一致" : "过期 · 验收条件已变更";
     }
 }

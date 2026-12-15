@@ -9,7 +9,7 @@ from pathlib import Path
 SUITES = {
     "contracts": dict(BoundaryChangeTest=2, ChangeContract03Test=8, ContentHashesTest=1, ContractSmokeTest=3),
     "core": dict(EvidenceEngineTest=23, SurefireParserTest=11),
-    "ai": dict(ChangeAdviceTest=8, ModelTasksTest=9, ProviderBoundaryTest=3),
+    "ai": dict(ChangeAdviceTest=11, ModelTasksTest=9, ProviderBoundaryTest=3),
     "local": dict(GitFactsTest=9, WorkspaceTest=8, TestCatalogTest=3),
     "server": dict(BoundedJobAndAtomicRollbackTest=8, ChangeSourceBindingTest=2,
                    OpenApiAndDtoValidationTest=5, RunEvidenceFlowTest=12, VersionedStorageAndRestContractTest=4),

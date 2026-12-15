@@ -47,11 +47,8 @@ class ChangeReportTest {
         String direct=ChangeNarrative.describe(report,fact);
         assertTrue(direct.contains("基准「total >= 5000」，工作区「total > 5000」"),direct);
         assertTrue(direct.contains("由成立变为不成立"),direct);
-        var info=JSON.createObjectNode();
-        var ac=info.putArray("criteria").addObject().put("acId","AC-1").put("revision",1).put("text","满 5000 免运费");
-        ac.putArray("selectedPaths").add(path);
-        var review=ChangeNarrative.review(report,ac,new Api.State("p",info,null,null,null));
-        assertTrue(review.contains("4999、5000 和 5001"),review);
+        assertTrue(direct.contains("4999、5000 和 5001"),direct);
+        assertTrue(report.path("criteria").isEmpty());
 
         report.put("reportId","legacy").put("suggestionStatus","AVAILABLE");
         var check=report.putArray("suggestedChecks").addObject().put("text","Check the shipping fee.")
@@ -65,6 +62,12 @@ class ChangeReportTest {
         assertEquals(direct,ChangeNarrative.describe(report,fact));
         check.put("reason","Orders at the threshold may be charged incorrectly.");
         assertTrue(ChangeReport.validSuggestions(report));
+        var bundle=check.putObject("overview").put("architecture","未见模块职责调整。");
+        bundle.putArray("functionality").add("门槛订单的运费有变化。");
+        assertTrue(ChangeReport.validSuggestions(report));
+        bundle.withArray("functionality").add("额外猜测");
+        assertFalse(ChangeReport.validSuggestions(report));
+        check.remove("overview");
         // Historical display uses only the saved sources, even after the actual file changes again.
         Files.writeString(file,source);
         assertEquals(direct,ChangeNarrative.describe(report,fact));
@@ -75,7 +78,7 @@ class ChangeReportTest {
         assertTrue(ChangeNarrative.describe(report,fact).contains("由不成立变为成立"));
     }
 
-    @Test void allFactsSurviveCriterionFilteringAndVersionChecks() throws Exception {
+    @Test void allFactsIndependentOfHistoricalCriteria() throws Exception {
         var report=sample();
         var all=Api.items(report.path("changes"));
         assertEquals(11,all.size());
@@ -86,18 +89,11 @@ class ChangeReportTest {
             if(fact.path("path").asText().endsWith("/DiscountRule.java"))
                 assertTrue(text.contains("MAX_PERCENT") && text.contains("「20」") && text.contains("「15」"),text);
         }
-        var ac=JSON.createObjectNode().put("acId","AC-X").put("revision",3).put("text","检查优惠券");
-        ac.putArray("selectedPaths").add("src/main/java/demo/legacy/LegacyCoupon.java")
-                .add("src/main/java/demo/order/CouponCheckout.java");
-        var info=JSON.createObjectNode();
-        info.putArray("criteria").add(ac);
-        var state=new Api.State("p",info,null,null,null);
-        var ref=JSON.createObjectNode().put("acId","AC-X").put("revision",3);
-        String review=ChangeNarrative.review(report,ref,state);
-        assertTrue(review.contains("直接涉及") && review.contains("重命名") && review.contains("直接依赖"),review);
-        ac.putArray("selectedPaths").add("other.java");
-        assertTrue(ChangeNarrative.review(report,ref,state).contains("未发现关联"));
-        assertTrue(ChangeNarrative.review(report,ref.put("revision",2),state).contains("无法核对"));
+        var prior=report.deepCopy();
+        report.putArray("criteria");
+        for(int i=0;i<all.size();i++)
+            assertEquals(ChangeNarrative.describe(prior,prior.path("changes").get(i)),
+                    ChangeNarrative.describe(report,all.get(i)));
         assertEquals(11,report.path("changes").size());
     }
 

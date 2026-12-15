@@ -20,12 +20,11 @@ import static edu.devcheck.desktop.Api.*;
 final class ChangePane {
     private record Session(Api api, State state, Workspace disk, boolean git) {}
     private record Comparison(JsonNode request,int excluded) {}
-    private record Archive(JsonNode report,String freshness,State state) {}
+    private record Archive(JsonNode report,String freshness) {}
     private static final List<String> SCENARIOS=List.of("gitSuccess","gitEmpty","gitDegraded","gitLegacy",
             "changeTimeout","changeQueued","changeLegacy");
     private final Workbench app;
     private final ComboBox<String> branch=combo("branch"), history=combo("changeHistory"), sample=combo("changeSample");
-    private final MenuButton filter=new MenuButton("关联条件");
     private final Button compare=button("compare","本地比较",true,this::compare);
     private final Button submit=button("analyze","提交分析",false,this::submit);
     private final Button query=button("loadChanges","查询历史",false,this::history);
@@ -49,7 +48,6 @@ final class ChangePane {
         branch.setEditable(true);
         branch.setPromptText("选择分支或输入完整 SHA");
         branch.getEditor().textProperty().addListener((o,a,b)->invalidate());
-        filter.setId("changeCriteria");
         history.setPromptText("选择历史报告");
         history.getSelectionModel().selectedIndexProperty().addListener((o,old,selected)->{
             int index=selected.intValue();
@@ -60,7 +58,7 @@ final class ChangePane {
         sample.setOnAction(e->clearHistory());
         sample.setPrefWidth(140);
         status.setId("changeStatus");
-        var tools=new VBox(8,row(branch,filter,compare,submit),row(sample,collapsed("更多选项",row(history,query))),row(status,spacer(),cancel,retry));
+        var tools=new VBox(8,row(branch,compare,submit),row(sample,collapsed("更多选项",row(history,query))),row(status,spacer(),cancel,retry));
         tools.getStyleClass().add("changeTools");
         body.getChildren().addAll(tools,result);
         return body;
@@ -79,7 +77,6 @@ final class ChangePane {
         branch.getItems().clear();
         branch.setValue(null);
         branch.getEditor().clear();
-        filter.getItems().clear();
         sample.getSelectionModel().selectFirst();
         result.getChildren().clear();
         status.setText("");
@@ -88,48 +85,12 @@ final class ChangePane {
 
     void bind(Api api,State state,Workspace disk,boolean git) {
         String retained=branch.getEditor().getText();
-        var checked=selection();
         clear();
         session=new Session(api,state,disk,git);
         sample.setManaged(api.fixture);
         sample.setVisible(api.fixture);
-        submit.setText(api.fixture?"重放样例":"获取 AI 建议");
+        submit.setText(api.fixture?"重放样例":"AI 变更分析");
         branch.getEditor().setText(retained);
-        for (var c:state.info().path("criteria")) {
-            var ref=new DiffFacts.CriterionRef(c.path("acId").asText(),c.path("revision").asInt());
-            var option=new CheckMenuItem(ref.acId()+" · "+c.path("text").asText().replaceAll("\\s+"," ").replaceFirst("^(.{40}).+$","$1…"));
-            option.setUserData(ref);
-            option.setSelected(checked.contains(ref));
-            option.setOnAction(e->reviewSelection());
-            filter.getItems().add(option);
-        }
-        updateFilter();
-        controls();
-    }
-
-    private List<DiffFacts.CriterionRef> selection() {
-        return filter.getItems().stream().filter(i->((CheckMenuItem)i).isSelected())
-                .map(i->(DiffFacts.CriterionRef)i.getUserData()).toList();
-    }
-
-    private void updateFilter() { filter.setText(selection().isEmpty()?"审查需求（可选）":"审查需求 · "+selection().size()); }
-
-    /** A different review scope never narrows or uploads the recorded local comparison. */
-    private void reviewSelection() {
-        updateFilter();
-        if(preview==null){
-            if(archived!=null)indicate("报告保留原有需求范围，请点本地比较查看新选择。",false);
-            return;
-        }
-        var payload=(com.fasterxml.jackson.databind.node.ObjectNode)preview.request().deepCopy();
-        var refs=payload.putArray("criteria");
-        selection().stream().sorted(Comparator.comparing(DiffFacts.CriterionRef::acId))
-                .forEach(c->refs.addObject().put("acId",c.acId()).put("revision",c.revision()));
-        payload.put("idempotencyKey","chgjob-"+UUID.randomUUID());
-        preview=new Comparison(payload,preview.excluded());
-        again=null;
-        result.getChildren().setAll(new ChangeColumns(payload,"本地 Git","未上传",session.state()));
-        indicate("已按所选需求复核本次比较 · 本地排除 "+preview.excluded()+" 项敏感内容",false);
         controls();
     }
 
@@ -138,7 +99,7 @@ final class ChangePane {
         again=null;
         preview=null;
         result.getChildren().clear();
-        indicate("基准或条件已更改，请重新比较",false);
+        indicate("基准已更改，请重新比较",false);
         controls();
     }
 
@@ -158,23 +119,22 @@ final class ChangePane {
             branch.getItems().setAll(names);
             if (!saved.isBlank()) { branch.setValue(saved); branch.getEditor().setText(saved); }
             else if (!names.isEmpty()) branch.setValue(names.contains("main")?"main":names.getFirst());
-            indicate(names.isEmpty()?"暂无本地分支，可输入完整 SHA":"本地比较会列出全部改动，所选需求单独审查",false);
+            indicate(names.isEmpty()?"暂无本地分支，可输入完整 SHA":"比较所选基准与当前工作区，包含尚未提交的改动",false);
         });
     }
 
     private void compare() {
         var current=session;
         String baseline=branch.getEditor().getText().strip();
-        var refs=selection();
         clearHistory();
         preview=null;
         result.getChildren().clear();
         run("正在读取基准、索引和工作区…",this::compare,()->{
             var set=new GitAnalyzer().compareToWorktree(current.disk(),baseline);
-            return new Comparison(ChangeReport.request(set,refs),set.totalLocalSensitiveExcluded());
+            return new Comparison(ChangeReport.request(set,List.of()),set.totalLocalSensitiveExcluded());
         },data->{
             preview=data;
-            result.getChildren().setAll(new ChangeColumns(data.request(),"本地 Git","未上传",current.state()));
+            result.getChildren().setAll(new ChangeColumns(data.request(),"本地 Git","未上传"));
             indicate("比较完成 · 本地排除 "+data.excluded()+" 项敏感内容，未上传",false);
         });
     }
@@ -192,27 +152,22 @@ final class ChangePane {
         Consent consent=null;
         if (!api.fixture) {
             StringBuilder details=new StringBuilder(api.address()+" · "+current.state().project()+"\n");
-            for (var c:request.path("criteria")) details.append(c.path("acId").asText()).append(" · ")
-                    .append(current.state().ac(c.path("acId").asText()).path("text").asText()).append('\n');
             if (!app.confirm("将下列 Git 事实和片段提交给所选后端？",details+request.toPrettyString())) {
                 indicate("已取消，未提交",false); return;
             }
             if (items(request.path("changes")).stream().anyMatch(ChangeReport::active)) {
-                try { consent=app.authorize("生成验证建议","仅使用预览中的改动、影响、相关片段和所选条件。建议不会自动执行。"); }
+                try { consent=app.authorize("分析 Git 变更","发送预览中的变更、依赖关系和源码片段，不发送验收需求。分析功能、架构、潜在影响和验证方法。"); }
                 catch (IOException e) { indicate(errorText(e),true); return; }
             }
         }
         Consent approved=consent;
         clearHistory();
         var cancelled=new AtomicBoolean();
-        var selected=selection();
         run(cancelled,api.fixture?"重放固定作业，不上传本地差异…":"复核版本并等待分析…",this::submit,()->{
             if (!api.fixture) {
-                var fresh=api.load(current.state().project());
                 var now=new GitAnalyzer().compareToWorktree(current.disk(),request.path("baselineCommitSha").asText());
-                if (!ChangeReport.criteriaCurrent(request,fresh)
-                        || !request.equals(ChangeReport.request(now,selected,request.path("idempotencyKey").asText())))
-                    throw new IOException("过期 · 工作区或条件已变更，请重新比较");
+                if (!request.equals(ChangeReport.request(now,List.of(),request.path("idempotencyKey").asText())))
+                    throw new IOException("过期 · 工作区已变更，请重新比较");
             }
             var report=api.analyzeChanges(current.state().base(),request,approved,sampleName,
                     cancelled::get);
@@ -260,9 +215,9 @@ final class ChangePane {
     private static Archive inspect(Session current,JsonNode report) throws Exception {
         try {
             var latest=current.api().load(current.state().project());
-            return new Archive(report,ChangeReport.freshness(report,latest,current.disk()),latest);
+            return new Archive(report,ChangeReport.freshness(report,latest,current.disk()));
         } catch (IOException offline) {
-            return new Archive(report,"无法核对当前版本 · 仅供追溯",null);
+            return new Archive(report,"无法核对当前版本 · 仅供追溯");
         }
     }
 
@@ -271,12 +226,12 @@ final class ChangePane {
         JsonNode report=archive.report();
         archived=report;
         String tag=session.api().fixture?"固定样例":"归档报告";
-        result.getChildren().setAll(new ChangeColumns(report,tag,archive.freshness(),archive.state()));
+        result.getChildren().setAll(new ChangeColumns(report,tag,archive.freshness()));
         String detail=ChangeReport.directionRejected(report)?"建议未通过方向核对，保留 Git 事实":switch (report.path("suggestionStatus").asText()) {
             case "UNAVAILABLE" -> "已降级 · 保留 Git 事实，重新比较后可再次授权";
             case "NOT_REQUESTED" -> ChangeReport.validSuggestions(report)
                     ? ChangeReport.notRequestedSummary(report) : "建议状态与内容矛盾，未展示建议";
-            case "AVAILABLE" -> ChangeReport.validSuggestions(report)?"验证建议仅供参考":"建议缺少有效依据";
+            case "AVAILABLE" -> ChangeReport.validSuggestions(report)?"AI 分析仅供参考，请对照改动与测试结果":"建议缺少有效依据";
             default -> "旧版 · 缺失的来源无法定位";
         };
         String skipped=rejected==0?"":" · 已跳过 "+rejected+" 份版本或引用无效的报告";
@@ -293,7 +248,6 @@ final class ChangePane {
         boolean working=ticket!=null;
         branch.setDisable(working || session==null || !session.git());
         compare.setDisable(branch.isDisable());
-        filter.setDisable(working || filter.getItems().isEmpty());
         sample.setDisable(working);
         submit.setDisable(working || session==null || (!session.api().fixture && preview==null));
         query.setDisable(working);

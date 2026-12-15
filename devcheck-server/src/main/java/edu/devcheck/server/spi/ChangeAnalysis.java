@@ -123,7 +123,7 @@ public class ChangeAnalysis implements ChangeJobHandler {
         var result = model.advise(new ChangeAdvice.Input(request.baselineCommitSha(),
                 request.workingTreeSnapshotId(), changes, impacts, criteria, sources), job.deadline());
         var checks = result.checks().stream().map(c -> new SuggestionDto(c.text(), c.sourceRefs(),
-                c.reason(), c.changeIds(), c.possibleImpactIds())).toList();
+                c.reason(), c.changeIds(), c.possibleImpactIds(), c.overview())).toList();
         return new Candidate(null, request.changes(), request.impacts(), checks, ChatClient.PROFILE,
                 checks.isEmpty() ? "UNAVAILABLE" : "AVAILABLE", result.unavailableReason());
     }
