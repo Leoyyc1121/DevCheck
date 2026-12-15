@@ -10,9 +10,9 @@
       "percent": 86.11
     },
     "ai": {
-      "covered": 292,
+      "covered": 290,
       "missed": 59,
-      "percent": 83.19
+      "percent": 83.09
     }
   },
   "suites": {
