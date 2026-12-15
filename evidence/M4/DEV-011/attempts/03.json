@@ -1,0 +1,23 @@
+{
+  "attempt" : 3,
+  "question" : "Q03",
+  "first" : true,
+  "started" : "2026-12-15T00:25:56.558660700Z",
+  "manifest" : "443025c77bc9393b91f882c14f4ba59e891d4f305fa5485992cc882a826fbf32",
+  "model" : "deepseek-flash",
+  "stream" : false,
+  "responseFormat" : "json_object",
+  "maxTokens" : 4096,
+  "templateHash" : "f9df6f3c60ac688c2cc75c99767b44549d0faf69ae19574754bda4724fa06885",
+  "dataHash" : "97f7d1ef88e76d4bcae35c80e644c15ea81211e4fb9f0b85e97101f44466805d",
+  "http" : 200,
+  "servedModel" : "deepseek-flash",
+  "answer" : "{\"acId\":\"AC-Q03\",\"snapshotId\":\"snapshot-Q03\",\"relativeTestPath\":\"src/test/java/eval/ShippingTest.java\",\"code\":\"package eval;\\n\\nimport org.junit.jupiter.api.Test;\\n\\nimport static org.junit.jupiter.api.Assertions.assertEquals;\\n\\nclass ShippingTest {\\n\\n    @Test\\n    void freeShippingWhenTotalReachesThreshold() {\\n        assertEquals(0, Shipping.fee(5000));\\n    }\\n\\n    @Test\\n    void chargesFeeBelowThreshold() {\\n        assertEquals(600, Shipping.fee(4999));\\n    }\\n\\n    @Test\\n    void freeShippingAboveThreshold() {\\n        assertEquals(0, Shipping.fee(5001));\\n        assertEquals(0, Shipping.fee(10000));\\n    }\\n\\n    @Test\\n    void chargesFeeForSmallOrders() {\\n        assertEquals(600, Shipping.fee(0));\\n        assertEquals(600, Shipping.fee(1));\\n    }\\n}\\n\",\"sourceRefs\":[\"src-Q03\"]}",
+  "inputTokens" : 283,
+  "outputTokens" : 304,
+  "upperMicroCny" : 2998,
+  "result" : "REVIEW_REQUIRED",
+  "responseHash" : "41cfd2b7354c0d3d0d40d9ce1a7b471949b49ea1ce05fe27bebf2cf08865e3cb",
+  "elapsedMs" : 2040,
+  "cumulativeMicroCny" : 9690
+}

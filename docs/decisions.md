@@ -63,6 +63,8 @@ AC 的硬边界是人工批准本机写入/执行、实际报告与源码/测试
 
 - M3 的 [DEV-007](#issue-dev-007) 和 [DEV-008](#issue-dev-008) 共用 DEV-006 的 Git 样本与 DEV-004 的授权方式。后端保留不可变历史，桌面独立核对报告与请求及工作区版本。
 
+- M4 的 [DEV-009](#issue-dev-009) 实现覆盖率和 CI 门槛，[DEV-010](#issue-dev-010) 复用真实数据源构建容器，[DEV-011](#issue-dev-011) 保留独立题集和首答。
+
 ## Testing and review
 
 **测试与审查**
@@ -76,6 +78,8 @@ AC 的硬边界是人工批准本机写入/执行、实际报告与源码/测试
 - [M2 的测试与审阅](#m2-集成验收)含真实模型草稿、拒绝与恢复、两轮桌面验收和四组变更交接样本。[检查记录](../evidence/M2/checks.txt)保留测试数、判定、原始摘要和替身范围。
 
 - M3 的 [变更服务复核](../evidence/M3/DEV-007/verification.md#pr-复核) 和 [桌面复核](../evidence/M3/DEV-008/verification.md#pr-复核)记录了缺陷、修正、测试和补丁。[M3 集成验收](#m3-集成验收)记录了真实模型、重启、超时恢复、题集冻结和负责人放行。
+
+- M4 工作包可查 [161 项回归](../evidence/M4/DEV-009/verification.md)、[部署与故障恢复](../evidence/M4/DEV-010/verification.md) 和 [真实评测、人工语义审阅与补丁核对](../evidence/M4/DEV-011/verification.md)。这些是各包的独立证据。统一候选和成员签核待集成验收补录。
 
 ## Delivery
 
@@ -189,9 +193,9 @@ M2 通过后，part3 按分工领取 [DEV-007](tasks.md#dev-007)，委托 Codex 
 
 ### Issue DEV-011
 
-状态：待开始。
+2026-12-15，负责人要求完成 DEV-009 至 011 并自审合并，明确“同意按 5 元和 16 次双上限执行”。Codex 在预检题集和独立预期后，通过本机遮罩框发起 10 次首答与 6 次追加实验。仅发送本题的公开输入。复核发现 Q02 三次都没有检查整数上限，保留原答及对应遗漏，没有补写或重试。
 
-开始后在本节填写 1–3 段摘要。 [工作包](tasks.md#dev-011)
+负责人逐题审阅后答复“已审阅并认可逐题评价，同意原样编译”。使用独立 JDK 21 模块仅做 test-compile，首答编译和来源分别为 10/10。另有三份虚假通过输入全部被拒绝。自审增加离线回放、首答分母检查和历史保护，按四阶段核对补丁与交流。已用完次数，未代签 part4 或预填交付。 [实现 69f7113](https://github.com/Leoyyc1121/DevCheck/commit/69f7113)、[PR #23](https://github.com/Leoyyc1121/DevCheck/pull/23)、[验证与补丁](../evidence/M4/DEV-011/verification.md)。
 
 ### Issue DEV-012
 
