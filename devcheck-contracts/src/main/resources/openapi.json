@@ -2143,6 +2143,16 @@
             "type": "string",
             "minLength": 1
           },
+          "modelAnalysis": {
+            "type": "object",
+            "description": "Optional model commentary. Only status and evidence determine the verdict.",
+            "additionalProperties": false,
+            "required": ["analysis", "nextStep"],
+            "properties": {
+              "analysis": {"type": "string", "minLength": 1, "maxLength": 160},
+              "nextStep": {"type": "string", "minLength": 1, "maxLength": 160}
+            }
+          },
           "mappingVersion": {
             "type": "integer",
             "minimum": 0,

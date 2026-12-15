@@ -199,12 +199,15 @@ public final class ApiDtos {
             Integer mappingVersion,
             Instant startedAt,
             Instant endedAt,
-            String testSuiteHash) {
+            String testSuiteHash,
+            @JsonInclude(JsonInclude.Include.NON_NULL) ModelAnalysisDto modelAnalysis) {
         public AcceptanceReportDto {
             reasonCodes = reasonCodes == null ? List.of() : List.copyOf(reasonCodes);
             evidenceIds = evidenceIds == null ? List.of() : List.copyOf(evidenceIds);
         }
     }
+
+    public record ModelAnalysisDto(String analysis, String nextStep) {}
 
     @JsonPropertyOrder({"changeId", "path", "type", "layers", "oldPath", "sourceRefs"})
     public record ChangeFactDto(

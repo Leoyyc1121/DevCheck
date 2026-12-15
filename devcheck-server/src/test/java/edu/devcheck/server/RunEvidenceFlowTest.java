@@ -24,6 +24,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.fail;
 
 /**
  * DEV-005 server-level evidence flow on the real deterministic evaluator (H2 in PostgreSQL mode):
@@ -314,7 +316,28 @@ class RunEvidenceFlowTest {
                     run("run-explain-3", seed.snapshotId(), 1, true, refs("AC-FAIL"),
                             null, null, List.of(report("target/surefire-reports/TEST-demo.PriceTest.xml", xml))));
             assertEquals("FAILED", enriched.get(0).status());
-            assertEquals("Mapped test failed.", enriched.get(0).explanation());
+            assertEquals(reports.get(0).explanation() + "\n模型说明 · Mapped test failed.",
+                enriched.get(0).explanation());
+            assertNull(enriched.getFirst().modelAnalysis());
+            stack.handlerRegistry.registerEvidenceExplanation(facts -> {
+                assertEquals("criterion AC-FAIL", facts.requirement());
+                assertEquals(1, facts.observations().size());
+                var observation = facts.observations().getFirst();
+                assertEquals("bad", observation.method());
+                assertEquals("FAILURE", observation.outcome());
+                assertFalse(observation.diagnostic().contains("boom"));
+                return new edu.devcheck.contracts.EvidenceExplanation.Explanation(
+                        "检查边界条件。\n建议 · 核对临界值再运行。", facts.evidenceIds());
+            });
+            var submission = run("run-explain-4", seed.snapshotId(), 1, true, refs("AC-FAIL"),
+                    null, null, List.of(report("target/surefire-reports/TEST-demo.PriceTest.xml", xml)));
+            var contextual = stack.testRunRepository.submitRun(seed.projectId(), submission).getFirst();
+            assertEquals("FAILED", contextual.status());
+            assertEquals("检查边界条件。", contextual.modelAnalysis().analysis());
+            assertEquals("核对临界值再运行。", contextual.modelAnalysis().nextStep());
+            stack.handlerRegistry.registerEvidenceExplanation(facts -> fail("Replay invoked a provider"));
+            assertEquals(contextual.modelAnalysis(),
+                    stack.testRunRepository.submitRun(seed.projectId(),submission).getFirst().modelAnalysis());
         }
     }
 

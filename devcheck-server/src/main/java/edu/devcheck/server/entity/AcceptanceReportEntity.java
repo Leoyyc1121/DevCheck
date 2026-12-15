@@ -136,7 +136,7 @@ public class AcceptanceReportEntity {
     }
 
     public void acceptExplanation(String text) {
-        this.explanation = text;
+        this.explanation = this.explanation + "\n模型说明 · " + text;
         this.explanationValidationStatus = "VALIDATED_PROVIDER";
     }
 

@@ -20,7 +20,7 @@ import static edu.devcheck.desktop.Api.*;
 final class ChangePane {
     private record Session(Api api, State state, Workspace disk, boolean git) {}
     private record Comparison(JsonNode request,int excluded) {}
-    private record Archive(JsonNode report,String freshness) {}
+    private record Archive(JsonNode report,String freshness,State state) {}
     private static final List<String> SCENARIOS=List.of("gitSuccess","gitEmpty","gitDegraded","gitLegacy",
             "changeTimeout","changeQueued","changeLegacy");
     private final Workbench app;
@@ -60,7 +60,7 @@ final class ChangePane {
         sample.setOnAction(e->clearHistory());
         sample.setPrefWidth(140);
         status.setId("changeStatus");
-        var tools=new VBox(8,row(branch,filter,compare,submit),row(history,sample,query),row(status,spacer(),cancel,retry));
+        var tools=new VBox(8,row(branch,filter,compare,submit),row(sample,collapsed("更多选项",row(history,query))),row(status,spacer(),cancel,retry));
         tools.getStyleClass().add("changeTools");
         body.getChildren().addAll(tools,result);
         return body;
@@ -93,14 +93,14 @@ final class ChangePane {
         session=new Session(api,state,disk,git);
         sample.setManaged(api.fixture);
         sample.setVisible(api.fixture);
-        submit.setText(api.fixture?"重放样例":"提交分析");
+        submit.setText(api.fixture?"重放样例":"获取 AI 建议");
         branch.getEditor().setText(retained);
         for (var c:state.info().path("criteria")) {
             var ref=new DiffFacts.CriterionRef(c.path("acId").asText(),c.path("revision").asInt());
-            var option=new CheckMenuItem(ref.acId()+" · r"+ref.revision());
+            var option=new CheckMenuItem(ref.acId()+" · "+c.path("text").asText().replaceAll("\\s+"," ").replaceFirst("^(.{40}).+$","$1…"));
             option.setUserData(ref);
             option.setSelected(checked.contains(ref));
-            option.setOnAction(e->{ updateFilter(); invalidate(); });
+            option.setOnAction(e->reviewSelection());
             filter.getItems().add(option);
         }
         updateFilter();
@@ -112,7 +112,26 @@ final class ChangePane {
                 .map(i->(DiffFacts.CriterionRef)i.getUserData()).toList();
     }
 
-    private void updateFilter() { filter.setText("关联条件 · "+selection().size()); }
+    private void updateFilter() { filter.setText(selection().isEmpty()?"审查需求（可选）":"审查需求 · "+selection().size()); }
+
+    /** A different review scope never narrows or uploads the recorded local comparison. */
+    private void reviewSelection() {
+        updateFilter();
+        if(preview==null){
+            if(archived!=null)indicate("报告保留原有需求范围，请点本地比较查看新选择。",false);
+            return;
+        }
+        var payload=(com.fasterxml.jackson.databind.node.ObjectNode)preview.request().deepCopy();
+        var refs=payload.putArray("criteria");
+        selection().stream().sorted(Comparator.comparing(DiffFacts.CriterionRef::acId))
+                .forEach(c->refs.addObject().put("acId",c.acId()).put("revision",c.revision()));
+        payload.put("idempotencyKey","chgjob-"+UUID.randomUUID());
+        preview=new Comparison(payload,preview.excluded());
+        again=null;
+        result.getChildren().setAll(new ChangeColumns(payload,"本地 Git","未上传",session.state()));
+        indicate("已按所选需求复核本次比较 · 本地排除 "+preview.excluded()+" 项敏感内容",false);
+        controls();
+    }
 
     private void invalidate() {
         if (preview==null) return;
@@ -139,7 +158,7 @@ final class ChangePane {
             branch.getItems().setAll(names);
             if (!saved.isBlank()) { branch.setValue(saved); branch.getEditor().setText(saved); }
             else if (!names.isEmpty()) branch.setValue(names.contains("main")?"main":names.getFirst());
-            indicate(names.isEmpty()?"暂无本地分支，可输入完整 SHA":"本地比较不会上传文件，可按需关联验收条件",false);
+            indicate(names.isEmpty()?"暂无本地分支，可输入完整 SHA":"本地比较会列出全部改动，所选需求单独审查",false);
         });
     }
 
@@ -155,7 +174,7 @@ final class ChangePane {
             return new Comparison(ChangeReport.request(set,refs),set.totalLocalSensitiveExcluded());
         },data->{
             preview=data;
-            result.getChildren().setAll(new ChangeColumns(data.request(),"本地 Git","基准已固定 · 尚未提交"));
+            result.getChildren().setAll(new ChangeColumns(data.request(),"本地 Git","未上传",current.state()));
             indicate("比较完成 · 本地排除 "+data.excluded()+" 项敏感内容，未上传",false);
         });
     }
@@ -241,9 +260,9 @@ final class ChangePane {
     private static Archive inspect(Session current,JsonNode report) throws Exception {
         try {
             var latest=current.api().load(current.state().project());
-            return new Archive(report,ChangeReport.freshness(report,latest,current.disk()));
+            return new Archive(report,ChangeReport.freshness(report,latest,current.disk()),latest);
         } catch (IOException offline) {
-            return new Archive(report,"无法核对当前版本 · 仅供追溯");
+            return new Archive(report,"无法核对当前版本 · 仅供追溯",null);
         }
     }
 
@@ -252,8 +271,8 @@ final class ChangePane {
         JsonNode report=archive.report();
         archived=report;
         String tag=session.api().fixture?"固定样例":"归档报告";
-        result.getChildren().setAll(new ChangeColumns(report,tag,archive.freshness()));
-        String detail=switch (report.path("suggestionStatus").asText()) {
+        result.getChildren().setAll(new ChangeColumns(report,tag,archive.freshness(),archive.state()));
+        String detail=ChangeReport.directionRejected(report)?"建议未通过方向核对，保留 Git 事实":switch (report.path("suggestionStatus").asText()) {
             case "UNAVAILABLE" -> "已降级 · 保留 Git 事实，重新比较后可再次授权";
             case "NOT_REQUESTED" -> ChangeReport.validSuggestions(report)
                     ? ChangeReport.notRequestedSummary(report) : "建议状态与内容矛盾，未展示建议";

@@ -402,7 +402,8 @@ class BoundedJobAndAtomicRollbackTest {
             stack.handlerRegistry.registerEvidenceExplanation(facts ->
                     new EvidenceExplanation.Explanation("No report supplied", List.of()));
             var enriched = stack.testRunRepository.submitRun(project, reviewedRun(fixture, "r4", 2));
-            assertEquals("No report supplied", enriched.getFirst().explanation());
+            assertEquals(rejected.getFirst().explanation() + "\n模型说明 · No report supplied",
+                    enriched.getFirst().explanation());
             assertEquals(enriched, stack.testRunRepository.submitRun(project, reviewedRun(fixture, "r4", 2)));
         }
     }
@@ -437,7 +438,7 @@ class BoundedJobAndAtomicRollbackTest {
             var reports = repo.submitRun(project, run, provider);
             assertEquals(10, reports.size());
             assertEquals(5, calls.get());
-            assertEquals(4, reports.stream().filter(r -> "Enriched".equals(r.explanation())).count());
+            assertEquals(4, reports.stream().filter(r -> r.explanation().endsWith("\n模型说明 · Enriched")).count());
             assertTrue(reports.stream().allMatch(r -> r.status().equals("NEEDS_EVIDENCE") && !r.explanation().isBlank()));
             assertEquals(10, repo.submitRun(project, run, provider).size());
             assertEquals(5, calls.get());

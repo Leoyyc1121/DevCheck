@@ -18,11 +18,17 @@ import java.util.function.Consumer;
 import static edu.devcheck.desktop.Api.*;
 
 public final class Workbench extends Application {
-    private final String[] names = {"连接项目","需求与快照","审核草稿","测试映射","本地运行","验收报告","模型设置","变更分析"};
-    private final String[] cues = {"连接本机服务，选择一个受信任的 Maven 项目。","录入可验证的条件，只上传你确认过的内容。",
-            "逐行检查测试代码、写入目标和来源。","指定每条条件必须通过的测试方法。","在本机执行固定的 Maven test 命令。","对照当次证据与当前文件，查看逐条结论。","使用自己的账号测试模型服务，无需先连接项目。","按基准比较当前工作区。影响只追踪一跳静态依赖，无法覆盖反射和动态配置。"};
+    private static final int PROJECT=0, REQUIREMENTS=1, REVIEW=2, RUN=4, SETTINGS=6, GIT=7;
+    private static final Map<Integer,String> names=Map.of(
+            PROJECT,"连接项目",REQUIREMENTS,"输入需求",REVIEW,"审核测试",RUN,"运行与结果",GIT,"Git 变更",SETTINGS,"模型设置");
+    private static final Map<Integer,String> cues=Map.of(
+            PROJECT,"打开受信任的本地 Maven 项目。",REQUIREMENTS,"描述期望的行为，选择相关源码。",
+            REVIEW,"选择一条或多条需求生成测试。确认代码和勾选的方法后再写入。",
+            RUN,"本地运行 Maven，确认上传本次报告后查看逐条结果。",
+            GIT,"先在本机查看全部改动。选择需求可额外检查直接修改和一跳依赖。",
+            SETTINGS,"模型连接与业务授权分开设置。");
     private final List<Button> nav = new ArrayList<>();
-    private final List<Node> pages = new ArrayList<>();
+    private final Map<Integer,Node> pages = new LinkedHashMap<>();
     private final BorderPane root = new BorderPane();
     private final VBox content = new VBox(14);
     private final Label title = label("","title"), hint = label("","sub"), notice = label("请选择本地项目","note");
@@ -33,9 +39,22 @@ public final class Workbench extends Application {
     private final Button connectButton = button("connect","连接并列出项目",false,this::connect);
     private final ComboBox<String> service = combo("service"), existing = combo("existing");
     private final ComboBox<String> conditions = combo("conditions"), drafts = combo("drafts"), mappingAc = combo("mappingAc");
-    private final TextField ac = input("ac","AC-PRICE-01"), reviewer = input("reviewer","确认人，例如 part1");
-    private final TextArea description = area("description",3,true), code = area("code",13,false);
-    private final TextArea keys = area("keys",4,true), output = area("output",12,false);
+    private final TextField ac = input("ac","编号可留空，自动生成"), reviewer = input("reviewer","可选确认人，默认本机用户");
+    private final TextArea description = area("description",3,true), code = area("code",10,false);
+    private final TextArea keys = area("keys",2,true), output = area("output",8,false);
+    private final MethodPicker picker=new MethodPicker();
+    private final DraftBoard board=new DraftBoard(this::openDraft,error->message(error,true));
+    private final Label requirement=label("","criterionText");
+    private final TitledPane advanced=new TitledPane();
+    private final Button separate=button("separate","生成独立类名",false,this::separateDraft);
+    private final VBox draftBox=new VBox(8);
+    private final Label conflict=label("","missingSource");
+    private Review.Draft variant;
+    private final Button write=button("write","确认并写入测试",true,()->prepare(Review.Action.WRITE));
+    private final TitledPane runLog=new TitledPane();
+    private final TitledPane tools=new TitledPane();
+    private final Button generateButton=button("generate","生成测试",true,this::generate);
+    private boolean installing, updatingHistory;
     private final ListView<String> sources = new ListView<>();
     private final ComboBox<String> scenario = combo("scenario");
     private final Label draftInfo = label("请求草稿，或从项目中恢复。","sub"), mapInfo = label("","sub");
@@ -44,7 +63,10 @@ public final class Workbench extends Application {
     private final AtomicBoolean stopRequested = new AtomicBoolean();
     private final Button cancel = button("cancel","取消等待",false,()->{ stopRequested.set(true); message("取消中…",false); });
     private final ProgressIndicator progress = new ProgressIndicator();
-    private final Map<UUID,AtomicBoolean> pending = new LinkedHashMap<>();
+    private record DraftJob(UUID key,Api api, State state, Workspace disk,String ac,
+                            AtomicBoolean stopped,String scenario,Consent consent) {}
+    private final Map<UUID,DraftJob> pending = new LinkedHashMap<>();
+    private final ArrayDeque<DraftJob> queue = new ArrayDeque<>();
     private final Label jobStatus = label("","sub");
     private final ComboBox<String> draftScenario = combo("draftScenario");
     private final Button stopJobs = button("stopJobs","取消草稿等待",false,this::stopDrafts);
@@ -103,6 +125,7 @@ public final class Workbench extends Application {
     static Button button(String id,String text,boolean primary,Runnable action) {
         var b = new Button(text);
         b.setId(id);
+        b.setMnemonicParsing(false);
         b.setMinWidth(Region.USE_PREF_SIZE);
         b.getStyleClass().add(primary?"primary":"secondary");
         b.setOnAction(e->action.run());
@@ -114,7 +137,8 @@ public final class Workbench extends Application {
         return row;
     }
     static VBox card(String header,Node... children) {
-        var box = new VBox(12,label(header,"heading"));
+        var box = new VBox(10);
+        if(!header.isEmpty())box.getChildren().add(label(header,"heading"));
         box.getChildren().addAll(children);
         box.getStyleClass().add("card");
         return box;
@@ -128,21 +152,29 @@ public final class Workbench extends Application {
     @Override public void start(Stage stage) {
         this.stage = stage;
         var logo = row(label("✓","symbol"),label("DevCheck","brand"));
-        var side = new VBox(4,logo,label("交付验收工作台","tagline"));
+        var side = new VBox(4,logo);
         side.getStyleClass().add("sidebar");
         side.setPrefWidth(198);
         side.setMinWidth(198);
         project.setMaxHeight(54);
-        side.getChildren().add(label("WORKFLOW","eyebrow"));
-        for (int i:new int[]{0,1,2,3,4,5,7,6}) {
+        side.getChildren().add(label("验收工作台","eyebrow"));
+        int sequence=0;
+        for (int i:new int[]{PROJECT,REQUIREMENTS,REVIEW,RUN,GIT,SETTINGS}) {
             int index=i;
-            Button link = button("nav"+i,i==6?"⚙     模型设置":"0"+(i==7?7:i+1)+"     "+names[i],false,()->show(index));
+            if(i==GIT)side.getChildren().add(label("其他工具","eyebrow"));
+            String prefix=switch (i) {
+                case PROJECT -> "⌂     ";
+                case SETTINGS -> "⚙     ";
+                case GIT -> "⑂     ";
+                default -> "0"+(++sequence)+"     ";
+            };
+            Button link = button("nav"+i,prefix+names.get(i),false,()->show(index));
             link.setMaxWidth(Double.MAX_VALUE);
             link.getStyleClass().setAll("button","nav");
             nav.add(link);
             side.getChildren().add(link);
         }
-        side.getChildren().addAll(spacer(),label("CURRENT PROJECT","eyebrow"),project,label("Java 21  /  Maven  /  JUnit 5","tagline"));
+        side.getChildren().addAll(spacer(),label("当前项目","eyebrow"),project,label("Java 21  /  Maven  /  JUnit 5","tagline"));
         root.setLeft(side);
         buildPages();
         content.setMinWidth(0);
@@ -206,7 +238,7 @@ public final class Workbench extends Application {
             }
         });
         existing.setPromptText("连接后选择已保存的项目");
-        pages.add(new VBox(16,
+        pages.put(PROJECT,new VBox(16,
                 card("01    选择工作目录",row(directory,button("browse","浏览目录",false,()->{
                     var pick = new DirectoryChooser();
                     pick.setTitle("选择单模块 Maven 项目");
@@ -217,51 +249,98 @@ public final class Workbench extends Application {
                         address,label("仅支持本机 HTTP 环回地址。外部后端使用服务端模型配置。","sub"),
             row(existing,button("restore","恢复项目",false,()->open(true))),
                         new Separator(),row(projectName,button("create","创建并进入  →",true,()->open(false)))),
-                card("首次体验",label("选择自己的单模块 Maven 项目，填写名称后点击「创建并进入」。已有项目可从列表恢复。固定样例仅用于演示，需要另行启动样例服务。","sub"),folder)));
-        conditions.setPromptText("选择已有条件");
+                folder));
+        conditions.setPromptText("新需求");
+        conditions.setConverter(new javafx.util.StringConverter<>() {
+            public String fromString(String text){return text;}
+            public String toString(String id) {
+                return id==null || state==null ? "" : id+"  ·  "+state.ac(id).path("text").asText().replaceAll("\\s+"," ");
+            }
+        });
         conditions.setOnAction(e->selectCondition());
         sources.setId("sources");
         sources.getSelectionModel().setSelectionMode(SelectionMode.MULTIPLE);
         sources.setPrefHeight(148);
         sources.setPlaceholder(label("暂无可选文件","sub"));
-        pages.add(new VBox(14,card("验收条件",row(conditions,button("newAc","新增条件",false,this::clearAc)),
-                        row(ac,button("save","保存条件",true,this::save)),description,version),
-                card("关联源码",label("按 Ctrl / ⌘ 多选，最多 8 个文件，共 32 KiB。上传前会显示完整清单与正文。","sub"),
-                        sources,row(button("snapshot","预览并上传快照",true,this::snapshot),button("nextDraft","审核草稿  →",false,()->show(2))))));
-        drafts.setPromptText("选择历史草稿");
-        drafts.getSelectionModel().selectedIndexProperty().addListener((observable,previous,index)->{
+        description.setPromptText("例如：折扣不能超过 5000 分，超出时应拒绝。");
+        var details=collapsed("编号与快照选项",new VBox(8,ac,version,
+                button("snapshot","预览并上传快照",false,this::snapshot)));
+        details.setId("sourceDetails");
+        pages.put(REQUIREMENTS,card("想验证什么？",
+                row(conditions,button("newAc","＋ 新需求",false,this::clearAc)),
+                description,label("关联源码  ·  Ctrl / ⌘ 多选，最多 8 个文件、共 32 KiB","sub"),sources,
+                details,row(button("saveGenerate","保存并生成测试  →",true,()->save(true)),
+                        button("save","只保存需求",false,()->save(false)),spacer(),
+                button("nextDraft","批量生成与审核",false,()->show(REVIEW)))));
+        drafts.setPromptText("查看历史测试代码");
+        drafts.getSelectionModel().selectedIndexProperty().addListener((o,previous,index)->{
             int i=index.intValue();
-            if (i>=0 && i<savedDrafts.size()) displayDraft(savedDrafts.get(i));
+            if (!updatingHistory && i>=0 && i<savedDrafts.size()) displayDraft(savedDrafts.get(i));
         });
         draftScenario.getItems().addAll("样例 · 正常","样例 · 排队","样例 · 超时");
         draftScenario.getSelectionModel().selectFirst();
         jobStatus.setId("jobStatus");
         pendingStatus();
-        pages.add(card("测试草稿",row(drafts,button("generate","为当前条件生成",true,this::generate)),
-                row(draftScenario,jobStatus,stopJobs),draftInfo,code,row(button("reject","拒绝草稿",false,this::reject),
-                button("write","审核并写入",true,()->prepare(Review.Action.WRITE)),
-                spacer(),button("nextMapping","测试映射  →",false,()->show(3)))));
-        mappingAc.setOnAction(e->selectMapping());
-        keys.setPromptText("demo.PriceTest#rejectsNegative");
-        pages.add(card("确认必需测试",mappingAc,mapInfo,
-                label("每行输入一个精确的「全限定类名#XML testcase.name」，参数化名称原样保留。留空表示缺少映射证据。","sub"),
-                keys,reviewer,row(button("map","确认映射",true,this::saveMapping),
-                button("history","映射历史",false,this::mappingHistory),spacer(),button("nextRun","本地运行  →",false,()->show(4)))));
-        pages.add(card("Maven  ·  test",label("仅运行可信项目。项目自身的构建插件和测试可访问本机资源。超时 120 秒，运行与上传分别确认。","sub"),
-                row(button("run","审核并运行",true,()->prepare(Review.Action.RUN)),
-                    button("upload","预览并上传报告",false,this::upload),spacer(),button("nextReport","验收报告  →",false,()->show(5))),
-                runInfo,output));
+        mappingAc.setPromptText("选择当前审核的需求");
+        mappingAc.setOnAction(e->{
+            if(installing || state==null || mappingAc.getValue()==null)return;
+            if(!Objects.equals(mappingAc.getValue(),conditions.getValue())) {
+                conditions.setValue(mappingAc.getValue());
+                selectCondition();
+            }
+        });
+        keys.setPromptText("可选。补充无法自动识别的 XML 用例，每行一个 类名#用例名");
+        advanced.setId("moreMethods");
+        advanced.setAnimated(false);
+        advanced.setText("更多选项");
+        advanced.setContent(new VBox(8,reviewer,keys,mapInfo));
+        advanced.setExpanded(false);
+        draftBox.managedProperty().bind(draftBox.visibleProperty());
+        draftBox.setVisible(false);
+        code.setWrapText(true);
+        separate.managedProperty().bind(separate.visibleProperty());
+        separate.setVisible(false);
+        conflict.managedProperty().bind(conflict.visibleProperty());
+        var reject=button("reject","拒绝草稿",false,this::reject);
+        reject.visibleProperty().bind(draftBox.visibleProperty());
+        reject.managedProperty().bind(reject.visibleProperty());
+        draftBox.getChildren().setAll(draftInfo,code,conflict);
+        var mapping=button("map","保存关联",false,this::saveMapping);
+        write.managedProperty().bind(write.visibleProperty());write.setVisible(false);
+        mapping.visibleProperty().bind(write.visibleProperty().not());
+        mapping.managedProperty().bind(mapping.visibleProperty());
+        requirement.setId("requirement");
+        var batchBar=row(board.choose,generateButton,stopJobs);
+        var activity=row(draftScenario,jobStatus);
+        activity.managedProperty().bind(draftScenario.visibleProperty().or(jobStatus.visibleProperty()));
+        mappingAc.setConverter(conditions.getConverter());
+        pages.put(REVIEW,card("",batchBar,activity,board.progress,new Separator(),
+                row(mappingAc,drafts),requirement,draftBox,picker,
+                row(mapping,write,reject,separate,spacer(),button("nextRun","运行与结果  →",false,()->show(RUN))),
+                advanced));
         scenario.getItems().addAll("通过 · 样例","失败 · 样例","缺少证据 · 样例");
         scenario.getSelectionModel().selectFirst();
         results.setId("results");
-        pages.add(card("逐条验收结果",row(scenario,button("reports","查询最新与历史",true,this::reports)),
-                label("通过仅表示对应的映射测试已通过。旧版本和缺失元数据的报告仅供追溯。","sub"),results));
-        pages.add(modelPage());
-        pages.add(changes.view());
+        runLog.setText("查看 Maven 输出");runLog.setContent(output);runLog.setExpanded(false);
+        tools.setText("查看本次证据");tools.setExpanded(false);
+        pages.put(RUN,new VBox(12,card("本地测试",
+                row(button("run","审核并运行",true,()->prepare(Review.Action.RUN)),
+                button("upload","上传报告看结果",false,this::upload),spacer(),
+                button("reports","刷新结果",false,this::reports)),runInfo,runLog),
+                card("验收结果",scenario,results,tools)));
+        pages.put(SETTINGS,modelPage());
+        pages.put(GIT,changes.view());
+    }
+
+    static TitledPane collapsed(String title,Node body) {
+        var pane=new TitledPane(title,body);
+        pane.setExpanded(false);
+        pane.setAnimated(false);
+        return pane;
     }
 
     private final ComboBox<String> access = combo("access");
-    private final CheckBox explain = new CheckBox("上传运行报告时申请模型解释");
+    private final CheckBox explain = new CheckBox("上传报告时请求 AI 分析");
     private final PasswordField sessionKey = new PasswordField();
     private final TextField providerBase = input("modelBase","HTTPS Base URL");
     private final TextField providerModel = input("modelId","模型 ID");
@@ -286,6 +365,7 @@ public final class Workbench extends Application {
     }
 
     @Override public void stop() {
+        stopDrafts();
         sessionKey.clear();
         consentRevision++;
     }
@@ -354,8 +434,8 @@ public final class Workbench extends Application {
         if (index>0 && index!=6 && (state==null || client==null)) { message("请先创建或恢复项目",true); return; }
         scroll.setVvalue(0);
         page=index;
-        title.setText(names[index]);
-        hint.setText(cues[index]);
+        title.setText(names.get(index));
+        hint.setText(cues.get(index));
         for (int i=0;i<nav.size();i++) {
             nav.get(i).getStyleClass().remove("current");
             if (nav.get(i).getId().equals("nav"+index)) nav.get(i).getStyleClass().add("current");
@@ -366,13 +446,13 @@ public final class Workbench extends Application {
             changes.onShown();
             return;
         }
-        if (index==5 && query && !busy) reports();
-        if(index==6) message("密钥仅在本次客户端会话中使用",false);
-        else if (index!=5 && !busy && state!=null) message("当前项目 · "+state.info().path("project").path("name").asText(),false);
+        if (index==RUN && query && !busy && (last==null || !results.getChildren().isEmpty())) reports();
+        if(index==SETTINGS) message("密钥仅在本次客户端会话中使用",false);
+        else if (index!=RUN && !busy && state!=null) message("当前项目 · "+state.info().path("project").path("name").asText(),false);
     }
     private void setBusy(boolean value,boolean cancellable) {
         busy=value;
-        pages.forEach(node->node.setDisable(value));
+        pages.values().forEach(node->node.setDisable(value));
         nav.forEach(node->node.setDisable(value));
         progress.setVisible(value);
         progress.setManaged(value);
@@ -457,6 +537,7 @@ public final class Workbench extends Application {
         sourceStale=false;
         project.setText("尚未载入项目");
         folder.setText("");
+        board.reset(); picker.reset(); requirement.setText(""); advanced.setExpanded(false);
         savedDrafts=List.of();
         for (var field:List.of(conditions,drafts,mappingAc)) {
             field.setValue(null);
@@ -482,10 +563,15 @@ public final class Workbench extends Application {
     }
     private void resetOutput() {
         displayDraft(null);
+        resetRun();
+    }
+    private void resetRun() {
         output.clear();
         runInfo.setText("尚未运行");
         results.getChildren().clear();
         last=null;
+        tools.setContent(null);tools.setVisible(false);tools.setManaged(false);
+        runLog.setExpanded(false);
     }
     private void connect() {
         connectButton.setText("重试连接");
@@ -547,6 +633,7 @@ public final class Workbench extends Application {
         folder.setText(ws.root().toString());
         sources.getItems().setAll(loaded.local().files().keySet());
         var ids=items(state.info().path("criteria")).stream().map(n->n.path("acId").asText()).toList();
+        installing=true;
         conditions.getItems().setAll(ids);
         mappingAc.getItems().setAll(ids);
         if (ids.isEmpty()) {
@@ -558,17 +645,19 @@ public final class Workbench extends Application {
             conditions.setValue(selected!=null && ids.contains(selected)?selected:ids.getFirst());
             selectCondition();
         }
-        savedDrafts=items(state.drafts());
-        drafts.getItems().setAll(savedDrafts.stream().map(d->(!sourceStale && state.current(d)?"":"过期 · ")+d.path("acId").asText()
-                +" / r"+d.path("revision").asInt()+" / "+d.path("draftId").asText()).toList());
-        drafts.getSelectionModel().clearSelection();
+        installing=false;
+        board.bind(state,conditions.getValue());
+        picker.reset();
+        picker.load(ws,last);
+        updateHistory(items(state.drafts()));
         displayDraft(null);
         results.getChildren().clear();
+        tools.setVisible(false);tools.setManaged(false);
         draftScenario.setVisible(client.fixture);
         draftScenario.setManaged(client.fixture);
         scenario.setVisible(client.fixture);
         scenario.setManaged(client.fixture);
-        message(sourceStale?"源码已变更 · 请重新上传快照":"已同步 · "+ids.size()+" 条条件，"+savedDrafts.size()+" 份草稿",sourceStale);
+        message(sourceStale?"源码已变更 · 请重新上传快照":"已同步 · "+ids.size()+" 条需求",sourceStale);
     }
     private void refresh() {
         if (state==null || client==null || busy) return;
@@ -582,11 +671,23 @@ public final class Workbench extends Application {
         description.clear();
         sources.getSelectionModel().clearSelection();
         version.setText("新条件 · 请选择需要关联的文件");
+        mappingAc.getSelectionModel().clearSelection();
+        if(state!=null && !installing) {
+            board.focus(null);
+            displayDraft(null);
+        }
+        var javaFiles=sources.getItems().stream().filter(p->p.endsWith(".java")).toList();
+        if(javaFiles.size()==1) sources.getSelectionModel().select(javaFiles.getFirst());
     }
     private void selectCondition() {
         String id=conditions.getValue();
         if (id==null || state==null) return;
         JsonNode c=state.ac(id);
+        if(!installing && page==REQUIREMENTS) {
+            board.focus(id);
+            message("已选择 "+id,false);
+        }
+        if(!installing) drafts.getSelectionModel().clearSelection();
         ac.setText(id);
         ac.setEditable(false);
         description.setText(c.path("text").asText());
@@ -594,28 +695,44 @@ public final class Workbench extends Application {
         sources.getSelectionModel().clearSelection();
         for (var path:c.path("selectedPaths")) sources.getSelectionModel().select(path.asText());
         mappingAc.setValue(id);
-        selectMapping();
         displayDraft(null);
     }
-    private void save() {
-        String id=ac.getText().strip(), text=description.getText().strip();
+    private String nextId() {
+        int n=1;
+        while(!state.ac("AC-"+n).isNull()) n++;
+        return "AC-"+n;
+    }
+    private void save(boolean createTests) {
+        if(!pending.isEmpty()){message("请先等待本轮生成结束，或在审核页停止等待。",true);return;}
+        String id=ac.getText().isBlank()?nextId():ac.getText().strip(), text=description.getText().strip();
         if (id.isBlank() || id.length()>128 || id.contains("/") || text.isBlank()) {
             message("请输入有效的条件编号和非空内容",true); return;
         }
         if (ac.isEditable() && !state.ac(id).isNull()) { message("编号已存在，请选择已有条件后编辑",true); return; }
         int rev=ac.isEditable()?0:state.ref(id).revision();
         List<String> paths=List.copyOf(sources.getSelectionModel().getSelectedItems());
+        if(createTests && paths.isEmpty()){message("请先选择这条需求对应的源码文件",true);return;}
+        if(createTests && rev>0 && text.equals(state.ac(id).path("text").asText())
+                && new HashSet<>(paths).equals(new HashSet<>(items(state.ac(id).path("selectedPaths")).stream().map(JsonNode::asText).toList()))) {
+            board.focus(id);
+            show(REVIEW);
+            generate();
+            return;
+        }
         task("保存需求版本…",()->{
             if (!paths.isEmpty()) ws.select(paths);
             client.post(state.base()+"/criteria",Map.of("acId",id,"text",text,"expectedRevision",rev,"selectedPaths",paths));
             return load(ws,state.project());
         },loaded->{
             install(loaded,id);
-            message(client.fixture?"固定样例只读 · 返回预设条件":"已保存新修订 · 旧修订和旧映射仅供追溯",false);
+            if(createTests){show(REVIEW);generate();return;}
+            message(client.fixture?"固定样例只读 · 返回预设条件":paths.isEmpty()?"已保存，请先选择源码再生成测试":"需求已保存，可继续添加或进入审核测试",false);
         });
     }
     private void snapshot() {
-        var chosen=List.copyOf(sources.getSelectionModel().getSelectedItems());
+        snapshot(List.copyOf(sources.getSelectionModel().getSelectedItems()),List.of());
+    }
+    private void snapshot(List<String> chosen,List<String> batch) {
         String selected=conditions.getValue();
         task("核对文件清单…",()->ws.select(chosen),preview->{
             var details=new StringBuilder("生产清单 · 仅路径和 SHA-256\n");
@@ -626,18 +743,36 @@ public final class Workbench extends Application {
                 if (!ws.select(chosen).equals(preview)) throw new IOException("SNAPSHOT_CONFLICT · 文件已变更");
                 client.snapshot(state,preview);
                 return load(ws,state.project());
-            },loaded->install(loaded,selected));
+            },loaded->{
+                install(loaded,selected);
+                if(!batch.isEmpty()) {
+                    board.setSelection(batch);
+                    enqueue(batch);
+                }
+            });
         });
     }
     private void generate() {
-        String selected=conditions.getValue();
-        if (selected==null) { message("请先保存并选择条件",true); return; }
-        if (pending.size()>=2) { message("已有两项草稿任务，请等待或取消",true); return; }
-        Api serviceAtStart=client;
-        State before=state;
-        Workspace disk=ws;
-        var token=UUID.randomUUID();
-        var stopped=new AtomicBoolean();
+        List<String> ids=board.selected();
+        if(ids.isEmpty()) { message("请勾选需求，并为每条需求关联源码",true);return; }
+        if(!client.fixture && (!pending.isEmpty() || !queue.isEmpty())) {
+            message("还有测试正在生成，请等待或取消本轮",true);return;
+        }
+        var required=new LinkedHashSet<String>();
+        for(String id:ids) {
+            var files=state.ac(id).path("selectedPaths");
+            if(!client.fixture && files.isEmpty()){message(id+" 未关联源码，请在输入需求页选择并保存",true);return;}
+            files.forEach(p->required.add(p.asText()));
+        }
+        var uploaded=new HashSet<String>();
+        state.snapshot().path("chunks").forEach(c->uploaded.add(c.path("path").asText()));
+        if(!client.fixture && (sourceStale || state.sid().isBlank() || !uploaded.containsAll(required))) {
+            if(required.size()>8){message("本次需要超过 8 个文件，请分批选择需求",true);return;}
+            snapshot(List.copyOf(required),ids);
+        } else enqueue(ids);
+    }
+
+    private void enqueue(List<String> ids) {
         String sample=switch (draftScenario.getSelectionModel().getSelectedIndex()) {
             case 1 -> "queued";
             case 2 -> "timeout";
@@ -645,42 +780,100 @@ public final class Workbench extends Application {
         };
         Consent consent;
         try {
-            var ac=before.ac(selected);
-            consent=serviceAtStart.fixture ? null : authorize("生成 JUnit 5 草稿",
-                    selected+" · r"+ac.path("revision").asInt()+" · "+before.sid()+"\n"
-                    +ac.path("text").asText()+"\n发送以下文件的已选片段\n"+ac.path("selectedPaths"));
-        } catch (IOException e) { warn(e); return; }
-        pending.put(token,stopped);
-        pendingStatus();
-        message("正在为 "+selected+" 请求草稿…",false);
-        Thread.startVirtualThread(()->{
-            try {
-                JsonNode result=requestDraft(serviceAtStart,before,disk,selected,stopped,sample,consent);
-                Platform.runLater(()->{
-                    if (!finishDraft(token)) return;
-                    if (!busy && Objects.equals(conditions.getValue(),selected)) displayDraft(result);
-                    message("REVIEW_REQUIRED · "+selected+" 已生成，可从项目恢复。尚未写入或运行",false);
-                });
-            } catch (Exception e) {
-                Platform.runLater(()->{ if (finishDraft(token)) warn(e); });
+            var scope=new StringBuilder("共 "+ids.size()+" 项，每项各请求一次，最多同时执行 2 项。\n快照 "+state.sid()+"\n");
+            for(String id:ids) {
+                var item=state.ac(id);
+                scope.append("\n").append(id).append(" · r").append(state.ref(id).revision())
+                        .append("\n").append(item.path("text").asText()).append("\n")
+                        .append(item.path("selectedPaths")).append("\n");
             }
-        });
+            consent=client.fixture?null:authorize("生成 JUnit 5 测试",scope.toString());
+        } catch(IOException e){warn(e);return;}
+        displayDraft(null);
+        if(pending.isEmpty())board.clearTasks();
+        for(String id:ids) {
+            queue.addLast(new DraftJob(UUID.randomUUID(),client,state,ws,id,new AtomicBoolean(),sample,consent));
+            board.update(id,"排队中",null);
+        }
+        processQueue();
     }
+
+    private void processQueue() {
+        while(pending.size()<2 && !queue.isEmpty()) {
+            DraftJob job=queue.removeFirst();
+            pending.put(job.key(),job);
+            board.update(job.ac(),"生成中",null);
+            Thread.startVirtualThread(()->{
+                try {
+                    var result=requestDraft(job.api(),job.state(),job.disk(),job.ac(),job.stopped(),job.scenario(),job.consent());
+                    Platform.runLater(()->finish(job,result,null));
+                } catch(Exception error){Platform.runLater(()->finish(job,null,error));}
+            });
+        }
+        pendingStatus();
+    }
+
+    private void finish(DraftJob job,JsonNode result,Exception error) {
+        if(pending.remove(job.key())==null)return;
+        if(error!=null){
+            board.update(job.ac(),errorText(error),null);
+            warn(error);
+        }else{
+            var history=new ArrayList<>(savedDrafts);
+            history.removeIf(d->d.path("draftId").equals(result.path("draftId")));
+            history.add(0,result);
+            updateHistory(history);
+            board.update(job.ac(),"查看草稿",result);
+            if(!busy && page==REVIEW && draft==null &&
+                    (Objects.equals(job.ac(),conditions.getValue()) || !board.selected().contains(conditions.getValue()) || board.selected().size()==1))
+                openDraft(result);
+            if(draft!=null) showConflict();
+            if(page==REVIEW)message(job.ac()+" 已生成，尚未写入或运行",false);
+        }
+        processQueue();
+    }
+
     private void pendingStatus() {
-        jobStatus.setText("等待中 "+pending.size()+" / 2");
-        stopJobs.setDisable(pending.isEmpty());
+        jobStatus.setText("等待中 "+pending.size()+" / 2"+(queue.isEmpty()?"":"   ·   排队 "+queue.size()));
+        stopJobs.setDisable(pending.isEmpty() && queue.isEmpty());
+        boolean working=!stopJobs.isDisabled();
+        stopJobs.setVisible(working);stopJobs.setManaged(working);
+        jobStatus.setVisible(working);jobStatus.setManaged(working);
+        generateButton.setDisable(working && client!=null && !client.fixture);
+        board.choose.setDisable(working);
     }
-    private boolean finishDraft(UUID token) {
-        if (pending.remove(token)==null) return false;
-        pendingStatus();
-        return true;
-    }
+
     private void stopDrafts() {
-        pending.values().forEach(flag->flag.set(true));
-        pending.clear();
+        for(var job:pending.values()){
+            job.stopped().set(true);
+            board.update(job.ac(),"已停止等待，可刷新历史",null);
+        }
+        for(var job:queue)board.update(job.ac(),"已取消",null);
+        queue.clear();pending.clear();
         pendingStatus();
-        if (!busy) message("已取消本机等待",false);
+        if(!busy)message("已取消本机等待",false);
     }
+
+    private void updateHistory(List<JsonNode> history) {
+        updatingHistory=true;
+        try {
+            savedDrafts=List.copyOf(history);
+            drafts.getSelectionModel().clearSelection();
+            int[] index={history.size()};
+            drafts.getItems().setAll(history.stream().map(d->(!sourceStale && state.current(d)?"":"过期 · ")
+                    +"历史测试 "+index[0]--+" · "+d.path("acId").asText()+" · r"+d.path("revision").asInt()
+                    +" · "+d.path("relativeTestPath").asText().replaceFirst(".*/","")).toList());
+            if(draft!=null && history.contains(draft))drafts.getSelectionModel().select(history.indexOf(draft));
+        } finally {updatingHistory=false;}
+    }
+
+    private void openDraft(JsonNode item) {
+        if(item==null)return;
+        drafts.getSelectionModel().select(savedDrafts.indexOf(item));
+        if(draft!=item)displayDraft(item);
+        message("正在审核 "+item.path("acId").asText()+" · 请核对测试和关联方法",false);
+    }
+
     private static JsonNode requestDraft(Api client,State state,Workspace ws,String selected,
                                           AtomicBoolean stopped,String sample,Consent consent) throws Exception {
         var fresh=client.load(state.project());
@@ -694,69 +887,144 @@ public final class Workbench extends Application {
         return client.draft(state,selected,stopped::get,sample,consent);
     }
     void displayDraft(JsonNode item) {
-        draft=item;
-        code.setText(item==null?"":item.path("code").asText());
-        if (item==null) { draftInfo.setText("当前条件  ·  "+Objects.toString(conditions.getValue(),"未选择")); return; }
-        draftInfo.setText((!sourceStale && state.current(item)?item.path("status").asText():"过期 · 禁止写入")+"   /   "+item.path("relativeTestPath").asText()
-                +"\n"+item.path("acId").asText()+" · r"+item.path("revision").asInt()+" · 来源 "+item.path("sourceRefs"));
+        if(!installing && item==null && drafts.getValue()!=null) drafts.getSelectionModel().clearSelection();
+        if(item!=null && !Objects.equals(mappingAc.getValue(),item.path("acId").asText())){
+            String id=item.path("acId").asText();
+            if(mappingAc.getItems().contains(id)) {
+                installing=true;
+                try {
+                    mappingAc.setValue(id);
+                    conditions.setValue(id);
+                    selectCondition();
+                } finally { installing=false; }
+            }
+        }
+        draft=item;variant=null;
+        String active=mappingAc.getValue();
+        String text=item==null?"":item.path("code").asText();
+        code.setText(text);
+        draftBox.setVisible(item!=null);
+        write.setVisible(item!=null);
+        boolean valid=item!=null && !sourceStale && state.current(item)
+                && Objects.equals(item.path("acId").asText(),active);
+        write.setDisable(!valid);
+        requirement.setText(active==null||state==null?"请先保存一条需求":state.ac(active).path("text").asText());
+        draftInfo.setText(item==null?"":(valid?"待审核":"过期 · 禁止写入")+"   /   "+item.path("relativeTestPath").asText());
+        draftInfo.setTooltip(item==null?null:new Tooltip(item.path("acId").asText()+" · r"+item.path("revision").asInt()
+                +" · 来源 "+item.path("sourceRefs")));
+        selectMapping();
+        showConflict();
     }
+
+    private void showConflict() {
+        if(draft==null){separate.setVisible(false);return;}
+        String path=draft.path("relativeTestPath").asText();
+        boolean collision=variant==null && savedDrafts.stream().anyMatch(d->state.current(d)
+                && path.equals(d.path("relativeTestPath").asText()) && !d.path("acId").equals(draft.path("acId")));
+        conflict.setText(collision?"其他需求也使用此文件名。请生成独立类名再写入，以免替换其他测试。":"");
+        conflict.setVisible(collision);
+        separate.setVisible(variant==null && !sourceStale && state.current(draft));
+        if(collision)write.setDisable(true);
+    }
+
+    private void separateDraft() {
+        try {
+            if(draft==null)return;
+            variant=TestCatalog.separate(state.checkedDraft(draft),draft.path("acId").asText());
+            code.setText(variant.code());
+            draftInfo.setText("独立测试预览 · 仅修改类名和文件名，原始草稿仍在历史中\n"+variant.path());
+            write.setDisable(false);
+            selectMapping();showConflict();
+            message("独立类名已预览，确认前不会写入文件",false);
+        } catch(IOException e){warn(e);}
+    }
+
     private void reject() {
-        stopDrafts();
         drafts.getSelectionModel().clearSelection();
         displayDraft(null);
         message("已拒绝本次草稿 · 未写入、未运行",false);
     }
+
     private void selectMapping() {
         String id=mappingAc.getValue();
-        if (id==null || state==null) return;
+        keys.clear();
+        if(id==null || state==null) {picker.select(List.of(),null);mapInfo.setText("");return;}
         JsonNode map=state.mapping(id);
         var ref=state.ref(id);
-        keys.setText(String.join("\n",items(map.path("requiredTestcaseKeys")).stream().map(JsonNode::asText).toList()));
+        var saved=items(map.path("requiredTestcaseKeys")).stream().map(JsonNode::asText).toList();
+        picker.select(saved,draft==null || !state.current(draft) || sourceStale ? null : code.getText());
         mapInfo.setText("需求 r"+ref.revision()+"   ·   映射 v"+ref.mappingVersion()+"   ·   "
                 +map.path("reviewer").asText("尚未确认"));
     }
-    private void saveMapping() {
-        String id=mappingAc.getValue(), who=reviewer.getText().strip();
-        if (id==null || who.isBlank()) { message("请选择条件并填写确认人",true); return; }
-        var ref=state.ref(id);
-        var list=keys.getText().lines().filter(s->!s.isBlank()).toList();
-        if (new HashSet<>(list).size()!=list.size() || list.stream().anyMatch(k->!k.matches("[^#\\s]+#.+") || k.length()>512)) {
-            message("请检查重复项或 testcase key 格式",true); return;
+
+    private record Binding(String id,int revision,int version,List<String> tests,String reviewer) {
+        String description() {
+            return id+"  ·  需求 r"+revision+"  ·  "+reviewer+"\n"
+                    +(tests.isEmpty()?"没有勾选测试，此需求会缺少验证证据。":String.join("\n",tests));
         }
-        if (!confirm("确认 "+id+" · r"+ref.revision()+" 的必需测试？",who+"\n"+(list.isEmpty()?"空映射 · 将缺少证据":String.join("\n",list)))) return;
-        task("保存映射…",()->{
-            client.post(state.base()+"/mappings",Map.of("acId",id,"revision",ref.revision(),"reviewer",who,
-                    "requiredTestcaseKeys",list,"mappingVersion",ref.mappingVersion()));
-            return load(ws,state.project());
-        },loaded->install(loaded,id));
     }
-    private void mappingHistory() {
-        String key=mappingAc.getValue();
-        if (key==null) return;
-        task("查询映射历史…",()->client.get(state.base()+"/mappings/history?acId="+id(key)
-                +"&revision="+state.ref(key).revision()),list->confirm("映射历史 · "+key,list.toPrettyString()));
+    private Binding binding() throws IOException {
+        String id=mappingAc.getValue();
+        if(id==null) throw new IOException("请先选择需求");
+        var ref=state.ref(id);
+        var list=new ArrayList<>(picker.keys());
+        keys.getText().lines().filter(s->!s.isBlank()).forEach(list::add);
+        if(new HashSet<>(list).size()!=list.size() || list.stream().anyMatch(k->!k.matches("[^#\\s]+#.+")))
+            throw new IOException("存在重复测试或名称格式有误，请检查勾选项与补充用例");
+        String who=reviewer.getText().strip();
+        return new Binding(id,ref.revision(),ref.mappingVersion(),List.copyOf(list),who.isEmpty()?"本机用户":who);
+    }
+
+    private void persist(Binding binding) throws Exception {
+        client.post(state.base()+"/mappings",Map.of("acId",binding.id(),"revision",binding.revision(),
+                "requiredTestcaseKeys",binding.tests(),"reviewer",binding.reviewer(),"mappingVersion",binding.version()));
+    }
+
+    private void saveMapping() {
+        if(!pending.isEmpty()){message("请等本轮生成结束再保存",true);return;}
+        try {
+            Binding choice=binding();
+            if(!confirm("确认关联的测试方法？",choice.description()))return;
+            task("保存关联…",()->{
+                persist(choice);
+                return load(ws,state.project());
+            },loaded->install(loaded,choice.id()));
+        } catch(IOException e){warn(e);}
     }
 
     private void prepare(Review.Action action) {
         boolean writing=action==Review.Action.WRITE;
+        if(writing && !pending.isEmpty()){message("请等本轮生成结束，再逐份审核写入",true);return;}
         JsonNode chosen=writing?draft:null;
+        Binding choice;
+        try {choice=writing?binding():null;} catch(IOException e){warn(e);return;}
+        Review.Draft localVariant=variant;
         task("检查审批对象…",()->{
             if (writing && sourceStale) throw new IOException("草稿已过期，请刷新并重新上传快照");
             if (writing && chosen==null) throw new IOException("请先选择待审核草稿");
             Review.Draft source=writing?state.checkedDraft(chosen):null;
+            if(writing && !choice.id().equals(chosen.path("acId").asText()))
+                throw new IOException("当前需求与草稿不一致，请重新选择草稿");
+            if(localVariant!=null && writing) {
+                if(!TestCatalog.separate(source,choice.id()).equals(localVariant)) throw new IOException("预览已变更");
+                source=localVariant;
+            }
             return new Review(ws,action,state.context(),source);
         },preview->{
+            String target=writing?(localVariant==null?chosen.path("relativeTestPath").asText():localVariant.path()):"";
             String body="项目  "+state.project()+"\n目录  "+ws.root()+"\n快照  "+state.sid()+"\n源码  "+state.hash()
                     +"\n测试  "+preview.suite()+"\n";
-            for (var ref:preview.context().criteria()) body+=ref.acId()+" · r"+ref.revision()+" / 映射 v"+ref.mappingVersion()+"\n";
+            if(!writing)for (var ref:preview.context().criteria()) body+=ref.acId()+" · r"+ref.revision()+" / 映射 v"+ref.mappingVersion()+"\n";
             if (!writing) {
                 body+="\n测试清单\n";
                 for (var file:preview.tests().files().entrySet()) body+=file.getKey()+"  "+file.getValue()+"\n";
             }
-            body+=writing?"\n"+chosen.path("relativeTestPath").asText()+"\n"+chosen.path("draftHash").asText()+"\n"+code.getText()
-                    :"\n仅执行 Maven -B -ntp test。请先审查项目自身的插件和测试。\n不会自动上传结果。";
-            if (!confirm(writing?"批准写入此测试？":"批准运行当前测试套件？",body)) { message("已取消批准",false); return; }
-            if (preview.overwriteRequired() && !confirm("目标已存在 · 单独确认覆盖",chosen.path("relativeTestPath").asText())) {
+            if(writing) {
+                body=choice.description()+"\n"+requirement.getText()+"\n\n写入文件 "+target+"\n"
+                        +code.getText()+"\n\n版本核对\n"+body;
+            } else body+="\n仅执行 Maven -B -ntp test。请先审查项目自身的插件和测试。\n不会自动上传结果。";
+            if (!confirm(writing?"确认写入并保存勾选的测试？":"批准运行当前测试套件？",body)) { message("已取消批准",false); return; }
+            if (preview.overwriteRequired() && !confirm("目标已存在 · 单独确认覆盖",target+"\n如需同时保留两个文件，请取消后选择生成独立类名。")) {
                 message("已取消覆盖",false); return;
             }
             try {
@@ -764,8 +1032,25 @@ public final class Workbench extends Application {
                 if (writing) {
                     task("重新核对版本并写入…",()->{
                         preview.write(approval,client.load(state.project()).context());
-                        return chosen.path("relativeTestPath").asText();
-                    },file->{ message("已写入 "+file+" · 尚未运行",false); results.getChildren().clear(); });
+                        try {
+                            var existing=items(state.mapping(choice.id()).path("requiredTestcaseKeys"))
+                                    .stream().map(JsonNode::asText).toList();
+                            if(!new HashSet<>(existing).equals(new HashSet<>(choice.tests()))) persist(choice);
+                            return load(ws,state.project());
+                        } catch(Exception error) {
+                            throw new IOException("文件已写入，关联状态未确认。请刷新后核对已有测试，勿重复写入。",error);
+                        }
+                    },loaded->{
+                        if(!loaded.remote().project().equals(state.project()))return;
+                        state=loaded.remote();
+                        picker.load(ws,null);
+                        selectMapping();
+                        picker.select(choice.tests(),null);
+                        draftInfo.setText("已写入 · "+target);
+                        board.update(choice.id(),"已写入",chosen);
+                        resetRun();
+                        message("已写入 "+target+" · 已关联 "+choice.tests().size()+" 项测试，尚未运行",false);
+                    });
                 } else {
                     resetOutput();
                     task("正在运行 Maven test …",true,
@@ -778,10 +1063,19 @@ public final class Workbench extends Application {
     MavenRunner.Result lastResult() { return last; }
     private void finished(MavenRunner.Result result) {
         last=result;
+        picker.load(ws,result);
         var run=result.run();
-        runInfo.setText(run.runStatus()+"   ·   退出码 "+run.exitCode()+"   ·   "+run.reports().size()+" 份 XML\n"+run.runId());
+        String outcome=switch(run.runStatus()){
+            case "FINISHED" -> "运行结束";
+            case "TIMEOUT" -> "运行超时，请检查耗时测试";
+            case "CANCELLED" -> "已取消";
+            default -> "运行不完整 · "+run.runStatus();
+        };
+        runInfo.setText(outcome+"   ·   退出码 "+run.exitCode()+"   ·   "+run.reports().size()+" 份报告");
+        runInfo.setTooltip(new Tooltip(run.runId()));
         output.setText("stdout\n"+result.stdout()+"\nstderr\n"+result.stderr());
-        message(result.reason()+" · 本地运行记录，尚未获得验收判定",!run.complete());
+        runLog.setExpanded(!run.complete());
+        message(result.reason()+" · 请点击「上传报告看结果」",!run.complete());
     }
     private void upload() {
         if (last==null) { message("请先运行本地测试",true); return; }
@@ -792,7 +1086,11 @@ public final class Workbench extends Application {
         Consent consent;
         try {
             consent=client.fixture || !explain.isSelected() ? null : authorize("解释验收结果",
-                    "逐条发送验收条件 ID、快照 ID、运行 ID、判定、原因码和证据 ID。");
+                    "最多调用 "+run.criteria().size()+" 次。每条发送本次需求原文、条件 / 快照 / 运行及证据 ID、"
+                    +"判定、原因码和最多 12 项测试方法名、结果、数值或布尔断言、异常类型与测试位置。"
+                    +"\n不发送源码、原始 XML、参数、日志和堆栈。请确认需求及上述信息可分享。"
+                    +"\n\n"+String.join("\n",run.criteria().stream().map(c ->
+                            c.acId()+" · "+state.ac(c.acId()).path("text").asText()).toList()));
         } catch (IOException e) { warn(e); return; }
         task("上传运行证据…",()->{
             var now=client.load(state.project());
@@ -800,26 +1098,53 @@ public final class Workbench extends Application {
                 throw new IOException("SNAPSHOT_CONFLICT · 映射或条件已变更");
             var data=client.submitRun(state.base(),run,consent);
             return render(data,now);
-        },cards->{ showResults(cards); message("已返回本次报告",false); });
+        },cards->{
+            showResults(cards);
+            long count=cards.stream().filter(c->!c.analysis().isBlank()).count();
+            message(consent==null?"已返回本次报告":"AI 分析 "+count+" / "+cards.size()
+                    +(count<cards.size()?" · 其余需求仅显示测试证据":" · 判定依据为本次测试证据"),false);
+        });
     }
-    record Card(String status,String detail,boolean stale) {}
+    record Card(String status,String id,String heading,String description,String detail,boolean stale,
+                String analysis,String nextStep) {}
     private List<Card> render(JsonNode data,State now) throws Exception {
         List<Card> cards=new ArrayList<>();
-        for (var r:data) {
-            boolean stale=!client.fixture && !now.reportCurrent(r,ws);
+        var latest=new LinkedHashMap<String,JsonNode>();
+        for(var row:data) latest.put(row.path("acId").asText(),row);
+        boolean check=!client.fixture && !latest.isEmpty();
+        String sourceHash=check?ws.snapshot(Workspace.Scope.SOURCE).hash():"";
+        String testHash=check?ws.snapshot(Workspace.Scope.TEST).hash():"";
+        for (var r:latest.values()) {
+            boolean stale=check && !now.reportCurrent(r,sourceHash,testHash);
             var ref=now.ref(r.path("acId").asText());
             String status=r.path("status").asText();
             if (!Set.of("VERIFIED","FAILED","NEEDS_EVIDENCE").contains(status)) status="NEEDS_EVIDENCE";
             if (!client.fixture && "VERIFIED".equals(status) && (ref.mappingVersion()==0
                     || now.mapping(ref.acId()).path("requiredTestcaseKeys").isEmpty() || r.path("evidenceIds").isEmpty()))
                 status="NEEDS_EVIDENCE";
-            String detail=r.path("acId").asText()+"  /  r"+r.path("revision").asInt()+"  ·  映射 v"+r.path("mappingVersion").asText("?")
-                    +"  ·  "+r.path("runId").asText()+"\n"+r.path("explanation").asText()
+            String id=r.path("acId").asText();
+            String title=ref.revision()==r.path("revision").asInt()?now.ac(id).path("text").asText():"历史需求 r"+r.path("revision").asText();
+            String explanation=r.path("explanation").asText();
+            String description=explanation.split("\n确定性判定 ",2)[0];
+            if(!explanation.contains("\n确定性判定 ") || !status.equals(r.path("status").asText()))
+                description=legacyReason(status,r);
+            String detail=id+"  /  r"+r.path("revision").asInt()+"  ·  关联 v"+r.path("mappingVersion").asText("?")
+                    +"  ·  "+r.path("runId").asText()+"\n"+explanation
                     +"\n原因 "+r.path("reasonCodes")+"   证据 "+r.path("evidenceIds")
                     +"\n"+r.path("startedAt").asText("时间未知")+" — "+r.path("endedAt").asText("时间未知");
-            cards.add(new Card(status,detail,stale));
+            var ai=r.path("modelAnalysis");
+            boolean current=!client.fixture && !stale && status.equals(r.path("status").asText())
+                    && ai.path("analysis").isTextual() && ai.path("nextStep").isTextual();
+            cards.add(new Card(status,id,title,description,detail,stale,
+                    current?ai.path("analysis").asText():"",current?ai.path("nextStep").asText():""));
         }
         return cards;
+    }
+    private static String legacyReason(String status, JsonNode report) {
+        if("VERIFIED".equals(status))return "这次运行中，对应的必需测试均通过。";
+        if("FAILED".equals(status))return "关联测试失败。旧报告没有保存具体断言，请查看该次 Maven 输出或重新运行。";
+        return report.path("reasonCodes").toString().contains("NO_MAPPING")?
+                "尚未关联测试，请在审核页选择测试方法。":"本次证据不完整，请检查本地输出和测试关联。";
     }
     private void reports() {
         results.getChildren().clear();
@@ -832,14 +1157,33 @@ public final class Workbench extends Application {
                 client.load(state.project())),this::showResults);
     }
     private void showResults(List<Card> cards) {
-        if (page!=5) show(5,false);
+        if(page!=RUN)show(RUN,false);
         results.getChildren().clear();
-        if (cards.isEmpty()) results.getChildren().add(label("暂无验收报告。请先上传本次运行证据。","sub"));
+        var evidence=new VBox(10);
         for (var c:cards) {
             String heading=(client.fixture?"固定样例 · ":c.stale()?"过期 · 仅历史 · ":"")+c.status();
-            Label tag=label(heading,"badge");
+            String verdict=switch(c.status()){
+                case "VERIFIED" -> "已通过";
+                case "FAILED" -> "未通过";
+                default -> "缺少证据";
+            };
+            Label tag=label(c.stale()?"需重测":client.fixture?heading:verdict,"badge");
+            tag.setTooltip(new Tooltip(heading));
             tag.getStyleClass().add(c.stale()?"stale":c.status());
-            results.getChildren().addAll(tag,label(c.detail(),"detail"),new Separator());
+            evidence.getChildren().addAll(label(heading+" · "+c.detail(),"detail"),new Separator());
+            String reason=c.stale()?"需求、关联或文件已变更，旧结果不能证明当前版本。请核对后重新运行。":c.description();
+            results.getChildren().addAll(row(tag,label(c.id()+"   "+c.heading(),"criterionText")),
+                    label(reason,"detail"));
+            if (!c.analysis().isBlank() && !c.nextStep().isBlank()) {
+                var notes=new VBox(4,label("AI 分析    "+c.analysis(),"analysisText"),
+                        label("下一步     "+c.nextStep(),"nextCheck"));
+                notes.getStyleClass().add("analysisBox");
+                results.getChildren().add(notes);
+            }
+            results.getChildren().add(new Separator());
         }
+        if(cards.isEmpty())results.getChildren().add(label("运行并上传测试报告后，这里会显示每条需求的结果。","sub"));
+        tools.setContent(evidence);tools.setExpanded(false);
+        tools.setVisible(!cards.isEmpty());tools.setManaged(!cards.isEmpty());
     }
 }

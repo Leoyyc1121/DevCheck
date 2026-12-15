@@ -144,6 +144,11 @@ public final class MavenRunner {
 
     // Structural gate only. DEV-005 owns parsing outcomes, mapping and acceptance.
     private static boolean wellFormedSuite(String text) {
+        return !testKeys(text).isEmpty();
+    }
+
+    /** Preserve XML names verbatim for parameterized invocations. Only the server decides outcomes. */
+    public static List<String> testKeys(String text) {
         try {
             var factory = javax.xml.parsers.DocumentBuilderFactory.newInstance();
             factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
@@ -152,9 +157,15 @@ public final class MavenRunner {
             var builder = factory.newDocumentBuilder();
             builder.setErrorHandler(new org.xml.sax.helpers.DefaultHandler());
             var suite = builder.parse(new org.xml.sax.InputSource(new StringReader(text))).getDocumentElement();
-            int count = suite.getElementsByTagName("testcase").getLength();
-            return "testsuite".equals(suite.getTagName()) && count > 0
-                    && count == Integer.parseInt(suite.getAttribute("tests"));
-        } catch (Exception e) { return false; }
+            var cases = suite.getElementsByTagName("testcase");
+            if (!"testsuite".equals(suite.getTagName())
+                    || cases.getLength()!=Integer.parseInt(suite.getAttribute("tests"))) return List.of();
+            var keys = new ArrayList<String>();
+            for (int i=0; i<cases.getLength(); i++) {
+                var test=(org.w3c.dom.Element) cases.item(i);
+                keys.add(test.getAttribute("classname")+"#"+test.getAttribute("name"));
+            }
+            return List.copyOf(keys);
+        } catch (Exception e) { return List.of(); }
     }
 }

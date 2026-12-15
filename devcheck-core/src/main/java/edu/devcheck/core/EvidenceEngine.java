@@ -1,6 +1,7 @@
 package edu.devcheck.core;
 
 import edu.devcheck.contracts.DevCheckStates.AcceptanceStatus;
+import edu.devcheck.contracts.EvidenceExplanation.Observation;
 import edu.devcheck.contracts.DevCheckStates.EvidenceReason;
 import edu.devcheck.core.SurefireParser.Outcome;
 import edu.devcheck.core.SurefireParser.ParsedReport;
@@ -9,7 +10,6 @@ import edu.devcheck.core.SurefireParser.TestCase;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -77,8 +77,9 @@ public final class EvidenceEngine {
 
     public record EvaluatedCriterion(String acId, int revision, AcceptanceStatus status,
                                      List<String> reasonCodes, List<String> evidenceIds,
-                                     String explanation) {
+                                     String explanation, List<Observation> observations) {
         public EvaluatedCriterion {
+            observations = List.copyOf(observations);
             reasonCodes = List.copyOf(reasonCodes);
             evidenceIds = List.copyOf(evidenceIds);
         }
@@ -91,7 +92,7 @@ public final class EvidenceEngine {
         }
     }
 
-    private record Hit(Outcome outcome, String evidenceId) {
+    private record Hit(Outcome outcome, String evidenceId, String diagnostic) {
     }
 
     private final SurefireParser parser;
@@ -136,7 +137,7 @@ public final class EvidenceEngine {
                 evidence.add(new EvidenceItem(evidenceId, parsed.path(), parsed.reportHash(),
                         testCase.key(), testCase.rawElement(), "PARSED"));
                 hitsByKey.computeIfAbsent(testCase.key(), key -> new ArrayList<>())
-                        .add(new Hit(testCase.outcome(), evidenceId));
+                        .add(new Hit(testCase.outcome(), evidenceId, testCase.diagnostic()));
             }
         }
 
@@ -163,6 +164,8 @@ public final class EvidenceEngine {
         LinkedHashSet<String> reasons = new LinkedHashSet<>(runIssues);
         LinkedHashSet<String> evidenceIds = new LinkedHashSet<>();
         AcceptanceStatus status;
+        List<String> details = new ArrayList<>();
+        var observations = new ArrayList<Observation>();
 
         if (!runIssues.isEmpty()) {
             // Step 2: an invalid/incomplete run never yields FAILED from residual XML failures.
@@ -180,23 +183,37 @@ public final class EvidenceEngine {
                     List<String> staleIds = staleFileIdsByKey.get(key);
                     if (staleIds != null && !staleIds.isEmpty()) {
                         reasons.add(EvidenceReason.STALE.name());
+                        details.add(key + " 仅出现在过期报告中，请重新运行。");
                         evidenceIds.addAll(staleIds);
                     } else {
                         reasons.add(EvidenceReason.MISSING_TEST.name());
+                        details.add(key + " 在本次报告中找不到，请核对勾选的方法和实际用例名。");
                     }
                     anyIssue = true;
                 } else if (hits.size() > 1) {
                     // Step 4: duplicate keys are ambiguous; even pass+failure cannot pick a winner.
                     reasons.add(EvidenceReason.DUPLICATE_KEY.name());
+                    details.add(key + " 在报告中重名，无法确定是哪一次执行。请区分测试名称。");
                     hits.forEach(hit -> evidenceIds.add(hit.evidenceId()));
                     anyIssue = true;
                 } else {
                     Hit hit = hits.get(0);
+                    // Use only ordinary identifiers, never parameter values or arbitrary display names.
+                    String method = key.substring(key.lastIndexOf('#') + 1);
+                    if (!method.matches("[\\p{javaJavaIdentifierStart}][\\p{javaJavaIdentifierPart}]{0,95}"))
+                        method = "";
+                    var observation = new Observation(method, hit.outcome().name(), hit.diagnostic());
+                    if (hit.outcome() == Outcome.FAILURE || hit.outcome() == Outcome.ERROR) {
+                        observations.addFirst(observation);
+                        if (observations.size() > 12) observations.removeLast();
+                    } else if (observations.size() < 12) observations.add(observation);
                     evidenceIds.add(hit.evidenceId());
                     if (hit.outcome() == Outcome.FAILURE || hit.outcome() == Outcome.ERROR) {
                         anyFailure = true;
+                        details.addFirst(key + " " + hit.diagnostic() + "。");
                     } else if (hit.outcome() == Outcome.SKIPPED) {
                         reasons.add(EvidenceReason.SKIPPED.name());
+                        details.add(key + " 被跳过，请检查禁用标记或运行前提。");
                         anyIssue = true;
                     }
                 }
@@ -214,10 +231,24 @@ public final class EvidenceEngine {
             }
         }
 
-        String explanation = explanation(criterion, mapping.map(MappingRef::mappingVersion).orElse(null),
-                status, reasons, run);
+        if (!runIssues.isEmpty()) {
+            for (String issue : runIssues) details.add(switch (issue) {
+                case "COMPILE_FAILED" -> "项目编译失败，请先在本地运行日志中检查编译错误。";
+                case "RUN_TIMEOUT" -> "运行超时，测试没有完整结束，请检查耗时用例后重试。";
+                case "NO_REPORT" -> "没有本次有效的 Surefire 报告，请检查测试是否被发现。";
+                case "SNAPSHOT_CHANGED" -> "执行期间源码或测试发生变化，请更新快照后重新运行。";
+                default -> "测试未完整结束，请检查 Maven 日志后重新运行。";
+            });
+        } else if (reasons.contains("NO_MAPPING")) {
+            details.add("这条条件还没有关联必需测试。请在「审核测试」勾选测试方法并确认，再运行。");
+        } else if (status == AcceptanceStatus.VERIFIED) {
+            details.add("关联的 " + evidenceIds.size() + " 项必需测试均已通过。结论仅覆盖这些测试。");
+        }
+        String explanation = String.join("\n", details.stream().limit(8).toList())
+                + (details.size() > 8 ? "\n其余 " + (details.size()-8) + " 项请查看运行报告。" : "")
+                + "\n确定性判定 " + status;
         return new EvaluatedCriterion(criterion.acId(), criterion.revision(), status,
-                List.copyOf(reasons), List.copyOf(evidenceIds), explanation);
+                List.copyOf(reasons), List.copyOf(evidenceIds), explanation, observations);
     }
 
     private static List<String> runIssues(RunInfo run, boolean hasReports) {
@@ -255,23 +286,6 @@ public final class EvidenceEngine {
         }
         return run.endedAt() != null
                 && parsed.latestSuiteTimestamp().isAfter(run.endedAt().plus(STALE_TOLERANCE));
-    }
-
-    private static String explanation(CriterionRef criterion, Integer mappingVersion,
-                                      AcceptanceStatus status, Collection<String> reasons, RunInfo run) {
-        StringBuilder text = new StringBuilder("确定性判定 ").append(status.name()).append("：")
-                .append(criterion.acId()).append(" r").append(criterion.revision())
-                .append(mappingVersion == null ? "（无人工映射）" : "（映射 v" + mappingVersion + "）");
-        switch (status) {
-            case VERIFIED -> text.append("，必需测试全部唯一通过");
-            case FAILED -> text.append("，存在失败或错误的必需测试");
-            case NEEDS_EVIDENCE -> text.append("，不能作为当前通过证据");
-        }
-        if (!reasons.isEmpty()) {
-            text.append("，原因 ").append(String.join(", ", reasons));
-        }
-        return text.append("；run ").append(run.runId())
-                .append("，快照 ").append(run.snapshotId()).append("。").toString();
     }
 
     private static String newEvidenceId() {

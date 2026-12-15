@@ -7,16 +7,16 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 SUITES = {
-    "contracts": dict(ChangeContract03Test=8, ContentHashesTest=1, ContractSmokeTest=3),
-    "core": dict(EvidenceEngineTest=22, SurefireParserTest=11),
-    "ai": dict(ChangeAdviceTest=6, ModelTasksTest=8, ProviderBoundaryTest=3),
-    "local": dict(GitFactsTest=9, WorkspaceTest=8),
+    "contracts": dict(BoundaryChangeTest=2, ChangeContract03Test=8, ContentHashesTest=1, ContractSmokeTest=3),
+    "core": dict(EvidenceEngineTest=23, SurefireParserTest=11),
+    "ai": dict(ChangeAdviceTest=8, ModelTasksTest=9, ProviderBoundaryTest=3),
+    "local": dict(GitFactsTest=9, WorkspaceTest=8, TestCatalogTest=3),
     "server": dict(BoundedJobAndAtomicRollbackTest=8, ChangeSourceBindingTest=2,
                    OpenApiAndDtoValidationTest=5, RunEvidenceFlowTest=12, VersionedStorageAndRestContractTest=4),
     "it": dict(DevCheckLauncherTest=6, DevCheckRuntimeHarnessTest=1, WildFlyConfigPatcherTest=2,
                EvaluationManifestTest=1, OpenApiContractValidatorTest=2,
                ChangeFlowIT=1, DevCheckPlatformIT=8, DraftFlowIT=1, EvidenceFlowIT=3),
-    "desktop": dict(ApiTest=6, ChangeReportTest=7, ModelProbeTest=7, WorkbenchIT=6, RealWorkbenchIT=1),
+    "desktop": dict(ApiTest=6, ChangeReportTest=10, ModelProbeTest=7, WorkbenchIT=6, RealWorkbenchIT=1),
 }
 
 

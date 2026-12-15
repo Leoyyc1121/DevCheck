@@ -67,6 +67,22 @@ final class ChangeReport {
                 ? "保留改动事实 · 未请求模型建议" : "无净变化 · 未调用模型";
     }
 
+    // Old archives predate the server-side direction guard. Recheck pinned sources without changing history.
+    static boolean directionRejected(JsonNode report) {
+        if ("UNVERIFIED_DIRECTION".equals(report.path("suggestionReason").asText())) return true;
+        for (var check:report.path("suggestedChecks")) {
+            var ids=items(check.path("changeIds")).stream().map(JsonNode::asText).toList();
+            var refs=items(check.path("sourceRefs")).stream().map(JsonNode::asText).toList();
+            for (var change:report.path("changes")) {
+                if (!ids.contains(change.path("changeId").asText())) continue;
+                var boundary=ChangeNarrative.boundary(report,change);
+                if (boundary.isPresent() && !boundary.get().permits(refs,
+                        check.path("text").asText(),check.path("reason").asText())) return true;
+            }
+        }
+        return false;
+    }
+
     static boolean validSuggestions(JsonNode report) {
         Set<String> active=new HashSet<>();
         for (var item:report.path("changes")) if (active(item)) active.add(item.path("changeId").asText());
@@ -82,7 +98,7 @@ final class ChangeReport {
                     || !check.path("possibleImpactIds").isArray() || check.path("sourceRefs").isEmpty()) return false;
             for (var id:check.path("changeIds")) if (!active.contains(id.asText())) return false;
         }
-        return true;
+        return !directionRejected(report);
     }
 
     static boolean criteriaCurrent(JsonNode payload, Api.State current) {

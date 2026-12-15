@@ -59,7 +59,16 @@ class WorkbenchIT {
         Platform.runLater(job);
         return job.get(10,TimeUnit.SECONDS);
     }
-    private static Node find(String id) { return stage.getScene().lookup("#"+id); }
+    private static Node find(String id) {
+        var scene=stage.getScene();
+        var control=scene.lookup("#"+id);
+        if(control==null) {
+            // A freshly attached TitledPane creates its content on the first CSS pass.
+            scene.getRoot().applyCss();
+            control=scene.lookup("#"+id);
+        }
+        return control;
+    }
     private static String text(String id) throws Exception {
         return fx(()->((Labeled)find(id)).getText());
     }
@@ -186,6 +195,7 @@ class WorkbenchIT {
         demo();
         step(REAL?"create":"restore");
         if (REAL) {
+            fx(()->{ ((TitledPane)find("sourceDetails")).setExpanded(true);return null; });
             input("ac","AC-PRICE-01");
             input("description","拒绝负价格");
             fx(()->{
@@ -204,6 +214,7 @@ class WorkbenchIT {
             assertTrue(text("notice").contains("已存在"));
             select("conditions",0);
         }
+        fx(()->{ ((TitledPane)find("sourceDetails")).setExpanded(true);return null; });
         shot("criteria");
         click("snapshot"); answer(true); waitIdle();
         assertFalse(text("notice").contains("HTTP"),text("notice"));
@@ -223,7 +234,7 @@ class WorkbenchIT {
             assertFalse(Files.exists(dir.resolve(TEST)));
             click("generate"); answer(true);
             waitFor(()->((Label)find("jobStatus")).getText().contains("0 / 2"));
-            assertTrue(text("draftInfo").contains("REVIEW_REQUIRED"),text("notice"));
+            assertTrue(text("draftInfo").contains("待审核"),text("notice"));
             step("reject");
             assertFalse(Files.exists(dir.resolve(TEST)));
         } else if (REAL) {
@@ -246,15 +257,24 @@ class WorkbenchIT {
             click("write"); answer(true); answer(false); waitIdle();
             assertTrue(text("notice").contains("取消覆盖"));
         }
-        step("nextMapping");
-        input("reviewer","automated-demo");
-        input("keys",REAL?"demo.ZeroTest#acceptsZero":"demo.PriceTest#rejectsNegative");
-        click("map"); answer(true); waitIdle();
-        assertFalse(text("notice").contains("HTTP"),text("notice"));
+        assertNull(fx(()->find("nav3")));
         if (REAL) {
-            input("keys","demo.ZeroTest#acceptsZero\ndemo.PriceTest#rejectsNegative");
+            step("browseTests");
+            waitFor(()->find("testLibrary").lookupAll(".check-box").stream()
+                    .anyMatch(box->"demo.ZeroTest#acceptsZero".equals(box.getUserData())));
+            fx(()->{((CheckBox)find("testLibrary").lookupAll(".check-box").stream()
+                    .filter(box->"demo.ZeroTest#acceptsZero".equals(box.getUserData())).findFirst().orElseThrow()).fire();
+                ((TitledPane)find("moreMethods")).setExpanded(true);
+                return null;});
+            input("reviewer","automated-demo");
+            click("map"); answer(true); waitIdle();
+            assertFalse(text("notice").contains("HTTP"),text("notice"));
+            input("keys","demo.PriceTest#rejectsNegative");
             click("map"); answer(true); waitIdle();
             assertTrue(text("mapInfo").contains("v2"),text("notice"));
+        } else {
+            assertTrue(fx(()->find("methodChecks").lookupAll(".check-box").stream()
+                    .anyMatch(box->"demo.PriceTest#rejectsNegative".equals(box.getUserData()))));
         }
         shot("mapping");
         step("nextRun");
@@ -263,7 +283,7 @@ class WorkbenchIT {
         click("run"); answer(true);
         assertTrue(fx(()->find("cancel").isVisible()),"UI responds during Maven");
         waitIdle();
-        assertTrue(text("runInfo").contains("FINISHED"),text("notice"));
+        assertTrue(text("runInfo").contains("运行结束"),text("notice"));
         shot("run");
         var result=app.lastResult();
         assertEquals(0,result.run().exitCode());
@@ -280,7 +300,7 @@ class WorkbenchIT {
             // produced ZeroTest, so the committed verdict is NEEDS_EVIDENCE (never a fake VERIFIED).
             assertTrue(text("notice").contains("已返回本次报告"),text("notice"));
             assertTrue(fx(()->find("results").lookupAll(".label").stream().map(v->((Label)v).getText())
-                    .anyMatch(t->t.contains("NEEDS_EVIDENCE"))),text("notice"));
+                    .anyMatch(t->t.contains("缺少证据"))),text("notice"));
             shot("upload-evaluated");
             var api=new Api(8080,false);
             var list=api.projects();
@@ -302,6 +322,75 @@ class WorkbenchIT {
             }
         }
     }
+    void batch() throws Exception {
+        step("nav1");
+        for(int n=1;n<=3;n++) {
+            step("newAc");
+            input("description",switch(n) {
+                case 1 -> "不接受负价格";
+                case 2 -> "输入零时应返回一";
+                default -> "超出限额时拒绝";
+            });
+            fx(()->{
+                var list=(ListView<?>)find("sources");
+                list.getSelectionModel().select(list.getItems().indexOf(SOURCE));
+                return null;
+            });
+            step("save");
+            assertEquals("AC-"+n,fx(()->((TextField)find("ac")).getText()),text("notice"));
+        }
+        step("nextDraft");
+        fx(()->{
+            for(var item:((MenuButton)find("batchCriteria")).getItems()) {
+                if(item.getUserData()==null)continue;
+                boolean checked=!item.getUserData().equals("AC-PRICE-01");
+                ((CheckBox)((CustomMenuItem)item).getContent()).setSelected(checked);
+            }
+            return null;
+        });
+        click("generate");answer(true);
+        waitFor(()->((Label)find("jobStatus")).getText().contains("0 / 2"));
+        step("job-AC-3");
+        assertTrue(text("notice").contains("INVALID_DRAFT"),text("notice"));
+        assertEquals(3,fx(()->((ComboBox<?>)find("drafts")).getItems().size()),text("notice"));
+        Set<String> methods=new HashSet<>();
+        for(int n=1;n<=2;n++) {
+            String id="AC-"+n;
+            step("job-"+id);
+            assertEquals(id,fx(()->((ComboBox<?>)find("mappingAc")).getValue()));
+            assertTrue(fx(()->find("write").isDisabled()));
+            step("separate");
+            var key=fx(()->find("methodChecks").lookupAll(".check-box").stream()
+                    .filter(c->((CheckBox)c).isSelected()).map(c->c.getUserData().toString()).findFirst().orElseThrow());
+            assertTrue(methods.add(key));
+            if(n==1)shot("batch-review");
+            click("write"); answer(true);waitIdle();
+            assertTrue(text("notice").contains("已写入"),text("notice"));
+            var api=new Api(8080,false);
+            var projects=api.projects();
+            var state=api.load(projects.get(projects.size()-1).path("projectId").asText());
+            assertEquals(key,state.mapping(id).at("/requiredTestcaseKeys/0").asText());
+        }
+        assertFalse(Files.exists(dir.resolve(TEST)));
+        step("nextRun");
+        click("run");answer(true);waitIdle();
+        assertEquals(3,app.lastResult().run().reports().size());
+        click("upload");answer(true);waitIdle();
+        var labels=fx(()->find("results").lookupAll(".label").stream().map(v->((Label)v).getText()).toList());
+        assertEquals(1,Collections.frequency(labels,"已通过"),labels.toString());
+        assertEquals(1,Collections.frequency(labels,"未通过"),labels.toString());
+        assertEquals(2,Collections.frequency(labels,"缺少证据"),labels.toString());
+        assertTrue(labels.stream().anyMatch(t->t.contains("checkZero") && t.contains("预期为 1，实际为 0")
+                && t.contains("测试位置 Price_") && !t.contains("AssertionFailureBuilder")),labels.toString());
+        shot("batch-report");
+        step("nav1");
+        step("newAc");
+        input("description","单条需求快捷入口");
+        click("saveGenerate");answer(false);waitIdle();
+        assertEquals("AC-4",fx(()->((ComboBox<?>)find("mappingAc")).getValue()),text("notice"));
+        assertEquals(3,fx(()->((ComboBox<?>)find("drafts")).getItems().size()));
+    }
+
     @Test void staleApprovalAndTimeout() throws Exception {
         if (REAL) {
             var api=new Api(8080,false);
@@ -346,7 +435,7 @@ class WorkbenchIT {
         Files.writeString(file,original);
         step("nav4");
         click("run"); answer(true); waitIdle();
-        assertTrue(text("runInfo").contains("TIMEOUT"),text("notice"));
+        assertTrue(text("runInfo").contains("运行超时"),text("notice"));
         shot("timeout");
         var api=new Api(18080,true);
         var state=api.load("project-demo");
@@ -363,7 +452,7 @@ class WorkbenchIT {
     }
 
     private static void changeIdle() throws Exception {
-        waitFor(()->!find("loadChanges").isDisabled());
+        waitFor(()->find("loadChanges")!=null && !find("loadChanges").isDisabled());
     }
     private static void change(String id) throws Exception {
         click(id);
@@ -412,6 +501,18 @@ class WorkbenchIT {
         assertTrue(text("changeHashes").contains(built.baselineCommitSha()));
         assertTrue(text("changeHashes").contains("AC-DEMO-01 · r1"));
         assertEquals(11,count("facts"));
+        assertEquals(1,count("criterionReviews"));
+        for(boolean enabled:List.of(false,true)) {
+            fx(()->{
+                var item=(CheckMenuItem)((MenuButton)find("changeCriteria")).getItems().getFirst();
+                item.setSelected(enabled);
+                item.fire();
+                return null;
+            });
+            assertEquals(enabled?1:0,count("criterionReviews"));
+            assertEquals(11,count("facts"));
+            assertTrue(text("changeHashes").contains(built.baselineCommitSha()));
+        }
         assertEquals(4,count("impacts"));
         assertEquals(0,count("checks"));
         shot("git-minimum");
@@ -556,8 +657,9 @@ class WorkbenchIT {
             assertEquals(1,fx(()->((ComboBox<?>)find("drafts")).getItems().size()),text("notice"));
             select("drafts",0);
             assertEquals("first",fx(()->((TextArea)find("code")).getText()));
-            step("nav3");
-            assertEquals("Old#method",fx(()->((TextArea)find("keys")).getText()));
+            assertTrue(fx(()->find("methodChecks").lookupAll(".check-box").stream()
+                    .anyMatch(box->"Old#method".equals(box.getUserData()))));
+            fx(()->{((TitledPane)find("moreMethods")).setExpanded(true);return null;});
             input("reviewer","A-reviewer");
             step("nav7");
             assertFalse(fx(()->find("changeSample").isVisible()));
@@ -568,7 +670,8 @@ class WorkbenchIT {
             step("nav2");
             assertTrue(fx(()->((TextArea)find("code")).getText().isEmpty()
                     && ((ComboBox<?>)find("drafts")).getItems().isEmpty()));
-            step("nav3");
+            fx(()->{((TitledPane)find("moreMethods")).setExpanded(true);return null;});
+            assertTrue(fx(()->find("methodChecks").lookupAll(".check-box").isEmpty()));
             assertTrue(fx(()->((TextField)find("reviewer")).getText().isEmpty()
                     && ((TextArea)find("keys")).getText().isEmpty()));
             step("nav7");
@@ -600,8 +703,10 @@ class WorkbenchIT {
     @Test void externalChangeSubmissionRequiresFreshApproval() throws Exception {
         // Exercise the production UI route against an isolated HTTP peer, without a provider or key.
         var repo=GitFixtureBuilder.buildCleanBaselineRepo(dir);
-        Files.writeString(repo.repoRoot().resolve("src/main/java/demo/pricing/PriceService.java"),
-                "\n// integration edit\n",StandardOpenOption.APPEND);
+        String pathName="src/main/java/demo/pricing/PriceService.java";
+        Path price=repo.repoRoot().resolve(pathName);
+        Files.writeString(price,Files.readString(price).replace("discountCents < 0)",
+                "discountCents < 0 || discountCents > 5000)"));
         var peer=com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1",0),0);
         var sent=new CopyOnWriteArrayList<com.fasterxml.jackson.databind.JsonNode>();
         var revision=new java.util.concurrent.atomic.AtomicInteger(1);
@@ -618,7 +723,7 @@ class WorkbenchIT {
                     case "/api/health/ready" -> Map.of("status","UP","mode","REAL");
                     case "/api/projects" -> List.of(Map.of("projectId","p","name","Synthetic"));
                     case "/api/projects/p" -> Map.of("project",Map.of("projectId","p","name","Synthetic"),
-                            "criteria",List.of(Map.of("acId","AC-1","revision",revision.get(),"text","review price")));
+                            "criteria",List.of(Map.of("acId","AC-1","revision",revision.get(),"text","折扣超过 5000 分时应拒绝","selectedPaths",List.of(pathName))));
                     case "/api/projects/p/change-jobs" -> {
                         sent.add(Api.JSON.readTree(e.getRequestBody()));
                         yield Map.of("jobId","j","kind","CHANGE","status","QUEUED");
@@ -654,6 +759,10 @@ class WorkbenchIT {
             });
             change("compare");
             assertFalse(fx(()->find("analyze").isDisabled()),text("changeStatus"));
+        assertEquals(1,count("criterionReviews"));
+        shot("git-review");
+        assertTrue(fx(()->find("criterionReviews").lookupAll(".label").stream()
+                .anyMatch(v->((Label)v).getText().contains("直接涉及需求源码"))));
             click("analyze"); answer(true); answer(false);
             assertTrue(text("changeStatus").contains("取消"),text("changeStatus"));
             assertTrue(sent.isEmpty());

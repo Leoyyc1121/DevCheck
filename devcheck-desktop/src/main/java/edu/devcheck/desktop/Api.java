@@ -154,9 +154,12 @@ final class Api {
                     && sid().equals(item.path("snapshotId").asText());
         }
         boolean reportCurrent(JsonNode item, Workspace local) throws IOException {
+            return reportCurrent(item,local.snapshot(Workspace.Scope.SOURCE).hash(),local.snapshot(Workspace.Scope.TEST).hash());
+        }
+        boolean reportCurrent(JsonNode item, String sourceHash, String suiteHash) {
             return current(item) && ref(item.path("acId").asText()).mappingVersion()==item.path("mappingVersion").asInt(-1)
-                    && local.snapshot(Workspace.Scope.SOURCE).hash().equals(hash())
-                    && local.snapshot(Workspace.Scope.TEST).hash().equals(item.path("testSuiteHash").asText());
+                    && sourceHash.equals(hash())
+                    && suiteHash.equals(item.path("testSuiteHash").asText());
         }
         Review.Draft checkedDraft(JsonNode draft) throws IOException {
             if (!current(draft) || !"REVIEW_REQUIRED".equals(draft.path("status").asText()))

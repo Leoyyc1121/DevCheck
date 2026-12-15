@@ -265,7 +265,13 @@ public class TestRunRepository {
                 for (int index = 0; index < created.size(); index++) {
                     if (!now().isBefore(deadline) || Thread.currentThread().isInterrupted()) break;
                     AcceptanceReportDto report = committed.get(index);
-                    committed.set(index, explainAfterCommit(created.get(index), report, provider, deadline));
+                    var criterion = ctx.criteria().stream().filter(c -> c.acId().equals(report.acId())
+                            && c.revision() == report.revision()).findFirst();
+                    if (criterion.isEmpty()) continue;
+                    var facts = new EvidenceExplanation.Facts(report.acId(), report.snapshotId(), report.runId(),
+                            AcceptanceStatus.valueOf(report.status()), report.reasonCodes(), report.evidenceIds(),
+                            criterion.get().text(), evaluated.reports().get(index).observations());
+                    committed.set(index, explainAfterCommit(created.get(index), report, facts, provider, deadline));
                 }
             });
         }
@@ -291,10 +297,9 @@ public class TestRunRepository {
     }
 
     private AcceptanceReportDto explainAfterCommit(String id, AcceptanceReportDto report,
+                                                   EvidenceExplanation.Facts facts,
                                                    EvidenceExplanation provider, Instant deadline) {
         try {
-            var facts = new EvidenceExplanation.Facts(report.acId(), report.snapshotId(), report.runId(),
-                    AcceptanceStatus.valueOf(report.status()), report.reasonCodes(), report.evidenceIds());
             var explanation = provider.explain(facts, deadline);
             if (!now().isBefore(deadline)) return report;
             if (explanation == null || explanation.text() == null || explanation.text().isBlank()

@@ -68,7 +68,7 @@ public final class CoreRunEvaluationAdapter implements RunEvaluationHandler {
                 .map(criterion -> new EvaluatedReport(
                         criterion.acId(), criterion.revision(), criterion.status(),
                         criterion.reasonCodes(), criterion.evidenceIds(),
-                        criterion.explanation(), null))
+                        criterion.explanation(), null, criterion.observations()))
                 .toList();
         return new Output(evidences, evaluated);
     }

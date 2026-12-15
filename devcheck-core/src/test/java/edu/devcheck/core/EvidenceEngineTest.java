@@ -31,6 +31,19 @@ class EvidenceEngineTest {
 
     // ------------------------------------------------------------------ fixtures
 
+    @Test void describesOnlyBoundFailuresAndWithholdsArbitraryMessages() {
+        var xml = report("target/surefire-reports/TEST-demo.PriceTest.xml",
+                "<testcase classname='demo.PriceTest' name='limit'><failure message='expected: &lt;false&gt; but was: &lt;true&gt;'>at org.junit.jupiter.api.AssertionFailureBuilder.build(AssertionFailureBuilder.java:151)\nat demo.PriceTest.limit(PriceTest.java:18)</failure></testcase>",
+                "<testcase classname='demo.PriceTest' name='oops'><error type='java.lang.IllegalStateException' message='private-data'/></testcase>",
+                "<testcase classname='demo.PriceTest' name='omit'><failure message='other secret'/></testcase>");
+        var ac = only(evaluate(run(), List.of(new CriterionRef("A",1)),
+                List.of(mapping("A",1,"demo.PriceTest#limit","demo.PriceTest#oops","demo.PriceTest#absent")),List.of(xml)));
+        assertEquals("FAILED", ac.status().name());
+        for (String s : List.of("demo.PriceTest#limit","预期为 false，实际为 true","PriceTest.java:18",
+                "IllegalStateException","absent")) assertTrue(ac.explanation().contains(s), ac.explanation());
+        for (String s : List.of("private-data","omit","secret")) assertFalse(ac.explanation().contains(s));
+    }
+
     private static RunInfo run() {
         return run(true, 0, "FINISHED");
     }

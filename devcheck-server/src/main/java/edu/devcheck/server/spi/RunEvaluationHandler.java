@@ -1,6 +1,7 @@
 package edu.devcheck.server.spi;
 
 import edu.devcheck.contracts.DevCheckStates.AcceptanceStatus;
+import edu.devcheck.contracts.EvidenceExplanation.Observation;
 import edu.devcheck.server.dto.ApiDtos.CriterionDto;
 import edu.devcheck.server.dto.ApiDtos.MappingDto;
 import edu.devcheck.server.dto.ApiDtos.ProjectDto;
@@ -57,8 +58,15 @@ public interface RunEvaluationHandler {
             List<String> reasonCodes,
             List<String> evidenceIds,
             String explanation,
-            String explanationValidationStatus) {
+            String explanationValidationStatus,
+            List<Observation> observations) {
+        public EvaluatedReport(String acId, int revision, AcceptanceStatus status, List<String> reasonCodes,
+                               List<String> evidenceIds, String explanation, String validationStatus) {
+            this(acId, revision, status, reasonCodes, evidenceIds, explanation, validationStatus, List.of());
+        }
+
         public EvaluatedReport {
+            observations = List.copyOf(observations);
             Objects.requireNonNull(acId, "acId");
             Objects.requireNonNull(status, "status");
             reasonCodes = reasonCodes == null ? List.of() : List.copyOf(reasonCodes);

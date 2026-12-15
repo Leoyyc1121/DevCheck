@@ -170,6 +170,36 @@ class ChangeFlowIT {
                 assertEquals(request.get("changes"),bad.get("changes"));
                 assertEquals(3,count.get());
 
+                // Replay the reversed direction from the live checkout demo, with two valid source IDs.
+                var shipping=request.deepCopy().put("workingTreeSnapshotId","shipping-tree")
+                        .put("idempotencyKey","shipping-boundary");
+                shipping.putArray("impacts");
+                shipping.putArray("criteria");
+                String file="src/main/java/eval/Shipping.java";
+                var delta=shipping.putArray("changes").addObject().put("changeId","chg-shipping")
+                        .put("path",file).put("type","MODIFIED");
+                delta.putArray("layers").add("UNSTAGED");
+                delta.putArray("sourceRefs").add("src-worktree").add("src-base");
+                var snippets=shipping.putArray("sources");
+                snippets.addObject().put("path",file).put("sourceId","src-worktree").put("side","WORKTREE")
+                        .put("startLine",1).put("text","if (total > 5000) {");
+                snippets.addObject().put("path",file).put("sourceId","src-base").put("side","BASELINE")
+                        .put("startLine",1).put("text","if (total >= 5000) {");
+                response.set("""
+                        {"suggestedChecks":[{"text":"Check the shipping fee at 5000.",
+                        "reason":"The threshold comparison changed from exclusive to inclusive.",
+                        "sourceRefs":["src-base","src-worktree"],"changeIds":["chg-shipping"],"possibleImpactIds":[]}]}
+                        """);
+                var shippingId=http.postJson(url,schema,shipping,CONSENT,202).path("jobId").asText();
+                var blocked=finish(http,shippingId);
+                assertEquals("UNAVAILABLE",blocked.path("suggestionStatus").asText());
+                assertEquals("UNVERIFIED_DIRECTION",blocked.path("suggestionReason").asText());
+                assertTrue(blocked.path("suggestedChecks").isEmpty());
+                assertEquals(shipping.get("changes"),blocked.get("changes"));
+                assertEquals(shipping.get("sources"),blocked.get("sources"));
+                assertEquals(">=",received.get().at("/boundaryFacts/chg-shipping/baselineOperator").asText());
+                assertEquals(4,count.get());
+
                 harness.restartWildFly(Map.of("devcheck.test.modelPort", properties.get("devcheck.test.modelPort"),
                         "devcheck.jobs.timeoutMs", "2000"));
                 var history=http.get(path+"/change-reports?baselineCommitSha="+request.get("baselineCommitSha").asText()
@@ -178,7 +208,8 @@ class ChangeFlowIT {
                 assertTrue(history.findValues("reportId").contains(report.get("reportId")));
                 assertEquals(2,history.size());
                 assertEquals(report,finish(http,id));
-                assertEquals(3,count.get());
+                assertEquals(4,count.get());
+                assertEquals(blocked,finish(http,shippingId));
 
                 response.set(null);
                 changed.put("idempotencyKey","provider-timeout");
@@ -187,7 +218,7 @@ class ChangeFlowIT {
                 assertEquals("MODEL_TIMEOUT",slow.path("suggestionReason").asText());
                 assertTrue(slow.path("suggestedChecks").isEmpty());
                 assertEquals(request.get("impacts"),slow.get("impacts"));
-                assertEquals(4,count.get());
+                assertEquals(5,count.get());
                 assertEquals(1,db.countRows("SELECT COUNT(*) FROM schema_migrations WHERE version = ?",
                         "V3__change_suggestions.sql"));
             }

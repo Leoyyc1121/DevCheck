@@ -95,6 +95,49 @@ class ChangeAdviceTest {
         assertEquals("MODEL_UNAVAILABLE", offline.advise(input("A"), deadline).unavailableReason());
     }
 
+    private static ChangeAdvice.Input boundary() {
+        return new ChangeAdvice.Input("a".repeat(40),"order-tree",List.of(
+                new ChangeAdvice.Change("a","Shipping.java","MODIFIED",null,List.of("new","old"))),
+                List.of(),List.of(),List.of(
+                new ChangeAdvice.Source("new","Shipping.java",1,"if (total > 5000) {","WORKTREE"),
+                new ChangeAdvice.Source("old","Shipping.java",1,"if (total >= 5000) {","BASELINE")));
+    }
+
+    @Test void sendsOrientedFactsAndRetainsConditionalAdvice() throws Exception {
+        var json = new com.fasterxml.jackson.databind.ObjectMapper();
+        var result = new ModelTasks((instruction,data,limit) -> {
+            var fact=json.readTree(data).path("boundaryFacts").path("a");
+            assertEquals("old",fact.path("baselineSourceId").asText());
+            assertEquals(">=",fact.path("baselineOperator").asText());
+            assertEquals(">",fact.path("worktreeOperator").asText());
+            assertEquals("5000",fact.path("right").asText());
+            return boundaryAnswer("Check totals of 4999, 5000 and 5001.",
+                    "A missed boundary could lead to an unexpected fee.");
+        }).advise(boundary(),Instant.now().plusSeconds(30));
+        assertNull(result.unavailableReason());
+        assertEquals(1,result.checks().size());
+    }
+
+    private static String boundaryAnswer(String text,String reason) {
+        return """
+                {"suggestedChecks":[{"text":"%s","reason":"%s","changeIds":["a"],
+                "possibleImpactIds":[],"sourceRefs":["old","new"]}]}
+                """.formatted(text,reason);
+    }
+
+    @Test void rejectsReversedDemoReasonOrCheckAndOneSidedCitations() throws Exception {
+        var realReason="The threshold comparison changed from exclusive to inclusive; because Checkout imports "
+                +"eval.Shipping, exact-boundary behavior could affect checkout totals.";
+        for (String reply : List.of(boundaryAnswer("Check the fee.",realReason),
+                boundaryAnswer("Check the change from > to >=.","A fee could apply."),
+                boundaryAnswer("核对订单金额。","新条件放宽了免运费规则。"),
+                boundaryAnswer("Check the fee.","Boundary risk.").replace("\"old\",",""))) {
+            var result=new ModelTasks((a,b,c)->reply).advise(boundary(),Instant.now().plusSeconds(30));
+            assertEquals("UNVERIFIED_DIRECTION",result.unavailableReason());
+            assertTrue(result.checks().isEmpty());
+        }
+    }
+
     @Test void rejectsFalseSuccessAndUnrelatedFileEvenWithValidIds() throws Exception {
         for (String claim:List.of("All tests are passing.", "All checks have run successfully.",
                 "所有测试均通过。", "本轮已全部验证成功。", "Investigate unrelated/Invented.java.")) {

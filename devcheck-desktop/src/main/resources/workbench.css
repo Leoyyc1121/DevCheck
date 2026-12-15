@@ -6,7 +6,7 @@
 .tagline, .eyebrow { -fx-text-fill: #a2bdc7; -fx-font-size: 12px; -fx-padding: 3 0 0 3; }
 .eyebrow { -fx-font-weight: bold; -fx-font-size: 11px; -fx-padding: 15 0 5 4; }
 .sideInfo { -fx-text-fill: white; -fx-font-size: 14px; -fx-padding: 0 4 6 4; }
-.title { -fx-font-size: 26px; -fx-font-weight: bold; }
+.label.title { -fx-font-size: 26px; -fx-font-weight: bold; }
 .sub { -fx-text-fill: #576e79; -fx-font-size: 13px; -fx-line-spacing: 3; }
 .heading { -fx-font-size: 17px; -fx-font-weight: bold; }
 .button { -fx-cursor: hand; -fx-padding: 9 16; -fx-font-weight: bold; -fx-background-radius: 7; -fx-border-radius: 7; }
@@ -51,3 +51,18 @@
 .changeColumn .citation, .factType { -fx-text-fill: #007367; -fx-padding: 0; -fx-font-weight: bold; -fx-font-size: 13px; }
 .changeColumn .citation { -fx-underline: true; }
 .missingSource { -fx-text-fill: #88510a; -fx-font-size: 13px; }
+
+.criterionText { -fx-font-size: 15px; -fx-font-weight: bold; -fx-text-fill: #163d4b; }
+.batchChoice { -fx-background-color: #f4faf9; -fx-border-color: #a9ceca; -fx-border-radius: 7; -fx-background-radius: 7; -fx-padding: 5 10; }
+.batchChoice > .label { -fx-text-fill: #14615b; }
+.batchTask { -fx-font-size: 13px; -fx-background-color: #e7f5ef; -fx-text-fill: #00675d; -fx-border-color: transparent; -fx-padding: 6 10; }
+.check-box { -fx-text-fill: #1c4556; }
+.check-box:selected .box { -fx-background-color: #007e70; }
+.check-box:selected .mark { -fx-background-color: white; }
+.titled-pane > .title { -fx-background-color: transparent; -fx-padding: 5 2; }
+.titled-pane { -fx-text-fill: #406579; }
+.titled-pane > .content { -fx-background-color: transparent; -fx-border-color: transparent; -fx-padding: 4 0; }
+.titled-pane > .title { -fx-font-size: 13px; -fx-font-weight: normal; }
+.analysisBox { -fx-background-color: #eff8f6; -fx-background-radius: 7; -fx-padding: 9 13; }
+.label.analysisText { -fx-text-fill: #12534f; -fx-line-spacing: 2; }
+.label.nextCheck { -fx-text-fill: #244757; -fx-line-spacing: 2; }

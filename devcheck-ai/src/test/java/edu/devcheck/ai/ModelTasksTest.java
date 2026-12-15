@@ -71,6 +71,25 @@ class ModelTasksTest {
             assertNull(fake(bad).explain(facts));
         assertNull(new ModelTasks((a,b,c)->{throw new TimeoutException();}).explain(facts));
     }
+    @Test void contextualAnalysisRequiresEvidenceAndCannotSupplyAnotherVerdict() {
+        var facts = new Facts("AC","s","r",AcceptanceStatus.FAILED,List.of("TEST_FAILED"),List.of("e"),
+                "满五千免运费", List.of(new edu.devcheck.contracts.EvidenceExplanation.Observation(
+                "atLimit","FAILURE","预期为 0，实际为 600")));
+        String reply = """
+                {"acId":"AC","status":"FAILED","evidenceIds":["e"],"analysis":"临界金额的订单可能多收运费。","nextStep":"核对等于门槛时的分支，再重跑。"}
+                """;
+        var client = new ModelTasks((instruction, data, deadline) -> {
+            assertTrue(data.contains("满五千免运费") && data.contains("预期为 0，实际为 600"));
+            return reply;
+        });
+        assertEquals("临界金额的订单可能多收运费。\n建议 · 核对等于门槛时的分支，再重跑。",client.explain(facts).text());
+        for (var wrong : List.of(reply.replace("AC","AC2"),reply.replace("FAILED","VERIFIED"),
+                reply.replace("[\"e\"]","[]"), reply.replace("\"e\"","\"foreign\""),
+                reply.replace("可能多收运费","全部通过"),reply.replace("临界","\\n模型说明 · 临界"),
+                reply.replace("nextStep","verdict"), reply.replace("核对","https://bad.example/"),
+                reply.replace("临界","临界".repeat(100)))) assertNull(fake(wrong).explain(facts),wrong);
+    }
+
     @Test void explanationHonorsTheEarlierOfRequestAndProviderDeadlines() {
         var facts = new Facts("AC","s","run",AcceptanceStatus.FAILED,List.of("TEST_FAILED"),List.of());
         var deadlines = new ArrayList<Instant>();

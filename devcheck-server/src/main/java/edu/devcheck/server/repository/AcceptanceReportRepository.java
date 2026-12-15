@@ -2,6 +2,7 @@ package edu.devcheck.server.repository;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import edu.devcheck.server.dto.ApiDtos.AcceptanceReportDto;
+import edu.devcheck.server.dto.ApiDtos.ModelAnalysisDto;
 import edu.devcheck.server.entity.AcceptanceReportEntity;
 import edu.devcheck.server.entity.TestRunEntity;
 import edu.devcheck.server.persistence.TransactionRunner;
@@ -113,6 +114,19 @@ public class AcceptanceReportRepository {
                 entity.getMappingVersion(),
                 entity.getMappingVersion() == null ? null : entity.getRun().getStartedAt(),
                 entity.getMappingVersion() == null ? null : entity.getRun().getEndedAt(),
-                entity.getRun().getTestSuiteHash());
+                entity.getRun().getTestSuiteHash(), modelAnalysis(entity));
+    }
+
+    // Keep the persisted transcript and old HTTP clients compatible. Legacy one-line
+    // explanations are still readable in the evidence panel, but aren't new analysis.
+    private static ModelAnalysisDto modelAnalysis(AcceptanceReportEntity entity) {
+        if (!"VALIDATED_PROVIDER".equals(entity.getExplanationValidationStatus())) return null;
+        String body = entity.getExplanation();
+        String marker = "\n模型说明 · ";
+        int start = body.lastIndexOf(marker);
+        if (start < 0) return null;
+        String[] parts = body.substring(start + marker.length()).split("\n建议 · ", -1);
+        if (parts.length != 2 || parts[0].isBlank() || parts[1].isBlank()) return null;
+        return new ModelAnalysisDto(parts[0], parts[1]);
     }
 }

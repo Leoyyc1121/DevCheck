@@ -51,7 +51,10 @@ public final class SurefireParser {
     }
 
     /** One parsed testcase; {@code rawElement} is a serialized fragment; the original document is retained on its file row. */
-    public record TestCase(String key, Outcome outcome, String rawElement) {
+    public record TestCase(String key, Outcome outcome, String rawElement, String diagnostic) {
+        public TestCase(String key, Outcome outcome, String rawElement) {
+            this(key, outcome, rawElement, "");
+        }
     }
 
     /** One parsed report; {@code suiteTimestamp} is the earliest parseable suite timestamp, or null. */
@@ -157,7 +160,8 @@ public final class SurefireParser {
                 if (key.length() > 512) {
                     throw new ReportRejectedException("REPORT_INVALID", "Testcase key exceeds the storage limit");
                 }
-                testCases.add(new TestCase(key, outcomeOf(testCase), serialize(testCase)));
+                Outcome outcome = outcomeOf(testCase);
+                testCases.add(new TestCase(key, outcome, serialize(testCase), diagnostic(testCase, outcome)));
                 if (testCases.size() > MAX_TESTCASES_PER_REPORT) {
                     throw new ReportRejectedException("REPORT_INVALID",
                             "Report " + normalizedPath + " contains too many testcases");
@@ -240,6 +244,38 @@ public final class SurefireParser {
             // Return only a fixed diagnostic, never XML input.
         }
         throw new ReportRejectedException("REPORT_INVALID", "Inconsistent Surefire " + name + " count");
+    }
+
+    // Never promote an arbitrary assertion message, path, stdout or stack trace into a verdict.
+    private static final String SCALAR = "(true|false|null|-?\\d{1,16}(?:\\.\\d{1,12})?)";
+    private static final java.util.regex.Pattern ASSERTION = java.util.regex.Pattern.compile(
+            "expected:\\s*<" + SCALAR + ">\\s*but was:\\s*<" + SCALAR + ">");
+    private static final java.util.regex.Pattern LOCATION = java.util.regex.Pattern.compile(
+            "\\(([\\p{javaJavaIdentifierPart}]{1,160}\\.java:\\d{1,7})\\)");
+
+    private static String diagnostic(Element test, Outcome outcome) {
+        if (outcome != Outcome.FAILURE && outcome != Outcome.ERROR) return "";
+        String tag = outcome == Outcome.ERROR ? "error" : "failure";
+        Node node = test.getFirstChild();
+        while (!(node instanceof Element e && tag.equals(e.getTagName()))) node = node.getNextSibling();
+        Element marker = (Element) node;
+        String body = marker.getTextContent();
+        String message = marker.getAttribute("message");
+        var values = ASSERTION.matcher(message.isBlank() ? body : message);
+        String type = marker.getAttribute("type");
+        String reason = outcome == Outcome.ERROR ? "执行时抛出异常" : "断言未满足";
+        if (values.find()) reason = "预期为 " + values.group(1) + "，实际为 " + values.group(2);
+        else if (type.matches("[\\w.$]{1,160}(Exception|Error)")) reason += "（" + type + "）";
+        String qualified = test.getAttribute("classname");
+        String file = qualified.substring(qualified.lastIndexOf('.') + 1).split("\\$", 2)[0] + ".java:";
+        var location = LOCATION.matcher(body);
+        while (location.find()) {
+            if (location.group(1).startsWith(file)) {
+                reason += "，测试位置 " + location.group(1);
+                break;
+            }
+        }
+        return reason;
     }
 
     private static Outcome outcomeOf(Element testCase) {

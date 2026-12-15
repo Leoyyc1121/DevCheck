@@ -21,6 +21,86 @@ class ChangeReportTest {
         return (ObjectNode)JSON.readTree(Files.readString(Path.of("../fixtures/git/change-job-request.json")));
     }
 
+    @Test void describesOnlyTheSupportedGuardAndSuggestsBoundaries() {
+        String before="if (cost < 0) {";
+        String more="if (cost < 0 || cost > 5000) {";
+        assertTrue(ChangeNarrative.addedGuard(before,more,false).contains("cost 大于 5000"));
+        assertTrue(ChangeNarrative.addedGuard(before,more,true).contains("4999、5000 和 5001"));
+        assertNull(ChangeNarrative.addedGuard(before,"if (cost < 0 && tax > 5000) {",false));
+        assertNull(ChangeNarrative.addedGuard(before,"if (cost <= 0 || cost > 5000) {",false));
+    }
+
+    @Test void actualGitDirectionSurvivesReverseEditAndStaleModelAdvice(@TempDir Path dir) throws Exception {
+        var repo=GitFixtureBuilder.buildCleanBaselineRepo(dir).repoRoot();
+        String path="src/main/java/demo/Shipping.java";
+        var file=repo.resolve(path);
+        var source="package demo;\nclass Shipping {\n    int fee(int total) {\n"
+                +"        if (total >= 5000) {\n            return 0;\n        }\n        return 600;\n    }\n}\n";
+        Files.writeString(file,source);
+        assertEquals(0,new ProcessBuilder("git","add",path).directory(repo.toFile()).start().waitFor());
+        assertEquals(0,new ProcessBuilder("git","-c","user.name=Demo","-c","user.email=test@example.invalid",
+                "-c","commit.gpgSign=false","commit","-m","Shipping threshold")
+                .directory(repo.toFile()).start().waitFor());
+        Files.writeString(file,source.replace(">=",">"));
+        var report=(ObjectNode)ChangeReport.request(new GitAnalyzer().compareToWorktree(repo,"main"),List.of());
+        var fact=report.at("/changes/0");
+        String direct=ChangeNarrative.describe(report,fact);
+        assertTrue(direct.contains("基准「total >= 5000」，工作区「total > 5000」"),direct);
+        assertTrue(direct.contains("由成立变为不成立"),direct);
+        var info=JSON.createObjectNode();
+        var ac=info.putArray("criteria").addObject().put("acId","AC-1").put("revision",1).put("text","满 5000 免运费");
+        ac.putArray("selectedPaths").add(path);
+        var review=ChangeNarrative.review(report,ac,new Api.State("p",info,null,null,null));
+        assertTrue(review.contains("4999、5000 和 5001"),review);
+
+        report.put("reportId","legacy").put("suggestionStatus","AVAILABLE");
+        var check=report.putArray("suggestedChecks").addObject().put("text","Check the shipping fee.")
+                .put("reason","The threshold comparison changed from exclusive to inclusive.");
+        check.putArray("changeIds").add(fact.path("changeId").asText());
+        check.putArray("possibleImpactIds");
+        check.set("sourceRefs",fact.path("sourceRefs").deepCopy());
+        ChangeReport.checkShape(report);
+        assertFalse(ChangeReport.validSuggestions(report));
+        assertTrue(ChangeReport.directionRejected(report));
+        assertEquals(direct,ChangeNarrative.describe(report,fact));
+        check.put("reason","Orders at the threshold may be charged incorrectly.");
+        assertTrue(ChangeReport.validSuggestions(report));
+        // Historical display uses only the saved sources, even after the actual file changes again.
+        Files.writeString(file,source);
+        assertEquals(direct,ChangeNarrative.describe(report,fact));
+        for (var chunk:report.path("sources")) {
+            if (path.equals(chunk.path("path").asText()))
+                ((ObjectNode)chunk).put("side","BASELINE".equals(chunk.path("side").asText())?"WORKTREE":"BASELINE");
+        }
+        assertTrue(ChangeNarrative.describe(report,fact).contains("由不成立变为成立"));
+    }
+
+    @Test void allFactsSurviveCriterionFilteringAndVersionChecks() throws Exception {
+        var report=sample();
+        var all=Api.items(report.path("changes"));
+        assertEquals(11,all.size());
+        for(var fact:all) {
+            String text=ChangeNarrative.describe(report,fact);
+            assertTrue(text.contains(fact.path("path").asText()),text);
+            if(fact.hasNonNull("oldPath")) assertTrue(text.contains(fact.path("oldPath").asText()),text);
+            if(fact.path("path").asText().endsWith("/DiscountRule.java"))
+                assertTrue(text.contains("MAX_PERCENT") && text.contains("「20」") && text.contains("「15」"),text);
+        }
+        var ac=JSON.createObjectNode().put("acId","AC-X").put("revision",3).put("text","检查优惠券");
+        ac.putArray("selectedPaths").add("src/main/java/demo/legacy/LegacyCoupon.java")
+                .add("src/main/java/demo/order/CouponCheckout.java");
+        var info=JSON.createObjectNode();
+        info.putArray("criteria").add(ac);
+        var state=new Api.State("p",info,null,null,null);
+        var ref=JSON.createObjectNode().put("acId","AC-X").put("revision",3);
+        String review=ChangeNarrative.review(report,ref,state);
+        assertTrue(review.contains("直接涉及") && review.contains("重命名") && review.contains("直接依赖"),review);
+        ac.putArray("selectedPaths").add("other.java");
+        assertTrue(ChangeNarrative.review(report,ref,state).contains("未发现关联"));
+        assertTrue(ChangeNarrative.review(report,ref.put("revision",2),state).contains("无法核对"));
+        assertEquals(11,report.path("changes").size());
+    }
+
     @Test void targetPrecedenceAndUntrustedOrigins() {
         String other="http://localhost:18081/api/";
         var fallback=BackendTarget.resolve(null,null);

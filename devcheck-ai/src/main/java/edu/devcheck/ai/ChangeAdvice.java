@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
+import edu.devcheck.contracts.BoundaryChange;
+
 import java.io.IOException;
 import java.time.Instant;
 import java.util.*;
@@ -42,13 +44,29 @@ public final class ChangeAdvice {
             When citationOptions is present, choose one entry per proposed check. Copy its three arrays exactly
             into the check and add only text and reason. Focus on the cited code. No filenames outside the
             selected changes and impacts. Keep each string on one line. Use conditional reasoning.
+            BASELINE is always the original version; WORKTREE is the new version. Source order has no meaning.
+            boundaryFacts is computed by Java, keyed by changeId. For such changes cite BOTH indicated source IDs.
+            Recommend concrete boundary test inputs and state a conditional user or caller risk. Do not retell the
+            edit, quote operators, or say which side contains the boundary. The application displays that fact.
             Static impact is uncertain. Do not invent files or tests.
             """;
 
     // Provide a small set of valid joins as hints. Never repair a missing or invalid citation in a reply.
     private record Citation(List<String> changeIds, List<String> possibleImpactIds, List<String> sourceRefs) {}
 
-    private static byte[] prompt(Input input) throws IOException {
+    private static Map<String,BoundaryChange> boundaries(Input input) {
+        var sources = new HashMap<String,BoundaryChange.Source>();
+        for (var s : input.sources)
+            sources.put(s.sourceId, new BoundaryChange.Source(s.sourceId, s.path, s.startLine, s.text, s.side));
+        var facts = new LinkedHashMap<String,BoundaryChange>();
+        for (var c : input.changes) {
+            var pair = c.sourceRefs.stream().map(sources::get).toList();
+            BoundaryChange.detect(c.type, c.path, c.oldPath, pair).ifPresent(fact -> facts.put(c.changeId, fact));
+        }
+        return facts;
+    }
+
+    private static byte[] prompt(Input input, Map<String,BoundaryChange> facts) throws IOException {
         byte[] original = JSON.writeValueAsBytes(input);
         if (original.length > 64 * 1024) return original;
         Map<String,Change> byId = new LinkedHashMap<>();
@@ -65,6 +83,10 @@ public final class ChangeAdvice {
             options.add(new Citation(List.of(change.changeId), List.of(), change.sourceRefs));
         }
         var data = JSON.readValue(original, com.fasterxml.jackson.databind.node.ObjectNode.class);
+        if (!facts.isEmpty()) {
+            data.set("boundaryFacts", JSON.valueToTree(facts));
+            original = JSON.writeValueAsBytes(data);
+        }
         data.set("citationOptions", JSON.valueToTree(options));
         byte[] enriched = JSON.writeValueAsBytes(data);
         return enriched.length <= 64 * 1024 ? enriched : original;
@@ -72,7 +94,8 @@ public final class ChangeAdvice {
 
     static Result generate(ModelClient model, Input input, Instant jobDeadline) throws InterruptedException {
         try {
-            byte[] bytes = prompt(input);
+            var facts = boundaries(input);
+            byte[] bytes = prompt(input, facts);
             if (bytes.length > 64 * 1024) return missing("INPUT_LIMIT");
             Instant limit = Instant.now().plusSeconds(25);
             Instant cutoff = jobDeadline.minusMillis(350);
@@ -80,7 +103,7 @@ public final class ChangeAdvice {
             if (!Instant.now().isBefore(limit)) return missing("MODEL_TIMEOUT");
             String answer = model.generate(INSTRUCTION, new String(bytes, java.nio.charset.StandardCharsets.UTF_8), limit);
             if (!Instant.now().isBefore(limit)) return missing("MODEL_TIMEOUT");
-            return decode(input, answer);
+            return decode(input, facts, answer);
         } catch (InterruptedException interrupted) {
             throw interrupted;
         } catch (TimeoutException timeout) {
@@ -92,7 +115,7 @@ public final class ChangeAdvice {
 
     private static Result missing(String reason) { return new Result(List.of(), reason); }
 
-    private static Result decode(Input input, String raw) {
+    private static Result decode(Input input, Map<String,BoundaryChange> facts, String raw) {
         try {
             require(raw != null && raw.length() <= 65536);
             var root = JSON.readTree(raw);
@@ -126,7 +149,12 @@ public final class ChangeAdvice {
                     related.addAll(impact.sourceRefs);
                 }
                 require(related.containsAll(refs));
-                // Only explicit file mentions can be checked here. Semantics still need human review.
+                for (String id : ids) {
+                    var boundary = facts.get(id);
+                    if (boundary != null && !boundary.permits(refs, text, reason))
+                        return missing("UNVERIFIED_DIRECTION");
+                }
+                // Business impact still requires human review.
                 Set<String> files = new HashSet<>();
                 for (String id : ids) {
                     files.add(changes.get(id).path);
