@@ -51,6 +51,40 @@
     </build>
     <profiles>
         <profile>
+            <id>integration</id>
+            <dependencies>
+                <dependency>
+                    <groupId>edu.devcheck</groupId>
+                    <artifactId>devcheck-it</artifactId>
+                    <version>${project.version}</version>
+                    <scope>test</scope>
+                </dependency>
+            </dependencies>
+            <build><plugins>
+            <plugin>
+                <groupId>org.codehaus.mojo</groupId>
+                <artifactId>build-helper-maven-plugin</artifactId>
+                <version>3.6.1</version>
+                <executions><execution>
+                    <id>real-desktop</id>
+                    <phase>generate-test-sources</phase>
+                    <goals><goal>add-test-source</goal></goals>
+                    <configuration><sources><source>src/it/java</source></sources></configuration>
+                </execution></executions>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-failsafe-plugin</artifactId>
+                <configuration>
+                    <reuseForks>false</reuseForks>
+                    <systemPropertyVariables><dc.maven.home>${maven.home}</dc.maven.home></systemPropertyVariables>
+                </configuration>
+                <executions><execution>
+                    <goals><goal>integration-test</goal><goal>verify</goal></goals>
+                </execution></executions>
+            </plugin></plugins></build>
+        </profile>
+        <profile>
             <id>desktop</id>
             <properties><dc.prepare>false</dc.prepare></properties>
             <build>
