@@ -1,0 +1,333 @@
+commit 11a7fa7564a6dced5211cbd9b0039818154de705
+Author:     project review <redacted>
+AuthorDate: Tue Dec 15 08:33:43 2026 +0800
+Commit:     project review <redacted>
+CommitDate: Tue Dec 15 08:33:43 2026 +0800
+
+    DEV-010 Deploy WildFly and PostgreSQL with isolated persistence and desktop checks
+---
+ .dockerignore            | 15 ++++++++
+ README.md                | 16 ++++++++
+ deploy/.env.example      |  4 ++
+ deploy/DesktopSmoke.java | 64 +++++++++++++++++++++++++++++++
+ deploy/Dockerfile        | 17 +++++++++
+ deploy/Provision.java    | 16 ++++++++
+ deploy/compose.yaml      | 38 +++++++++++++++++++
+ deploy/smoke.py          | 98 ++++++++++++++++++++++++++++++++++++++++++++++++
+ 8 files changed, 268 insertions(+)
+
+diff --git a/.dockerignore b/.dockerignore
+new file mode 100644
+index 0000000..a386fe0
+--- /dev/null
++++ b/.dockerignore
+@@ -0,0 +1,15 @@
++**
++!pom.xml
++!devcheck-*/pom.xml
++!devcheck-contracts/src/main/**
++!devcheck-core/src/main/**
++!devcheck-ai/src/main/**
++!devcheck-it/src/main/**
++!devcheck-server/src/main/**
++!deploy/db/*.sql
++!deploy/Provision.java
++**/.env*
++**/*.key
++**/*.pem
++**/*.p12
++**/*.jks
+diff --git a/README.md b/README.md
+index 5895d0d..c0a7b43 100644
+--- a/README.md
++++ b/README.md
+@@ -72,0 +73,16 @@ Windows 启动器由[源码](devcheck-desktop/windows/DevCheck.cs)在本机编
++### 在独立 Compose 项目中部署
++
++准备支持 Linux 容器和 BuildKit 的 Docker、Compose v2（含 `--wait`）、网络和宿主机 JDK 21–25。部署冒烟另需 Python 3.10+。从仓库根目录复制 `deploy/.env.example` 为 `deploy/.env`，只在本机填入新生成的随机数据库密码 `DEV_CHECK_DB_PASSWORD`。复用同一数据卷时保持密码不变。可选 `DEV_CHECK_HTTP_PORT` 默认 18081。用独立终端，确保现有同名环境变量没有覆盖该文件。不要把真实密钥交给构建、版本库或客户端启动脚本。
++
++~~~powershell
++docker compose -p devcheck-m4 -f deploy/compose.yaml config --quiet
++docker compose -p devcheck-m4 -f deploy/compose.yaml up --build -d --wait
++docker compose -p devcheck-m4 -f deploy/compose.yaml ps
++~~~
++
++构建阶段用 Maven 编译 WAR 并复用 WildFly 35 配置器、JDBC 驱动和 SQL 迁移。运行阶段仅应用的 HTTP 端口绑定宿主回环，数据库留在项目默认网络。首次启动和重建会校验迁移。`/api/health/live` 只验证进程，`/api/health/ready` 需要数据库和模式校验。若连接失败，检查 app 与 db 是否均为 healthy，恢复后在桌面点击“重试连接”。
++
++默认不调用模型，也不会自动替换为样例。显式选择外部后端时，模型功能可由部署者在服务端运行环境注入 `DEV_CHECK_MODEL_PROFILE=deepseek-flash` 和 `DEV_CHECK_MODEL_KEY` 后重建 app，仅在受信任主机上启用。拥有 Docker 管理权的用户能读取容器环境。每次业务请求仍需在桌面授权。检查配置只用 `config --quiet`，不要打印配置全文。
++
++在专用测试栈执行 `python deploy/smoke.py -p devcheck-m4`。脚本会创建带唯一 ID 的项目、条件和空差异报告，重建 app，重启并暂时停止 db，核对 503 和恢复后完整历史。它会中断该栈，保留数据卷。接下来按下节启动桌面并核对相同项目 ID。用 `docker compose -p devcheck-m4 -f deploy/compose.yaml stop` 停止测试栈，`up -d --wait` 可复用原卷。不要给其他项目执行清卷操作。
++
+diff --git a/deploy/.env.example b/deploy/.env.example
+new file mode 100644
+index 0000000..ba68d66
+--- /dev/null
++++ b/deploy/.env.example
+@@ -0,0 +1,4 @@
++DEV_CHECK_DB_PASSWORD=
++DEV_CHECK_HTTP_PORT=18081
++DEV_CHECK_MODEL_PROFILE=
++DEV_CHECK_MODEL_KEY=
+diff --git a/deploy/DesktopSmoke.java b/deploy/DesktopSmoke.java
+new file mode 100644
+index 0000000..f2a135c
+--- /dev/null
++++ b/deploy/DesktopSmoke.java
+@@ -0,0 +1,64 @@
++import edu.devcheck.desktop.Workbench;
++import javafx.application.Platform;
++import javafx.scene.control.*;
++import javafx.stage.Stage;
++import java.net.URI;
++import java.util.concurrent.*;
++
++/** Read the actual JavaFX controls, including the server-generated ID, then close only this stage. */
++public class DesktopSmoke {
++    static Stage stage;
++    static Workbench app;
++
++    static <T> T fx(Callable<T> check) throws Exception {
++        var task = new FutureTask<>(check);
++        Platform.runLater(task);
++        return task.get(15, TimeUnit.SECONDS);
++    }
++
++    static void await(Callable<Boolean> check) throws Exception {
++        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(45);
++        while (!fx(check)) {
++            if (System.nanoTime() > deadline) throw new AssertionError("Unexpected desktop state");
++            Thread.sleep(100);
++        }
++    }
++
++    public static void main(String[] args) throws Exception {
++        String endpoint = URI.create(System.getenv("DEV_CHECK_BACKEND_URL")).getAuthority();
++        Platform.startup(() -> Platform.setImplicitExit(false));
++        try {
++            fx(() -> {
++                app = new Workbench();
++                stage = new Stage();
++                app.start(stage);
++                return null;
++            });
++            await(() -> {
++                var root = stage.getScene().getRoot();
++                String mode = ((Label)root.lookup("#mode")).getText();
++                var list = (ComboBox<?>)root.lookup("#existing");
++                return mode.contains("REAL") && mode.contains(endpoint)
++                        && list.getItems().stream().anyMatch(x -> x.toString().endsWith(" /   " + args[0]));
++            });
++            System.out.println("JavaFX REAL " + endpoint + " read " + args[0]);
++            // An unavailable endpoint must not silently fall back to the server on 8080.
++            fx(() -> {
++                var root = stage.getScene().getRoot();
++                ((TextField)root.lookup("#backendUrl")).setText("http://127.0.0.1:1");
++                ((Button)root.lookup("#connect")).fire();
++                return null;
++            });
++            await(() -> {
++                var root = stage.getScene().getRoot();
++                var connect = (Button)root.lookup("#connect");
++                return !connect.isDisabled() && connect.getText().contains("重试")
++                        && ((Label)root.lookup("#mode")).getText().contains("未连接");
++            });
++            System.out.println("Unavailable backend: disconnected, retry enabled");
++        } finally {
++            fx(() -> { stage.close(); app.stop(); return null; });
++            Platform.exit();
++        }
++    }
++}
+diff --git a/deploy/Dockerfile b/deploy/Dockerfile
+new file mode 100644
+index 0000000..6ac4da3
+--- /dev/null
++++ b/deploy/Dockerfile
+@@ -0,0 +1,17 @@
++FROM maven:3.9.11-eclipse-temurin-21 AS build
++WORKDIR /src
++COPY . .
++RUN --mount=type=cache,target=/root/.m2/repository \
++    mvn -B -ntp -pl devcheck-it -am pre-integration-test -Pintegration -Dmaven.test.skip=true && \
++    mv devcheck-it/target/wildfly-dist/wildfly-* /opt/wildfly && \
++    java -cp devcheck-it/target/classes deploy/Provision.java && \
++    chmod +x /opt/wildfly/bin/*.sh
++
++FROM eclipse-temurin:21-jdk-jammy
++COPY --from=build /opt/wildfly /opt/wildfly
++COPY --from=build --chown=10001:10001 /opt/base /opt/base
++USER 10001:10001
++WORKDIR /opt/base
++ENV JBOSS_HOME=/opt/wildfly JBOSS_BASE_DIR=/opt/base/standalone JBOSS_MODULEPATH=/opt/base/modules:/opt/wildfly/modules
++EXPOSE 8080
++ENTRYPOINT ["/opt/wildfly/bin/standalone.sh","-b","0.0.0.0","-bmanagement","127.0.0.1"]
+diff --git a/deploy/Provision.java b/deploy/Provision.java
+new file mode 100644
+index 0000000..444d8ad
+--- /dev/null
++++ b/deploy/Provision.java
+@@ -0,0 +1,16 @@
++import edu.devcheck.it.env.WildFlyConfigPatcher;
++import java.nio.file.Files;
++import java.nio.file.Path;
++
++/** Provision the same datasource and WAR as the standalone integration harness. */
++public class Provision {
++    public static void main(String[] args) throws Exception {
++        Path target = Path.of("devcheck-it/target");
++        Path home = Path.of("/opt/wildfly");
++        Path base = Path.of("/opt/base");
++        WildFlyConfigPatcher.provisionRuntimeBase(home, target.resolve("drivers/postgresql.jar"), base);
++        var deployments = base.resolve("standalone/deployments");
++        Files.copy(target.resolve("deployments/ROOT.war"), deployments.resolve("ROOT.war"));
++        Files.createFile(deployments.resolve("ROOT.war.dodeploy"));
++    }
++}
+diff --git a/deploy/compose.yaml b/deploy/compose.yaml
+new file mode 100644
+index 0000000..1fb22e2
+--- /dev/null
++++ b/deploy/compose.yaml
+@@ -0,0 +1,38 @@
++services:
++  db:
++    image: postgres:16
++    environment:
++      POSTGRES_DB: devcheck
++      POSTGRES_USER: devcheck
++      POSTGRES_PASSWORD: ${DEV_CHECK_DB_PASSWORD:?Set a new database password}
++    volumes:
++      - pgdata:/var/lib/postgresql/data
++    healthcheck:
++      test: ["CMD", "pg_isready", "-U", "devcheck", "-d", "devcheck"]
++      interval: 4s
++      timeout: 3s
++      retries: 20
++  app:
++    build:
++      context: ..
++      dockerfile: deploy/Dockerfile
++    init: true
++    ports:
++      - "127.0.0.1:${DEV_CHECK_HTTP_PORT:-18081}:8080"
++    depends_on:
++      db:
++        condition: service_healthy
++    environment:
++      DEV_CHECK_DB_URL: jdbc:postgresql://db:5432/devcheck?connectTimeout=3
++      DEV_CHECK_DB_USER: devcheck
++      DEV_CHECK_DB_PASSWORD: ${DEV_CHECK_DB_PASSWORD:?Set a new database password}
++      DEV_CHECK_MODEL_PROFILE: ${DEV_CHECK_MODEL_PROFILE:-}
++      DEV_CHECK_MODEL_KEY: ${DEV_CHECK_MODEL_KEY:-}
++    healthcheck:
++      test: ["CMD", "curl", "--max-time", "4", "--fail", "--silent", "http://127.0.0.1:8080/api/health/ready"]
++      start_period: 50s
++      interval: 6s
++      timeout: 5s
++      retries: 12
++volumes:
++  pgdata:
+diff --git a/deploy/smoke.py b/deploy/smoke.py
+new file mode 100644
+index 0000000..928cd2a
+--- /dev/null
++++ b/deploy/smoke.py
+@@ -0,0 +1,98 @@
++"""Exercise ONLY the explicitly named, disposable DevCheck Compose stack. Keep its volume."""
++import argparse
++import json
++from pathlib import Path
++import subprocess
++import time
++from urllib.error import HTTPError, URLError
++from urllib.request import Request, build_opener, ProxyHandler
++from uuid import uuid4
++
++HERE = Path(__file__).resolve().parent
++args = argparse.ArgumentParser()
++args.add_argument("-p", "--project", required=True)
++stack = args.parse_args().project
++if not stack.startswith("devcheck-m4"):
++    raise SystemExit("Use an isolated project name beginning with devcheck-m4")
++client = build_opener(ProxyHandler({}))
++
++
++def dc(*cmd):
++    result = subprocess.check_output(["docker", "compose", "-p", stack, "-f", str(HERE / "compose.yaml"), *cmd])
++    return result.decode().strip()
++
++
++def check(test, why):
++    if not test:
++        raise RuntimeError(why)
++
++
++def api(path, body=None):
++    data = json.dumps(body).encode() if body is not None else None
++    req = Request(base + "/api/" + path, data=data, headers={"Content-Type": "application/json"})
++    with client.open(req, timeout=10) as response:
++        return json.load(response)
++
++
++def wait_for(query, timeout=120):
++    end = time.monotonic() + timeout
++    while time.monotonic() < end:
++        try:
++            value = query()
++            if value:
++                return value
++        except (URLError, TimeoutError, ConnectionError):
++            pass
++        time.sleep(1)
++    raise TimeoutError("Expected state not reached")
++
++
++def read_back():
++    wait_for(lambda: api("health/ready") == {"status": "UP", "mode": "REAL"})
++    check(any(p["projectId"] == pid and p["name"] == name for p in api("projects")), "project lost")
++    check(api(path + "/criteria/AC-PRICE-01") == criterion, "criterion changed")
++    check(api("jobs/" + jid)["changeReport"] == report, "job report changed")
++    check(report in api(path + "/change-reports"), "history changed")
++    print("REAL UP project", pid, "ac", criterion["acId"], "report", report["reportId"], flush=True)
++
++
++dc("config", "--quiet")
++endpoint = dc("port", "app", "8080")
++check(endpoint.startswith("127.0.0.1:"), "Expect loopback")
++base = "http://" + endpoint
++db = dc("ps", "-q", "db")
++app = dc("ps", "-q", "app")
++check(db and app, "Missing services")
++ports = subprocess.check_output(["docker", "inspect", "-f", "{{json .HostConfig.PortBindings}}", db])
++check(not json.loads(ports), "Database port published")
++name = "Compose-" + uuid4().hex[:10]
++print("target", base, "project", name)
++pid = api("projects", {"name": name})["projectId"]
++path = "projects/" + pid
++api(path + "/criteria", {"acId": "AC-PRICE-01", "text": "Check original price", "expectedRevision": 0,
++                          "selectedPaths": ["src/main/java/demo/Price.java"]})
++criterion = api(path + "/criteria/AC-PRICE-01")
++request = json.loads((HERE.parent / "fixtures/git/empty-change-job-request.json").read_text("utf-8"))
++jid = api(path + "/change-jobs", request)["jobId"]
++report = wait_for(lambda: api("jobs/" + jid).get("changeReport"), 35)
++check(report["suggestionStatus"] == "NOT_REQUESTED", "Unexpected model access")
++read_back()
++dc("up", "-d", "--force-recreate", "--wait", "app")
++check(app != dc("ps", "-q", "app"), "app was not replaced")
++read_back()
++dc("restart", "db")
++read_back()
++try:
++    dc("stop", "db")
++    try:
++        api("health/ready")
++    except HTTPError as e:
++        check(e.code == 503 and json.load(e)["status"] == "DOWN", "Unexpected status")
++        print("db stopped, readiness 503 DOWN")
++    else:
++        raise RuntimeError("False readiness")
++finally:
++    dc("up", "-d", "--wait", "db")
++read_back()
++check(dc("ps", "-q", "db") == db, "Wrong DB container")
++print("PASS", name, pid)

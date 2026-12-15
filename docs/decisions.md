@@ -183,9 +183,9 @@ M2 通过后，part3 按分工领取 [DEV-007](tasks.md#dev-007)，委托 Codex 
 
 ### Issue DEV-010
 
-状态：待开始。
+2026-12-15，负责人要求 DEV-009 至 011 严格按要求实施并自审合并。Codex 复用 DEV-002 的真实数据源配置与 DEV-008 的外部连接入口，构建独立的 WildFly 和 PostgreSQL 栈。按现有架构仅绑定宿主回环地址，使用专用网络和命名卷，避免与本机 8080 混淆。
 
-开始后在本节填写 1–3 段摘要。 [工作包](tasks.md#dev-010)
+自审在新建项目后比对四次完整读回及历史，停库得到 503，恢复后仍可查询。实际启动脚本连接成功，JavaFX 控件读回了仅存在于容器的项目 ID，错误地址可重试。部署没有消耗模型额度。镜像与日志复核未发现本次口令，原分工 part3 的人工复核未代签。 [实现 11a7fa7](https://github.com/Leoyyc1121/DevCheck/commit/11a7fa7)、[PR #22](https://github.com/Leoyyc1121/DevCheck/pull/22)、[验证与补丁](../evidence/M4/DEV-010/verification.md)。
 
 ### Issue DEV-011
 

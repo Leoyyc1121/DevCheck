@@ -1,0 +1,66 @@
+## Build / fresh network and volume
+#6 transferring context: 490.86kB 0.0s done
+#11 285.6 [INFO] BUILD SUCCESS
+Network devcheck-m4-ci49_default  Creating
+Network devcheck-m4-ci49_default  Created
+Volume devcheck-m4-ci49_pgdata  Creating
+Volume devcheck-m4-ci49_pgdata  Created
+Container devcheck-m4-ci49-db-1  Healthy
+Container devcheck-m4-ci49-db-1  Healthy
+Container devcheck-m4-ci49-app-1  Healthy
+## compose ps
+app running healthy 127.0.0.1:18081->8080/tcp
+db running healthy 5432/tcp
+## API
+target http://127.0.0.1:18081 project Compose-54f50ee34e
+REAL UP project proj-3f475608-fd5c-4602-a676-798b113ac8b0 ac AC-PRICE-01 report change-9c49fbaa-79a0-415f-b3ff-7856ff959da5
+ Container devcheck-m4-ci49-db-1  Running
+ Container devcheck-m4-ci49-app-1  Recreate
+ Container devcheck-m4-ci49-app-1  Recreated
+ Container devcheck-m4-ci49-db-1  Waiting
+ Container devcheck-m4-ci49-db-1  Healthy
+ Container devcheck-m4-ci49-app-1  Starting
+ Container devcheck-m4-ci49-app-1  Started
+ Container devcheck-m4-ci49-db-1  Waiting
+ Container devcheck-m4-ci49-app-1  Waiting
+ Container devcheck-m4-ci49-db-1  Healthy
+ Container devcheck-m4-ci49-app-1  Healthy
+REAL UP project proj-3f475608-fd5c-4602-a676-798b113ac8b0 ac AC-PRICE-01 report change-9c49fbaa-79a0-415f-b3ff-7856ff959da5
+ Container devcheck-m4-ci49-db-1  Restarting
+ Container devcheck-m4-ci49-db-1  Started
+REAL UP project proj-3f475608-fd5c-4602-a676-798b113ac8b0 ac AC-PRICE-01 report change-9c49fbaa-79a0-415f-b3ff-7856ff959da5
+ Container devcheck-m4-ci49-db-1  Stopping
+ Container devcheck-m4-ci49-db-1  Stopped
+db stopped, readiness 503 DOWN
+ Container devcheck-m4-ci49-db-1  Starting
+ Container devcheck-m4-ci49-db-1  Started
+ Container devcheck-m4-ci49-db-1  Waiting
+ Container devcheck-m4-ci49-db-1  Healthy
+REAL UP project proj-3f475608-fd5c-4602-a676-798b113ac8b0 ac AC-PRICE-01 report change-9c49fbaa-79a0-415f-b3ff-7856ff959da5
+PASS Compose-54f50ee34e proj-3f475608-fd5c-4602-a676-798b113ac8b0
+## Desktop
+[DevCheck] Preparing the real workspace. Keep this window open.
+[DevCheck 1/3] Checking the local backend...
+[DevCheck 2/3] External target selected. No local services will be started.
+[DevCheck 3/3] Opening JavaFX. Close the desktop to end this session.
+DevCheck desktop ready
+DevCheck desktop connected: REAL /api/projects
+DevCheck desktop ready
+DevCheck desktop connected: REAL /api/projects
+JavaFX REAL 127.0.0.1:18081 read proj-3f475608-fd5c-4602-a676-798b113ac8b0
+Unavailable backend: disconnected, retry enabled
+## simultaneous 8080 comparison: 5 projects, matching ID absent
+## post-exit GET 18081 /api/health/ready UP REAL
+## log and layer checks
+devcheck-m4-ci49-app sha256:204b4b0c65887531c904bbf5a6f7c9359a7a7ebcc0f1f5d1b32a7a62a73e104f config + history OK
+postgres:16 sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a config + history OK
+app logs checked 80265 bytes
+00:25:25,053 INFO  [org.jboss.as.server] (ServerService Thread Pool -- 45) WFLYSRV0010: Deployed "ROOT.war" (runtime-name : "ROOT.war")
+00:25:25,097 INFO  [org.jboss.as] (Controller Boot Thread) WFLYSRV0025: WildFly 35.0.1.Final (WildFly Core 27.0.1.Final) started in 7833ms - Started 444 of 630 service
+db logs checked 6707 bytes
+2026-12-15 00:24:36.091 UTC [48] LOG:  database system is ready to accept connections
+2026-12-15 00:24:36.752 UTC [1] LOG:  database system is ready to accept connections
+2026-12-15 00:25:30.301 UTC [1] LOG:  database system is ready to accept connections
+2026-12-15 00:25:36.099 UTC [1] LOG:  database system is ready to accept connections
+context source files OK, deploy/.env blocked by .dockerignore
+docker save OK, gzip layers 21
