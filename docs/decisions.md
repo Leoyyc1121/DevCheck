@@ -177,9 +177,9 @@ M2 通过后，part3 按分工领取 [DEV-007](tasks.md#dev-007)，委托 Codex 
 
 ### Issue DEV-009
 
-状态：待开始。
+2026-12-15，负责人要求“完成dev的9-11，然后自己发pr，自己审核合并”，强调“注意要符合要求”。Codex 从 M3 基线补入真实桌面到 REST、数据库和 Maven 的联测，仅以回环服务替代供应商。团队沿用每模块独立 80% 和必需套件零跳过的标准。中文路径造成报告缺失时，改用相对路径。ai 初测 193/257 后增加响应边界与语法反例。
 
-开始后在本节填写 1–3 段摘要。 [工作包](tasks.md#dev-009)
+自审定位 Linux 下载和 JavaFX 虚拟列表绘制时序问题，保留原断言后复跑。Windows 和 Linux 各 161 项通过，故障版失败、修复版通过，七项门槛反例全部被拦截。负责人授权技术自审合并，未代签 part1。 [实现 e80b618](https://github.com/Leoyyc1121/DevCheck/commit/e80b618)、[PR #21](https://github.com/Leoyyc1121/DevCheck/pull/21)、[验证与补丁](../evidence/M4/DEV-009/verification.md)。
 
 ### Issue DEV-010
 
