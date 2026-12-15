@@ -1,0 +1,14 @@
+[ {
+  "runId" : "2d0615f9-b9b5-48e4-a658-1517266fa85b",
+  "snapshotId" : "snap-a1360722-9674-49d4-9838-986491f93953",
+  "acId" : "AC-Q01",
+  "revision" : 1,
+  "status" : "VERIFIED",
+  "reasonCodes" : [ ],
+  "evidenceIds" : [ "evidence-6789a991-5aa8-457d-8588-7279e0a3da91" ],
+  "explanation" : "确定性判定 VERIFIED：AC-Q01 r1（映射 v1），必需测试全部唯一通过；run 2d0615f9-b9b5-48e4-a658-1517266fa85b，快照 snap-a1360722-9674-49d4-9838-986491f93953。",
+  "endedAt" : "2026-12-15T01:01:21.238224Z",
+  "mappingVersion" : 1,
+  "startedAt" : "2026-12-15T01:01:15.857721Z",
+  "testSuiteHash" : "27996aa0470942a0568ef9b5b7dc5a4b5155f480bdc28bd92e7a52a46a89dcd0"
+} ]

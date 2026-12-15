@@ -1,0 +1,18 @@
+{
+  "jobId": "job-draft-63533178-14a2-4583-b6b0-ca691a7dcf33",
+  "status": "SUCCEEDED",
+  "kind": "DRAFT",
+  "draft": {
+    "draftId": "draft-e8352b52-edb8-4d1b-a4c5-14a6e110ff4d",
+    "snapshotId": "snap-a1360722-9674-49d4-9838-986491f93953",
+    "acId": "AC-Q01",
+    "revision": 1,
+    "status": "REVIEW_REQUIRED",
+    "relativeTestPath": "src/test/java/eval/PriceTest.java",
+    "code": "package eval;\n\nimport static org.junit.jupiter.api.Assertions.assertFalse;\nimport static org.junit.jupiter.api.Assertions.assertTrue;\n\nimport org.junit.jupiter.api.Test;\n\nclass PriceTest {\n\n    @Test\n    void validatesPositiveZeroAndNegativeCents() {\n        assertFalse(Price.valid(-1), \"negative price must be invalid\");\n        assertFalse(Price.valid(Integer.MIN_VALUE), \"minimum int value must be invalid\");\n        assertTrue(Price.valid(0), \"zero price must be valid\");\n        assertTrue(Price.valid(1), \"positive price must be valid\");\n        assertTrue(Price.valid(Integer.MAX_VALUE), \"maximum int value must be valid\");\n    }\n}\n",
+    "draftHash": "29abb0dcaff5a0c03ecf341bbd6b34ee31e133f6b6e9a086b9e563db6a061971",
+    "sourceRefs": [
+      "src-Q01"
+    ]
+  }
+}

@@ -1,0 +1,79 @@
+commit aa75ae13e36fb36ba76010755ab1947a54a8740c
+Author:     project review <redacted>
+AuthorDate: Tue Dec 15 08:59:13 2026 +0800
+Commit:     project review <redacted>
+CommitDate: Tue Dec 15 08:59:13 2026 +0800
+
+    M4 Distinguish archived Git changes from unrequested model advice
+---
+ ci/gate.py                                                |  2 +-
+ .../src/main/java/edu/devcheck/desktop/ChangeColumns.java |  2 +-
+ .../src/main/java/edu/devcheck/desktop/ChangePane.java    |  3 ++-
+ .../src/main/java/edu/devcheck/desktop/ChangeReport.java  |  9 ++++++++-
+ .../test/java/edu/devcheck/desktop/ChangeReportTest.java  | 15 +++++++++++++++
+ .../src/test/java/edu/devcheck/desktop/WorkbenchIT.java   |  1 +
+ 6 files changed, 28 insertions(+), 4 deletions(-)
+
+diff --git a/ci/gate.py b/ci/gate.py
+index 7160ed4..a669031 100644
+--- a/ci/gate.py
++++ b/ci/gate.py
+@@ -19 +19 @@ SUITES = {
+-    "desktop": dict(ApiTest=6, ChangeReportTest=6, ModelProbeTest=7, WorkbenchIT=6, RealWorkbenchIT=1),
++    "desktop": dict(ApiTest=6, ChangeReportTest=7, ModelProbeTest=7, WorkbenchIT=6, RealWorkbenchIT=1),
+diff --git a/devcheck-desktop/src/main/java/edu/devcheck/desktop/ChangeColumns.java b/devcheck-desktop/src/main/java/edu/devcheck/desktop/ChangeColumns.java
+index e8ca994..16b9e23 100644
+--- a/devcheck-desktop/src/main/java/edu/devcheck/desktop/ChangeColumns.java
++++ b/devcheck-desktop/src/main/java/edu/devcheck/desktop/ChangeColumns.java
+@@ -40 +40 @@ final class ChangeColumns extends VBox {
+-                "UNAVAILABLE".equals(disposition)?"模型不可用 · 已降级，事实仍可查看\n"+reason:"无可分析净变化，未请求模型";
++                "UNAVAILABLE".equals(disposition)?"模型不可用 · 已降级，事实仍可查看\n"+reason:ChangeReport.notRequestedSummary(report);
+diff --git a/devcheck-desktop/src/main/java/edu/devcheck/desktop/ChangePane.java b/devcheck-desktop/src/main/java/edu/devcheck/desktop/ChangePane.java
+index 46fdbb0..6fb3722 100644
+--- a/devcheck-desktop/src/main/java/edu/devcheck/desktop/ChangePane.java
++++ b/devcheck-desktop/src/main/java/edu/devcheck/desktop/ChangePane.java
+@@ -258 +258,2 @@ final class ChangePane {
+-            case "NOT_REQUESTED" -> "无净变化 · 未调用模型";
++            case "NOT_REQUESTED" -> ChangeReport.validSuggestions(report)
++                    ? ChangeReport.notRequestedSummary(report) : "建议状态与内容矛盾，未展示建议";
+diff --git a/devcheck-desktop/src/main/java/edu/devcheck/desktop/ChangeReport.java b/devcheck-desktop/src/main/java/edu/devcheck/desktop/ChangeReport.java
+index 4a2f82b..40c43fd 100644
+--- a/devcheck-desktop/src/main/java/edu/devcheck/desktop/ChangeReport.java
++++ b/devcheck-desktop/src/main/java/edu/devcheck/desktop/ChangeReport.java
+@@ -64,0 +65,5 @@ final class ChangeReport {
++    static String notRequestedSummary(JsonNode report) {
++        return items(report.path("changes")).stream().anyMatch(ChangeReport::active)
++                ? "保留改动事实 · 未请求模型建议" : "无净变化 · 未调用模型";
++    }
++
+@@ -70 +75,3 @@ final class ChangeReport {
+-        if (active.isEmpty()) return "NOT_REQUESTED".equals(status) && checks.isEmpty();
++        // A backend may archive real changes without consent to request AI advice.
++        if ("NOT_REQUESTED".equals(status)) return checks.isArray() && checks.isEmpty();
++        if (active.isEmpty()) return false;
+diff --git a/devcheck-desktop/src/test/java/edu/devcheck/desktop/ChangeReportTest.java b/devcheck-desktop/src/test/java/edu/devcheck/desktop/ChangeReportTest.java
+index 9c2c56b..077fad4 100644
+--- a/devcheck-desktop/src/test/java/edu/devcheck/desktop/ChangeReportTest.java
++++ b/devcheck-desktop/src/test/java/edu/devcheck/desktop/ChangeReportTest.java
+@@ -95,0 +96,15 @@ class ChangeReportTest {
++    @Test void unrequestedAdviceDoesNotImplyAnEmptyDiff() throws Exception {
++        var request=sample();
++        var report=request.deepCopy().put("reportId","facts-only").put("suggestionStatus","NOT_REQUESTED");
++        report.putArray("suggestedChecks");
++        ChangeReport.checkBinding(request,report);
++        assertEquals("保留改动事实 · 未请求模型建议",ChangeReport.notRequestedSummary(report));
++        var empty=report.deepCopy();
++        empty.putArray("changes");
++        assertEquals("无净变化 · 未调用模型",ChangeReport.notRequestedSummary(empty));
++        empty.withArray("changes").addObject().put("type","SKIPPED");
++        assertEquals("无净变化 · 未调用模型",ChangeReport.notRequestedSummary(empty));
++        report.withArray("suggestedChecks").addObject().put("text","untrusted");
++        assertThrows(IOException.class,()->ChangeReport.checkBinding(request,report));
++    }
++
+diff --git a/devcheck-desktop/src/test/java/edu/devcheck/desktop/WorkbenchIT.java b/devcheck-desktop/src/test/java/edu/devcheck/desktop/WorkbenchIT.java
+index 35b9084..e6148f8 100644
+--- a/devcheck-desktop/src/test/java/edu/devcheck/desktop/WorkbenchIT.java
++++ b/devcheck-desktop/src/test/java/edu/devcheck/desktop/WorkbenchIT.java
+@@ -459,0 +460 @@ class WorkbenchIT {
++            if (i==1) assertTrue(text("changeStatus").contains("无净变化"));

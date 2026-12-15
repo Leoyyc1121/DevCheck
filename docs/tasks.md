@@ -4,7 +4,7 @@
 
 ## 阶段开工规则
 
-[M1](../evidence/M1/acceptance.md)、[M2](../evidence/M2/acceptance.md) 和 [M3](../evidence/M3/acceptance.md) 已通过。DEV-009、DEV-010、DEV-011 可并行领取，DEV-012 等待 M4 验收。
+[M1](../evidence/M1/acceptance.md)、[M2](../evidence/M2/acceptance.md)、[M3](../evidence/M3/acceptance.md) 和 [M4](../evidence/M4/acceptance.md) 已通过。M5 已开放 [DEV-012](#dev-012)，由 part1 实施、part2 复核。
 
 同阶段没有Issue之间的启动或独立检查依赖。AI可在单个工作包内顺序实施多项子步骤，不再为每个小步骤建Issue。独立开发可用前阶段已交付的固定契约/测试替身；真实功能验收必须接入真实组件，不能用替身替代。
 
@@ -24,7 +24,7 @@
 
 ## 发布与领取
 
-基座已推送到公开的 [GitHub 仓库](https://github.com/Leoyyc1121/DevCheck)。11 个实施任务已挂入 [M1–M5](https://github.com/Leoyyc1121/DevCheck/milestones)。当前可领取 [#8](https://github.com/Leoyyc1121/DevCheck/issues/8)、[#9](https://github.com/Leoyyc1121/DevCheck/issues/9) 和 [#10](https://github.com/Leoyyc1121/DevCheck/issues/10)。先读 [M4 交接](../evidence/M3/acceptance.md#m4-交接)。
+基座已推送到公开的 [GitHub 仓库](https://github.com/Leoyyc1121/DevCheck)。11 个实施任务已挂入 [M1–M5](https://github.com/Leoyyc1121/DevCheck/milestones)。当前可领取 [#11 · DEV-012](https://github.com/Leoyyc1121/DevCheck/issues/11)。先读 [M5 交接](../evidence/M4/acceptance.md#m5-交接)。
 
 1. 仓库负责人进入 [Settings → Collaborators](https://github.com/Leoyyc1121/DevCheck/settings/access)，用 **Add people** 邀请组员。组员接受邀请后，可领取 Issue 和推送工作分支。
 2. 组员打开 [可领取的 Issue](https://github.com/Leoyyc1121/DevCheck/issues?q=is%3Aissue%20is%3Aopen%20label%3Aready)，按自己的 `part1`–`part4` 标签筛选，在 **Assignees** 选自己，再从 `main` 创建 `feature/dev-xxx-short-name` 分支。
@@ -70,7 +70,7 @@ AI 负责设计细化、实现、测试、修复和文档。四名成员负责�
 
 M1 验收记录保留当时的分工。自 M2 领取起，DEV-006 调整为 `part2` 实施、`part3` 复核。`part1` 复核 DEV-005 并负责 M2 集成，不另建收尾 Issue。
 
-同阶段 Issue 可以独立开始并完成各自检查。阶段验收时合并候选版本，做真实集成与必要回归，由非作者复核并记录 commit、环境、命令、结果及证据路径。M4 和 M5 由四人共同确认。下一阶段所需接口、替身、构建、样本和环境必须齐备，才可通过上一阶段验收。M1 至 M5 的产品验收在对应实现完成后记录。
+同阶段 Issue 可以独立开始并完成各自检查。阶段验收时合并候选版本，做真实集成与必要回归，由非作者复核并记录 commit、环境、命令、结果及证据路径。原计划 M4 和 M5 由四人共同确认。负责人只在 M4 决定以本人复核替代四人确认，M5 保留四人确认。下一阶段所需接口、替身、构建、样本和环境必须齐备，才可通过上一阶段验收。M1 至 M5 的产品验收在对应实现完成后记录。
 
 每次阶段验收在 `evidence/Mn/acceptance.md` 记录实际候选 commit、已通过的 Issue/AC 与证据、集成命令和结果、复核决定，以及下一阶段各包所需输入的路径和可用性。Issue 的独立验证用各自的 `verification.md`。复核通过并能从该记录找到下一阶段的输入后，下一阶段才标记可以开工。
 
@@ -128,23 +128,23 @@ M1 验收记录保留当时的分工。自 M2 领取起，DEV-006 调整为 `par
 
 **三个亮点与发布候选**
 
-工作包为 [DEV-009](#dev-009)、[DEV-010](#dev-010)、[DEV-011](#dev-011)。M3 验收通过后开始。
+工作包为 [DEV-009](#dev-009)、[DEV-010](#dev-010)、[DEV-011](#dev-011)。[集成验收与人工决定](../evidence/M4/acceptance.md)记录了候选 `aa75ae1`、修复与复测、28 条 AC 索引和交接输入。
 
-- [ ] H1 使用冻结的 10 题首答和 6 次追加实验。首答草稿编译至少 8/10、来源合法 10/10，负例中系统误接收假通过为 0。保留失败、波动、复核及预算消耗记录。
-- [ ] H2 在无真实模型密钥的 PR 中跑完整产品测试。core 和 ai 业务分支覆盖率分别至少 80%，必需测试无跳过、无缺报告。提交 28 条 AC 索引，未发生的交付与人工项注明负责人。
-- [ ] H3 在隔离的 Compose 环境构建和运行真实后端与数据库。证明宿主机 JavaFX 连到该实例，应用重建和数据库重启后原记录可读，数据库未就绪时服务不报 ready。
-- [ ] 四人核对同一发布候选提交。在新 Compose 上复跑产品回归和获授权的真实模型冒烟。关联该版本的三项实测，代码变化影响旧证据时重测并记录差异。
+- [x] H1 使用冻结的 10 题首答和 6 次追加实验。首答草稿编译至少 8/10、来源合法 10/10，负例中系统误接收假通过为 0。保留失败、波动、复核及预算消耗记录。
+- [x] H2 在无真实模型密钥的 PR 中跑完整产品测试。core 和 ai 业务分支覆盖率分别至少 80%，必需测试无跳过、无缺报告。提交 28 条 AC 索引，未发生的交付与人工项注明负责人。
+- [x] H3 在隔离的 Compose 环境构建和运行真实后端与数据库。证明宿主机 JavaFX 连到该实例，应用重建和数据库重启后原记录可读，数据库未就绪时服务不报 ready。
+- [x] 负责人审阅同一候选，明确替代本次四人确认。新 Compose 上完成桌面、真实模型和持久化回归。修正 Git 归档提示后复测，服务端和模型输入不变。
 
 下一阶段就绪条件
 
-- [ ] 前四阶段已关联 Issue 摘要、人工决定、检查路径、真实提交和补丁。交付阶段留待 M5 据实记录。
-- [ ] 冻结候选版本及其功能清单、真实截图、部署步骤、三亮点数据和限制。DEV-012 能独立完成英文材料、归档、演示和审计。
+- [x] 前四阶段已关联 Issue 摘要、人工决定、检查路径、真实提交和补丁。交付阶段留待 M5 据实记录。
+- [x] 冻结候选版本及其功能清单、真实截图、部署步骤、三亮点数据和限制。DEV-012 能独立完成英文材料、归档、演示和审计。
 
 ### M5
 
 **英文交付与四人展示**
 
-工作包为 [DEV-012](#dev-012)。M4 验收通过后开始。
+工作包为 [DEV-012](#dev-012)。[开工输入](../evidence/M4/acceptance.md#m5-交接)已就绪，以下交付项尚未验收。
 
 - [ ] 英文报告依任务书七项顺序，幻灯片首页身份准确，两份 PDF 逐页复查。每个亮点均可从页码定位到实际演示、证据和限制。
 - [ ] 五阶段各有真实提交和补丁，每个 Issue 仅一份 1–3 段摘要。逐项复核 28 条 AC 的结果，明确未验证项。受控交付版与公开脱敏版分开。
@@ -725,7 +725,7 @@ M4测试和真实模型评估面对完整UI与业务流程；无需先补图形�
 
 **完成全面测试、覆盖率、CI 与发布候选回归**
 
-- 状态：已通过独立检查和技术自审，待 M4 集成。见[证据](../evidence/M4/DEV-009/verification.md)。
+- 状态：DONE，已通过独立检查、技术自审及 [M4 集成验收](../evidence/M4/acceptance.md)。见[证据](../evidence/M4/DEV-009/verification.md)。
 - 执行者：领取成员，可使用 AI 实施与验证
 - 实施人：`part4`。复核人：`part1`。
 - Milestone：M4
@@ -800,14 +800,14 @@ M5直接拿到完整测试证据和候选版本，不再等待测试体系建设
 - entryGate与输入检查：已核对 [M3 放行和冻结输入](../evidence/M3/acceptance.md#m4-交接)，按工作包独立检查。
 - AC满足情况：AC-19、21、22 独立通过。
 - 真实commit/PR：[e80b618](https://github.com/Leoyyc1121/DevCheck/commit/e80b618)、[PR #21](https://github.com/Leoyyc1121/DevCheck/pull/21)。
-- 人工复核与Milestone接受：负责人要求 Codex 实施、自审并合并。没有代签原分工成员，M4 集成放行单列。
-- 遗留问题：M4 需在统一候选版复跑 Compose 联调。
+- 人工复核与Milestone接受：负责人要求 Codex 实施、自审并合并。负责人审阅 [M4 集成结果](../evidence/M4/acceptance.md#人工决定)并替代本次四人确认，未代签原分工成员。
+- 遗留问题：修复变更历史提示后 162 项全过，独立包保留原 161 项基线。M5 需从最终 ZIP 复现。
 
 ## DEV-010
 
 **完成后端与数据库容器化及隔离复现**
 
-- 状态：已通过独立检查和技术自审，待 M4 集成。见[证据](../evidence/M4/DEV-010/verification.md)。
+- 状态：DONE，已通过独立检查、技术自审及 [M4 集成验收](../evidence/M4/acceptance.md)。见[证据](../evidence/M4/DEV-010/verification.md)。
 - 执行者：领取成员，可使用 AI 实施与验证
 - 实施人：`part2`。复核人：`part3`。
 - Milestone：M4
@@ -884,14 +884,14 @@ M5可直接按已验证部署步骤制作英文手册和解压复现，不再等
 - entryGate与输入检查：已核对 [M3 放行和冻结输入](../evidence/M3/acceptance.md#m4-交接)，按工作包独立检查。
 - AC满足情况：AC-20 部署范围和 AC-24、25 独立通过。
 - 真实commit/PR：[11a7fa7](https://github.com/Leoyyc1121/DevCheck/commit/11a7fa7)、[PR #22](https://github.com/Leoyyc1121/DevCheck/pull/22)。
-- 人工复核与Milestone接受：负责人要求 Codex 实施、自审并合并。没有代签原分工成员，M4 集成放行单列。
-- 遗留问题：M4 统一候选和容器真实模型授权冒烟待核验。
+- 人工复核与Milestone接受：负责人要求 Codex 实施、自审并合并。负责人审阅 [M4 集成结果](../evidence/M4/acceptance.md#人工决定)并替代本次四人确认，未代签原分工成员。
+- 遗留问题：集成实测覆盖一次容器真实模型请求、重建和重启恢复。M5 在独立目录复现，勿复用本次密钥或授权。
 
 ## DEV-011
 
 **完成真实模型质量评估与阶段 AI4SE 审计**
 
-- 状态：已通过独立检查和技术自审，待 M4 集成。见[证据](../evidence/M4/DEV-011/verification.md)。
+- 状态：DONE，已通过独立检查、技术自审及 [M4 集成验收](../evidence/M4/acceptance.md)。见[证据](../evidence/M4/DEV-011/verification.md)。
 - 执行者：领取成员，可使用 AI 实施与验证
 - 实施人：`part3`。复核人：`part4`。
 - Milestone：M4
@@ -964,14 +964,14 @@ M5已有真实效果、缺陷/局限、前四阶段AI4SE与所有报告输入；
 - entryGate与输入检查：已核对 [M3 放行和冻结输入](../evidence/M3/acceptance.md#m4-交接)，按工作包独立检查。
 - AC满足情况：AC-05、06、20、23 本包通过，AC-27 前四阶段已核对。
 - 真实commit/PR：[69f7113](https://github.com/Leoyyc1121/DevCheck/commit/69f7113)、[PR #23](https://github.com/Leoyyc1121/DevCheck/pull/23)。
-- 人工复核与Milestone接受：负责人要求 Codex 实施、自审并合并。没有代签原分工成员，M4 集成放行单列。
-- 遗留问题：Q02 缺溢出边界。统一候选、容器授权冒烟及 M5 交付证据待补。
+- 人工复核与Milestone接受：负责人要求 Codex 实施、自审并合并。负责人审阅 [M4 集成结果](../evidence/M4/acceptance.md#人工决定)并替代本次四人确认，未代签原分工成员。
+- 遗留问题：Q02 三次均漏测整数上限，保留原答和未覆盖边界。M5 待补交付阶段证据。
 
 ## DEV-012
 
 **完成英文交付、五阶段证据与四人演示**
 
-- 状态：OPEN（计划，未实施/未验收）
+- 状态：READY，可领取，交付尚未实施或验收。
 - 执行者：领取成员，可使用 AI 实施与验证
 - 实施人：`part1`。复核人：`part2`。
 - Milestone：M5
@@ -1054,7 +1054,7 @@ M5验收后形成完整源码+英文文档+AI4SE证据+可复现部署和演示�
 
 - 实际改动：未开始
 - 实际检查与结果：未运行
-- entryGate与输入检查：未验收
+- entryGate与输入检查：2026-12-15 已核对 [候选、截图、复现步骤与前四阶段记录](../evidence/M4/acceptance.md#m5-交接)。
 - AC满足情况：未验收
 - 真实commit/PR：未产生
 - 人工复核与Milestone接受：未进行

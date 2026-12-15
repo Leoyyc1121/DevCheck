@@ -1,0 +1,122 @@
+M4 2026-12-15 / selected lines only. See acceptance.md for commands.
+1115881 fresh stack, aa75ae1 rebuild on the same isolated volume.
+Initial app sha256:eb781e86c9e8da093ba8025371c3b2e0fff83e19f42a0b7fa357289f507bac5c
+Final app sha256:c7f0ad730b72320c75206171a4637adbaf86caab573d053481181984c5ab94ac
+Postgres 16 sha256:ce81150802644ddfac1db4da9e63be6f2a3818aa6ee98a7a28838aeea65dc37a
+
+[rcbuild]
+#5 transferring context: 312B done
+#6 transferring context: 494.26kB 0.0s done
+#11 328.1 [INFO] BUILD SUCCESS
+#11 328.1 [INFO] Total time:  05:26 min
+#15 naming to docker.io/library/devcheck-m4-rc1115881-app:latest
+#15 naming to docker.io/library/devcheck-m4-rc1115881-app:latest 0.0s done
+
+[rcup]
+Network devcheck-m4-rc1115881_default  Creating
+Volume devcheck-m4-rc1115881_pgdata  Creating
+Container devcheck-m4-rc1115881-db-1  Creating
+Container devcheck-m4-rc1115881-app-1  Creating
+Container devcheck-m4-rc1115881-db-1  Healthy
+Container devcheck-m4-rc1115881-db-1  Healthy
+Container devcheck-m4-rc1115881-app-1  Healthy
+
+[real-rc]
+Q01 staging ok proj-cdcc1452-b049-49e7-be4f-6d6ac806eda9 snap-a1360722-9674-49d4-9838-986491f93953
+single job job-draft-63533178-14a2-4583-b6b0-ca691a7dcf33
+status SUCCEEDED
+bound source ok, no credential in app log
+credential-bearing container replaced
+same draft after app recreation draft-e8352b52-edb8-4d1b-a4c5-14a6e110ff4d
+
+[rc-red]
+at edu.devcheck.desktop.ChangeReportTest.unrequestedAdviceDoesNotImplyAnEmptyDiff(ChangeReportTest.java:100)
+[INFO] BUILD FAILURE
+Exit 1
+
+[rc-green]
+[INFO] BUILD SUCCESS
+Exit 0
+
+[fx-draft]
+REAL 18081 OK
+Q01 real history matches OK
+no write on reject OK
+no execution on restore OK
+approved hash OK
+written hash OK
+mapped AC-Q01 OK
+real draft JUnit exit 0 XML=1 OK
+AC-Q01 VERIFIED 2d0615f9-b9b5-48e4-a658-1517266fa85b OK
+
+[fx-git]
+REAL 18081 OK
+invalid baseline rejected OK
+real Git: 11 rows, 4 edges OK
+HTTP replay OK
+REST facts, impacts and no model OK
+project proj-1c5fb68b-695f-43d7-a767-bb0119b4943c report change-1644ef0a-800a-4000-a90b-dcef87bc75fe
+JavaFX archive OK
+correct NOT_REQUESTED status OK
+same pre-fix report OK
+
+[rc-rebuild]
+#9 CACHED
+#10 CACHED
+#11 CACHED
+#12 CACHED
+#13 CACHED
+#14 CACHED
+#15 exporting manifest list sha256:c7f0ad730b72320c75206171a4637adbaf86caab573d053481181984c5ab94ac
+#15 exporting manifest list sha256:c7f0ad730b72320c75206171a4637adbaf86caab573d053481181984c5ab94ac 0.0s done
+Container devcheck-m4-rc1115881-app-1  Recreated
+Container devcheck-m4-rc1115881-db-1  Healthy
+Container devcheck-m4-rc1115881-db-1  Healthy
+Container devcheck-m4-rc1115881-app-1  Healthy
+
+[rc-smoke]
+target http://127.0.0.1:18081 project Compose-1bd1acd203
+REAL UP project proj-cdbda216-206f-4b58-9ebc-0f1d8d0f86ad ac AC-PRICE-01 report change-adc650b0-3804-4c2d-b6b5-cc0a93f893b5
+Container devcheck-m4-rc1115881-app-1  Recreated
+Container devcheck-m4-rc1115881-db-1  Healthy
+Container devcheck-m4-rc1115881-db-1  Healthy
+Container devcheck-m4-rc1115881-app-1  Healthy
+REAL UP project proj-cdbda216-206f-4b58-9ebc-0f1d8d0f86ad ac AC-PRICE-01 report change-adc650b0-3804-4c2d-b6b5-cc0a93f893b5
+REAL UP project proj-cdbda216-206f-4b58-9ebc-0f1d8d0f86ad ac AC-PRICE-01 report change-adc650b0-3804-4c2d-b6b5-cc0a93f893b5
+db stopped, readiness 503 DOWN
+Container devcheck-m4-rc1115881-db-1  Healthy
+REAL UP project proj-cdbda216-206f-4b58-9ebc-0f1d8d0f86ad ac AC-PRICE-01 report change-adc650b0-3804-4c2d-b6b5-cc0a93f893b5
+PASS Compose-1bd1acd203 proj-cdbda216-206f-4b58-9ebc-0f1d8d0f86ad
+
+[fx-probe]
+JavaFX REAL 127.0.0.1:18081 read proj-cdbda216-206f-4b58-9ebc-0f1d8d0f86ad
+
+[fx-demo]
+REAL 18081 OK
+REST /projects/proj-d0cf51d5-9905-4c58-94bd-0a187aaf2053 OK
+mapped AC-NEGATIVE OK
+mapped AC-ZERO OK
+cancel execution OK
+Maven exit=0 xml=2 OK
+3 ACs OK
+run e08fe2da-db8a-497b-abb5-05ae1580c9f6
+AC-NEGATIVE VERIFIED []
+verdict AC-NEGATIVE OK
+AC-ROUND NEEDS_EVIDENCE ["NO_MAPPING"]
+verdict AC-ROUND OK
+AC-ZERO VERIFIED []
+verdict AC-ZERO OK
+Maven exit=1 xml=2 OK
+3 ACs OK
+run 4738f968-cc39-4368-aeeb-afb2e3e35e44
+AC-NEGATIVE VERIFIED []
+verdict AC-NEGATIVE OK
+AC-ROUND NEEDS_EVIDENCE ["NO_MAPPING"]
+verdict AC-ROUND OK
+AC-ZERO FAILED ["TEST_FAILED"]
+verdict AC-ZERO OK
+
+[REST after rebuild and DB outage]
+Job and report identical to Q01.json and Q01-result.json.
+Same archived change-1644ef0a-800a-4000-a90b-dcef87bc75fe present.
+DEV_CHECK_MODEL_KEY empty in final app.

@@ -11,17 +11,15 @@ DevCheck 面向交付 Java/Maven 项目的开发者。用户录入验收条件�
 | [tasks.md](docs/tasks.md) | 11 个实施 Issue、5 个 Milestone 与发布/领取规则 |
 | [decisions.md](docs/decisions.md) | 五阶段 AI4SE 以及发布前工作和各 Issue 的对话摘要 |
 
-## M4 分工
+## M5 英文交付与四人展示
 
-[M3 验收记录](evidence/M3/acceptance.md)包含真实模型建议、归档来源、异常回归和评估题集。三个工作包的独立检查见 [产品回归](evidence/M4/DEV-009/verification.md)、[容器部署](evidence/M4/DEV-010/verification.md) 和 [AI 评测](evidence/M4/DEV-011/verification.md)。M4 尚待同一候选版的集成验收。M5 的英文交付和答辩等 M4 通过后开始。
+[M4 集成验收](evidence/M4/acceptance.md)已通过。候选 `aa75ae1` 的 162 项 CI 检查全部通过，三项亮点均有实测。可查[软件回归](evidence/M4/DEV-009/verification.md)、[容器部署](evidence/M4/DEV-010/verification.md)和[模型评测及限制](evidence/M4/DEV-011/verification.md)。
 
-| Issue | 实施 / 复核 | 交付目标 |
+| 可领取的 Issue | 实施 / 复核 | 交付目标 |
 | --- | --- | --- |
-| [#8 · DEV-009](https://github.com/Leoyyc1121/DevCheck/issues/8) | part4 / part1 | 全面测试、覆盖率、CI 和发布回归 |
-| [#9 · DEV-010](https://github.com/Leoyyc1121/DevCheck/issues/9) | part2 / part3 | 后端与 PostgreSQL 容器化、持久化及隔离复现 |
-| [#10 · DEV-011](https://github.com/Leoyyc1121/DevCheck/issues/10) | part3 / part4 | 真实模型质量评估、人工语义审查及 AI4SE 证据审计 |
+| [#11 · DEV-012](https://github.com/Leoyyc1121/DevCheck/issues/11) | part1 / part2 | 英文手册、报告与幻灯片、五阶段证据、可复现 ZIP 及四人英文展示 |
 
-按 [领取说明](docs/tasks.md#发布与领取) 从最新 `main` 建分支，先核对[后续实施约定](docs/design.md#后续实施约定)。下文描述当前可用功能。各 Issue 中待新增的检查入口随对应实现交付。
+按[领取说明](docs/tasks.md#发布与领取)从最新 `main` 建分支。先核对 [M5 交接清单](evidence/M4/acceptance.md#m5-交接)，再按[任务书对应工作包](docs/tasks.md#dev-012)准备材料。公开仓库只保留脱敏版本。最终解压复现、四人确认与实际提交尚待完成。
 
 ## 一键启动真实工作台
 
@@ -168,8 +166,8 @@ docker compose -f deploy/compose.dev.yaml up -d --wait
 docker compose -f deploy/compose.dev.yaml exec -T postgres pg_isready -U devcheck -d devcheck
 ~~~
 
-连接地址是 `jdbc:postgresql://127.0.0.1:55432/devcheck`，用户名为 `devcheck`。开发 Compose 提供数据库。按 [集成套件说明](devcheck-it/README.md) 启动 WildFly 或运行 `./mvnw -pl devcheck-it -am verify -Pintegration`。M4 验收后端与数据库的完整容器化。
+连接地址是 `jdbc:postgresql://127.0.0.1:55432/devcheck`，用户名为 `devcheck`。开发 Compose 提供数据库。按 [集成套件说明](devcheck-it/README.md) 启动 WildFly 或运行 `./mvnw -pl devcheck-it -am verify -Pintegration`。完整容器化请使用[独立 Compose 栈](#在独立-compose-项目中部署)。
 
 ## 三个工程亮点
 
-SE4AI、全面软件测试和容器化的具体实测条件见 [M4](docs/tasks.md#m4)。已执行的基座检查见 [发布前验证](evidence/pre-release/verification.md)。
+SE4AI、全面软件测试和容器化的实测结果见 [M4 验收记录](evidence/M4/acceptance.md)。已执行的基座检查见 [发布前验证](evidence/pre-release/verification.md)。
