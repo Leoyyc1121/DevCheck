@@ -1,0 +1,23 @@
+{
+  "attempt" : 12,
+  "question" : "Q02",
+  "first" : false,
+  "started" : "2026-12-15T00:26:18.492803300Z",
+  "manifest" : "443025c77bc9393b91f882c14f4ba59e891d4f305fa5485992cc882a826fbf32",
+  "model" : "deepseek-flash",
+  "stream" : false,
+  "responseFormat" : "json_object",
+  "maxTokens" : 4096,
+  "templateHash" : "f9df6f3c60ac688c2cc75c99767b44549d0faf69ae19574754bda4724fa06885",
+  "dataHash" : "b1f3fe4b01889a1b9b4fb96d1fb65d714a92f6e333f7e95ba2cc2c26a7c88154",
+  "http" : 200,
+  "servedModel" : "deepseek-flash",
+  "answer" : "{\"acId\":\"AC-Q02\",\"snapshotId\":\"snapshot-Q02\",\"relativeTestPath\":\"src/test/java/eval/PagesTest.java\",\"code\":\"package eval;\\n\\nimport static org.junit.jupiter.api.Assertions.assertEquals;\\n\\nimport org.junit.jupiter.api.Test;\\n\\nclass PagesTest {\\n\\n    @Test\\n    void returnsCeilingPageCountWithPageSizeTenAndZeroForEmpty() {\\n        assertEquals(0, Pages.count(0));\\n        assertEquals(1, Pages.count(1));\\n        assertEquals(1, Pages.count(9));\\n        assertEquals(1, Pages.count(10));\\n        assertEquals(2, Pages.count(11));\\n        assertEquals(2, Pages.count(20));\\n        assertEquals(3, Pages.count(21));\\n        assertEquals(10, Pages.count(100));\\n        assertEquals(11, Pages.count(101));\\n    }\\n}\\n\",\"sourceRefs\":[\"src-Q02\"]}",
+  "inputTokens" : 298,
+  "outputTokens" : 393,
+  "upperMicroCny" : 3740,
+  "result" : "REVIEW_REQUIRED",
+  "responseHash" : "cd794a4788aa78dbf84409c2b65fb7eaf362c3a91cb6fd2cf85227ad621d4bbd",
+  "elapsedMs" : 1422,
+  "cumulativeMicroCny" : 49028
+}

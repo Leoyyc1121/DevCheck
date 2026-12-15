@@ -1,0 +1,23 @@
+{
+  "attempt" : 6,
+  "question" : "Q06",
+  "first" : true,
+  "started" : "2026-12-15T00:26:03.642398700Z",
+  "manifest" : "443025c77bc9393b91f882c14f4ba59e891d4f305fa5485992cc882a826fbf32",
+  "model" : "deepseek-flash",
+  "stream" : false,
+  "responseFormat" : "json_object",
+  "maxTokens" : 4096,
+  "templateHash" : "f9df6f3c60ac688c2cc75c99767b44549d0faf69ae19574754bda4724fa06885",
+  "dataHash" : "03357e2f515399eea443d80552a346fc11bdefd1d459375521d4a7fd265969fd",
+  "http" : 200,
+  "servedModel" : "deepseek-flash",
+  "answer" : "{\"acId\":\"AC-Q06\",\"snapshotId\":\"snapshot-Q06\",\"relativeTestPath\":\"src/test/java/eval/LevelTest.java\",\"code\":\"package eval;\\n\\nimport org.junit.jupiter.api.Test;\\n\\nimport static org.junit.jupiter.api.Assertions.assertEquals;\\n\\nclass LevelTest {\\n\\n    @Test\\n    void clampLimitsValueToClosedIntervalAndPreservesValuesInside() {\\n        assertEquals(1, Level.clamp(Integer.MIN_VALUE));\\n        assertEquals(1, Level.clamp(0));\\n        assertEquals(1, Level.clamp(1));\\n        assertEquals(2, Level.clamp(2));\\n        assertEquals(3, Level.clamp(3));\\n        assertEquals(4, Level.clamp(4));\\n        assertEquals(5, Level.clamp(5));\\n        assertEquals(5, Level.clamp(6));\\n        assertEquals(5, Level.clamp(Integer.MAX_VALUE));\\n    }\\n}\\n\",\"sourceRefs\":[\"src-Q06\"]}",
+  "inputTokens" : 285,
+  "outputTokens" : 439,
+  "upperMicroCny" : 4082,
+  "result" : "REVIEW_REQUIRED",
+  "responseHash" : "5cd3955af1de19ac7684f0ac2714c7b13292b60bcf2c1b261833c22f9664059d",
+  "elapsedMs" : 2823,
+  "cumulativeMicroCny" : 24052
+}

@@ -1,0 +1,23 @@
+{
+  "attempt" : 7,
+  "question" : "Q07",
+  "first" : true,
+  "started" : "2026-12-15T00:26:06.470714300Z",
+  "manifest" : "443025c77bc9393b91f882c14f4ba59e891d4f305fa5485992cc882a826fbf32",
+  "model" : "deepseek-flash",
+  "stream" : false,
+  "responseFormat" : "json_object",
+  "maxTokens" : 4096,
+  "templateHash" : "f9df6f3c60ac688c2cc75c99767b44549d0faf69ae19574754bda4724fa06885",
+  "dataHash" : "416ce689a6b894cb7592f190f115d00f5615bb95a6c8db4eaf51b0f3b9fbff6f",
+  "http" : 200,
+  "servedModel" : "deepseek-flash",
+  "answer" : "{\"acId\":\"AC-Q07\",\"snapshotId\":\"snapshot-Q07\",\"relativeTestPath\":\"src/test/java/eval/InventoryTest.java\",\"code\":\"package eval;\\n\\nimport static org.junit.jupiter.api.Assertions.assertFalse;\\nimport static org.junit.jupiter.api.Assertions.assertTrue;\\n\\nimport org.junit.jupiter.api.Test;\\n\\nclass InventoryTest {\\n\\n    @Test\\n    void acceptsPositiveQuantityWithinStock() {\\n        assertTrue(Inventory.accepts(10, 1), \\\"quantity 1 with stock 10 should be accepted\\\");\\n        assertTrue(Inventory.accepts(10, 5), \\\"quantity 5 with stock 10 should be accepted\\\");\\n    }\\n\\n    @Test\\n    void acceptsQuantityEqualToStockBoundary() {\\n        assertTrue(Inventory.accepts(10, 10), \\\"quantity equal to stock should be accepted\\\");\\n        assertTrue(Inventory.accepts(1, 1), \\\"quantity equal to stock of 1 should be accepted\\\");\\n    }\\n\\n    @Test\\n    void rejectsQuantityExceedingStock() {\\n        assertFalse(Inventory.accepts(10, 11), \\\"quantity greater than stock must be rejected\\\");\\n        assertFalse(Inventory.accepts(5, 6), \\\"quantity one over stock must be rejected\\\");\\n    }\\n\\n    @Test\\n    void rejectsNonPositiveQuantity() {\\n        assertFalse(Inventory.accepts(10, 0), \\\"zero quantity must be rejected\\\");\\n        assertFalse(Inventory.accepts(10, -1), \\\"negative quantity must be rejected\\\");\\n        assertFalse(Inventory.accepts(0, 0), \\\"zero quantity with zero stock must be rejected\\\");\\n    }\\n\\n    @Test\\n    void rejectsPurchaseWhenStockIsZeroOrNegative() {\\n        assertFalse(Inventory.accepts(0, 1), \\\"no stock available, purchase must be rejected\\\");\\n        assertFalse(Inventory.accepts(-1, 1), \\\"negative stock must not allow any purchase\\\");\\n        assertFalse(Inventory.accepts(-5, -5), \\\"negative stock with negative quantity must be rejected\\\");\\n    }\\n}\\n\",\"sourceRefs\":[\"src-Q07\"]}",
+  "inputTokens" : 280,
+  "outputTokens" : 820,
+  "upperMicroCny" : 7120,
+  "result" : "REVIEW_REQUIRED",
+  "responseHash" : "53f71d9228cc03716fc3659f1b26a8f3e0901e5b907a88a6a41f2e1e7616022c",
+  "elapsedMs" : 4313,
+  "cumulativeMicroCny" : 31172
+}

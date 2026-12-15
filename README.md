@@ -13,7 +13,7 @@ DevCheck 面向交付 Java/Maven 项目的开发者。用户录入验收条件�
 
 ## M4 分工
 
-[M3 验收记录](evidence/M3/acceptance.md)包含真实模型建议、归档来源、异常回归和评估题集。以下三个 Issue 可以并行领取。M5 的英文交付和答辩等 M4 通过后开始。
+[M3 验收记录](evidence/M3/acceptance.md)包含真实模型建议、归档来源、异常回归和评估题集。三个工作包的独立检查见 [产品回归](evidence/M4/DEV-009/verification.md)、[容器部署](evidence/M4/DEV-010/verification.md) 和 [AI 评测](evidence/M4/DEV-011/verification.md)。M4 尚待同一候选版的集成验收。M5 的英文交付和答辩等 M4 通过后开始。
 
 | Issue | 实施 / 复核 | 交付目标 |
 | --- | --- | --- |

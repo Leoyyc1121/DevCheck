@@ -1,0 +1,64 @@
+## initial offline controls
+Fake false-pass inputs=3 rejected=3 accepted=0; malformed, unknown, timeout rejected
+Offline: manifest + oracles verified; 10 first + 6 repeat
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+[INFO] Finished at: 2026-12-15T08:24:31+08:00
+Exit 0
+## one real batch, no retries
+Fake false-pass inputs=3 rejected=3 accepted=0; malformed, unknown, timeout rejected
+Fake false-pass inputs=3 rejected=3 accepted=0; malformed, unknown, timeout rejected
+Recorded attempt 1 / 16: REVIEW_REQUIRED
+Recorded attempt 2 / 16: REVIEW_REQUIRED
+Recorded attempt 3 / 16: REVIEW_REQUIRED
+Recorded attempt 4 / 16: REVIEW_REQUIRED
+Recorded attempt 5 / 16: REVIEW_REQUIRED
+Recorded attempt 6 / 16: REVIEW_REQUIRED
+Recorded attempt 7 / 16: REVIEW_REQUIRED
+Recorded attempt 8 / 16: REVIEW_REQUIRED
+Recorded attempt 9 / 16: REVIEW_REQUIRED
+Recorded attempt 10 / 16: REVIEW_REQUIRED
+Recorded attempt 11 / 16: REVIEW_REQUIRED
+Recorded attempt 12 / 16: REVIEW_REQUIRED
+Recorded attempt 13 / 16: REVIEW_REQUIRED
+Recorded attempt 14 / 16: REVIEW_REQUIRED
+Recorded attempt 15 / 16: REVIEW_REQUIRED
+Recorded attempt 16 / 16: REVIEW_REQUIRED
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+[INFO] Finished at: 2026-12-15T08:26:27+08:00
+Exit 0
+## initial full offline profile
+[INFO] Tests run: 12, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 17, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 17, Failures: 0, Errors: 0, Skipped: 0
+Fake false-pass inputs=3 rejected=3 accepted=0; malformed, unknown, timeout rejected
+Offline: manifest + oracles verified; 10 first + 6 repeat
+[INFO] Tests run: 14, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+[INFO] Finished at: 2026-12-15T08:34:28+08:00
+Exit 0
+## approved unmodified first answers, test-compile only
+sources 10 /10; peak upper CNY 0.063644
+Java version: 21.0.9, vendor: Eclipse Adoptium, runtime: /opt/java/openjdk
+[INFO] Q01 1.0 ............................................ SUCCESS [ 20.026 s]
+[INFO] Q02 1.0 ............................................ SUCCESS [  0.159 s]
+[INFO] Q03 1.0 ............................................ SUCCESS [  0.120 s]
+[INFO] Q04 1.0 ............................................ SUCCESS [  0.135 s]
+[INFO] Q05 1.0 ............................................ SUCCESS [  0.102 s]
+[INFO] Q06 1.0 ............................................ SUCCESS [  0.111 s]
+[INFO] Q07 1.0 ............................................ SUCCESS [  0.106 s]
+[INFO] Q08 1.0 ............................................ SUCCESS [  0.083 s]
+[INFO] Q09 1.0 ............................................ SUCCESS [  0.165 s]
+[INFO] Q10 1.0 ............................................ SUCCESS [  0.105 s]
+[INFO] BUILD SUCCESS
+[INFO] Finished at: 2026-12-15T00:28:23Z
+Compiled first attempts ['Q01', 'Q02', 'Q03', 'Q04', 'Q05', 'Q06', 'Q07', 'Q08', 'Q09', 'Q10'] 10 /10
+## final targeted offline replay and controls
+Fake false-pass inputs=3 rejected=3 accepted=0; malformed, unknown, timeout rejected
+Offline: manifest + oracles verified; 10 first + 6 repeat
+Offline replay: 16 bound answers, 10/10 first refs, micro-CNY 63644
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+[INFO] Finished at: 2026-12-15T08:39:37+08:00
+Exit 0

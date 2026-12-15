@@ -1,0 +1,23 @@
+{
+  "attempt" : 10,
+  "question" : "Q10",
+  "first" : true,
+  "started" : "2026-12-15T00:26:13.327932200Z",
+  "manifest" : "443025c77bc9393b91f882c14f4ba59e891d4f305fa5485992cc882a826fbf32",
+  "model" : "deepseek-flash",
+  "stream" : false,
+  "responseFormat" : "json_object",
+  "maxTokens" : 4096,
+  "templateHash" : "f9df6f3c60ac688c2cc75c99767b44549d0faf69ae19574754bda4724fa06885",
+  "dataHash" : "d02f9ccc637982b7ce12f75e50427a44e1a275c6f6e075c10437a5d8d7acd028",
+  "http" : 200,
+  "servedModel" : "deepseek-flash",
+  "answer" : "{\"acId\":\"AC-Q10\",\"snapshotId\":\"snapshot-Q10\",\"relativeTestPath\":\"src/test/java/eval/TagTest.java\",\"code\":\"package eval;\\n\\nimport org.junit.jupiter.api.Test;\\n\\nimport static org.junit.jupiter.api.Assertions.assertFalse;\\nimport static org.junit.jupiter.api.Assertions.assertTrue;\\n\\nclass TagTest {\\n\\n    @Test\\n    void validTagCodesFollowLengthCharacterAndNullRules() {\\n        assertFalse(Tag.valid(null));\\n        assertFalse(Tag.valid(\\\"\\\"));\\n\\n        assertTrue(Tag.valid(\\\"A\\\"));\\n        assertTrue(Tag.valid(\\\"1\\\"));\\n        assertTrue(Tag.valid(\\\"ABCDEFGH\\\"));\\n        assertTrue(Tag.valid(\\\"A1B2C3D4\\\"));\\n\\n        assertFalse(Tag.valid(\\\"ABCDEFGHI\\\"));\\n        assertFalse(Tag.valid(\\\"a\\\"));\\n        assertFalse(Tag.valid(\\\"A1b\\\"));\\n        assertFalse(Tag.valid(\\\"A-B\\\"));\\n        assertFalse(Tag.valid(\\\"A B\\\"));\\n        assertFalse(Tag.valid(\\\"中文\\\"));\\n    }\\n}\\n\",\"sourceRefs\":[\"src-Q10\"]}",
+  "inputTokens" : 295,
+  "outputTokens" : 478,
+  "upperMicroCny" : 4414,
+  "result" : "REVIEW_REQUIRED",
+  "responseHash" : "6a8b9acdc9d72debabe25737cb615388acc7d1b5e39762457102f78982886a6d",
+  "elapsedMs" : 2924,
+  "cumulativeMicroCny" : 41820
+}
