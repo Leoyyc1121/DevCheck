@@ -62,12 +62,19 @@ final class ChangeReport {
         if (!validSuggestions(result)) throw new IOException("建议状态或依据不符，保留本地事实");
     }
 
+    static String notRequestedSummary(JsonNode report) {
+        return items(report.path("changes")).stream().anyMatch(ChangeReport::active)
+                ? "保留改动事实 · 未请求模型建议" : "无净变化 · 未调用模型";
+    }
+
     static boolean validSuggestions(JsonNode report) {
         Set<String> active=new HashSet<>();
         for (var item:report.path("changes")) if (active(item)) active.add(item.path("changeId").asText());
         var checks=report.path("suggestedChecks");
         String status=report.path("suggestionStatus").asText();
-        if (active.isEmpty()) return "NOT_REQUESTED".equals(status) && checks.isEmpty();
+        // A backend may archive real changes without consent to request AI advice.
+        if ("NOT_REQUESTED".equals(status)) return checks.isArray() && checks.isEmpty();
+        if (active.isEmpty()) return false;
         if ("UNAVAILABLE".equals(status)) return checks.isEmpty();
         if (!"AVAILABLE".equals(status) || checks.isEmpty() || !report.path("sources").isArray()) return false;
         for (var check:checks) {

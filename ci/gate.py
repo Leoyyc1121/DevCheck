@@ -16,7 +16,7 @@ SUITES = {
     "it": dict(DevCheckLauncherTest=6, DevCheckRuntimeHarnessTest=1, WildFlyConfigPatcherTest=2,
                EvaluationManifestTest=1, OpenApiContractValidatorTest=2,
                ChangeFlowIT=1, DevCheckPlatformIT=8, DraftFlowIT=1, EvidenceFlowIT=3),
-    "desktop": dict(ApiTest=6, ChangeReportTest=6, ModelProbeTest=7, WorkbenchIT=6, RealWorkbenchIT=1),
+    "desktop": dict(ApiTest=6, ChangeReportTest=7, ModelProbeTest=7, WorkbenchIT=6, RealWorkbenchIT=1),
 }
 
 

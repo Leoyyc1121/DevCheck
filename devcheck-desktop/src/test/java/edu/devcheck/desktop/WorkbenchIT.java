@@ -457,6 +457,7 @@ class WorkbenchIT {
             assertTrue(text("changeStatus").contains(tag),text("changeStatus"));
             assertEquals(0,count("checks"));
             assertEquals(i==1?0:11,count("facts"));
+            if (i==1) assertTrue(text("changeStatus").contains("无净变化"));
             if (i==2) assertTrue(text("changeStatus").contains("降级"));
             if (i==3) {
                 assertTrue(text("changeVersion").contains("旧版"));
