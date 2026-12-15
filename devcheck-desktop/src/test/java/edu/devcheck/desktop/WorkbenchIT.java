@@ -485,8 +485,9 @@ class WorkbenchIT {
         select("changeHistory",1);
         changeIdle();
         assertTrue(fx(()->find("changeVersion")!=null),text("changeStatus"));
-        assertTrue(fx(()->stage.getScene().getRoot().lookupAll(".citation").stream()
-                .anyMatch(x->((Hyperlink)x).getText().contains("侧别未知"))));
+        // A completed request precedes the JavaFX pulse which populates virtualized cells.
+        waitFor(()->stage.getScene().getRoot().lookupAll(".citation").stream()
+                .anyMatch(x->((Hyperlink)x).getText().contains("侧别未知")));
     }
 
     @org.junit.jupiter.api.condition.DisabledIfSystemProperty(named="dc.real",matches="true")
