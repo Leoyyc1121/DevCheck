@@ -8,3 +8,4 @@ target/
 !.env.example
 *.log
 /DevCheck.exe
+/.devcheck-evaluation/
