@@ -1,0 +1,25 @@
+commit b49034e960d0ac843de370b583574ed4b9b58e9c
+Author:     project review <redacted>
+AuthorDate: Tue Dec 15 08:20:21 2026 +0800
+Commit:     project review <redacted>
+CommitDate: Tue Dec 15 08:20:21 2026 +0800
+
+    DEV-009 Resolve wrapper via Maven Central mirror on download failure
+---
+ .github/workflows/quality.yml | 9 +++++++++
+ 1 file changed, 9 insertions(+)
+
+diff --git a/.github/workflows/quality.yml b/.github/workflows/quality.yml
+index 47d918e..cd02b92 100644
+--- a/.github/workflows/quality.yml
++++ b/.github/workflows/quality.yml
+@@ -33,0 +34,9 @@ jobs:
++      - name: Resolve the pinned Maven distribution before running tests
++        run: |
++          if ! MVNW_VERBOSE=true ./mvnw -v; then
++            mirror=https://maven-central.storage-download.googleapis.com/maven2
++            mkdir -p ~/.m2
++            echo "<settings><mirrors><mirror><id>central-google</id><mirrorOf>central</mirrorOf><url>$mirror</url></mirror></mirrors></settings>" > ~/.m2/settings.xml
++            echo "MVNW_REPOURL=$mirror" >> "$GITHUB_ENV"
++            MVNW_REPOURL="$mirror" MVNW_VERBOSE=true ./mvnw -v
++          fi

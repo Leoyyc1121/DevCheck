@@ -1,0 +1,21 @@
+commit e80b618311db3152b87c52520241cd88d3f8532b
+Author:     project review <redacted>
+AuthorDate: Tue Dec 15 08:26:06 2026 +0800
+Commit:     project review <redacted>
+CommitDate: Tue Dec 15 08:26:06 2026 +0800
+
+    DEV-009 Wait for rendered JavaFX citation after history selection
+---
+ devcheck-desktop/src/test/java/edu/devcheck/desktop/WorkbenchIT.java | 5 +++--
+ 1 file changed, 3 insertions(+), 2 deletions(-)
+
+diff --git a/devcheck-desktop/src/test/java/edu/devcheck/desktop/WorkbenchIT.java b/devcheck-desktop/src/test/java/edu/devcheck/desktop/WorkbenchIT.java
+index a45c37c..35b9084 100644
+--- a/devcheck-desktop/src/test/java/edu/devcheck/desktop/WorkbenchIT.java
++++ b/devcheck-desktop/src/test/java/edu/devcheck/desktop/WorkbenchIT.java
+@@ -488,2 +488,3 @@ class WorkbenchIT {
+-        assertTrue(fx(()->stage.getScene().getRoot().lookupAll(".citation").stream()
+-                .anyMatch(x->((Hyperlink)x).getText().contains("侧别未知"))));
++        // A completed request precedes the JavaFX pulse which populates virtualized cells.
++        waitFor(()->stage.getScene().getRoot().lookupAll(".citation").stream()
++                .anyMatch(x->((Hyperlink)x).getText().contains("侧别未知")));

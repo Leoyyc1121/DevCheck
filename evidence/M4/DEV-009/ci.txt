@@ -1,0 +1,22 @@
+2026-12-15T00:27:04.4834556Z [INFO] Tests run: 12, Failures: 0, Errors: 0, Skipped: 0
+2026-12-15T00:27:06.2568553Z [INFO] Tests run: 33, Failures: 0, Errors: 0, Skipped: 0
+2026-12-15T00:27:08.3522031Z [INFO] Tests run: 17, Failures: 0, Errors: 0, Skipped: 0
+2026-12-15T00:27:21.1245547Z [INFO] Tests run: 31, Failures: 0, Errors: 0, Skipped: 0
+2026-12-15T00:27:35.5370437Z [INFO] Tests run: 17, Failures: 0, Errors: 0, Skipped: 0
+2026-12-15T00:27:38.0763297Z [INFO] Tests run: 12, Failures: 0, Errors: 0, Skipped: 0
+2026-12-15T00:28:55.2888513Z DEV005-AC broken AC-REG 1 demo.PriceTest#rejectsNegative FAILED ["evidence-4eb6efe1-d181-4c70-a873-c066367dc8ec"] ["TEST_FAILED"]
+2026-12-15T00:28:57.5402238Z DEV005-AC fixed AC-REG 1 demo.PriceTest#rejectsNegative VERIFIED ["evidence-ad626d66-203e-472f-a960-c537811979ec"] []
+2026-12-15T00:28:57.9619387Z [INFO] Tests run: 13, Failures: 0, Errors: 0, Skipped: 0
+2026-12-15T00:29:03.3414822Z [INFO] Tests run: 19, Failures: 0, Errors: 0, Skipped: 0
+2026-12-15T00:29:39.7297816Z REAL revision=2, mapping=2, history=2, sourceHash matched, run evaluated deterministically
+2026-12-15T00:29:40.4450587Z [INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0
+2026-12-15T00:29:40.4900805Z [INFO] BUILD SUCCESS
+2026-12-15T00:29:40.6114496Z Rejected: missing suite
+2026-12-15T00:29:40.6114840Z Rejected: tests=0
+2026-12-15T00:29:40.6115194Z Rejected: skipped=1
+2026-12-15T00:29:40.6115435Z Rejected: ai missing XML
+2026-12-15T00:29:40.6115734Z Rejected: ai 79%
+2026-12-15T00:29:40.6115988Z Rejected: core missing XML
+2026-12-15T00:29:40.6116217Z Rejected: core 79%
+2026-12-15T00:29:40.6116782Z 161 passed, no skips {'core': {'covered': 149, 'missed': 28, 'percent': 84.18}, 'ai': {'covered': 211, 'missed': 46, 'percent': 82.1}}
+2026-12-15T00:29:42.0584364Z Artifact download URL: https://github.com/Leoyyc1121/DevCheck/actions/runs/49429019786/artifacts/16827733485

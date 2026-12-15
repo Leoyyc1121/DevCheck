@@ -1,0 +1,401 @@
+commit 8dedb5fd75c7015e1fdc968f86066dac41a1a4d2
+Author:     project review <redacted>
+AuthorDate: Tue Dec 15 08:17:08 2026 +0800
+Commit:     project review <redacted>
+CommitDate: Tue Dec 15 08:17:08 2026 +0800
+
+    DEV-009 Run real JavaFX integration and enforce suite and branch coverage gates
+---
+ .github/workflows/quality.yml                      |  45 +++++++++
+ ci/gate.py                                         | 109 +++++++++++++++++++++
+ .../java/edu/devcheck/ai/ProviderBoundaryTest.java |  61 ++++++++++++
+ devcheck-desktop/pom.xml                           |  34 +++++++
+ .../java/edu/devcheck/desktop/RealWorkbenchIT.java |  59 +++++++++++
+ pom.xml                                            |  43 ++++++++
+ 6 files changed, 351 insertions(+)
+
+diff --git a/.github/workflows/quality.yml b/.github/workflows/quality.yml
+new file mode 100644
+index 0000000..47d918e
+--- /dev/null
++++ b/.github/workflows/quality.yml
+@@ -0,0 +1,45 @@
++name: DevCheck quality
++on:
++  pull_request:
++    branches: [main]
++    paths-ignore: ['docs/**', 'evidence/**', '*.md']
++  workflow_dispatch:
++permissions:
++  contents: read
++jobs:
++  regression:
++    runs-on: ubuntu-24.04
++    timeout-minutes: 35
++    services:
++      postgres:
++        image: postgres:16
++        env:
++          POSTGRES_USER: devcheck_ci
++          POSTGRES_DB: devcheck_ci
++          POSTGRES_PASSWORD: disposable-ci
++        ports: ['5432/tcp']
++        options: >-
++          --health-cmd "pg_isready -U devcheck_ci -d devcheck_ci"
++          --health-interval 5s --health-timeout 3s --health-retries 12
++    steps:
++      - uses: actions/checkout@v4
++        with:
++          persist-credentials: false
++      - uses: actions/setup-java@v4
++        with:
++          distribution: temurin
++          java-version: '21'
++          cache: maven
++      - run: sudo apt-get update && sudo apt-get install -y xvfb xauth libgtk-3-0t64
++      - name: Exercise the real stack with loopback model doubles
++        env:
++          DEV_CHECK_DB_URL: jdbc:postgresql://127.0.0.1:${{ job.services.postgres.ports['5432'] }}/devcheck_ci
++          DEV_CHECK_DB_USER: devcheck_ci
++          DEV_CHECK_DB_PASSWORD: disposable-ci
++        run: xvfb-run -a -s "-screen 0 1920x1200x24" ./mvnw -B -ntp clean verify -Pcoverage,integration
++      - run: python3 ci/gate.py
++      - uses: actions/upload-artifact@v4
++        with:
++          name: quality-${{ github.sha }}
++          path: target/quality/reports.json
++          if-no-files-found: error
+diff --git a/ci/gate.py b/ci/gate.py
+new file mode 100644
+index 0000000..7160ed4
+--- /dev/null
++++ b/ci/gate.py
+@@ -0,0 +1,109 @@
++"""Run after a clean reactor verify. Only selected counters and test IDs leave the runner."""
++import json
++import re
++import shutil
++import tempfile
++import xml.etree.ElementTree as ET
++from pathlib import Path
++
++SUITES = {
++    "contracts": dict(ChangeContract03Test=8, ContentHashesTest=1, ContractSmokeTest=3),
++    "core": dict(EvidenceEngineTest=22, SurefireParserTest=11),
++    "ai": dict(ChangeAdviceTest=6, ModelTasksTest=8, ProviderBoundaryTest=3),
++    "local": dict(GitFactsTest=9, WorkspaceTest=8),
++    "server": dict(BoundedJobAndAtomicRollbackTest=8, ChangeSourceBindingTest=2,
++                   OpenApiAndDtoValidationTest=5, RunEvidenceFlowTest=12, VersionedStorageAndRestContractTest=4),
++    "it": dict(DevCheckLauncherTest=6, DevCheckRuntimeHarnessTest=1, WildFlyConfigPatcherTest=2,
++               EvaluationManifestTest=1, OpenApiContractValidatorTest=2,
++               ChangeFlowIT=1, DevCheckPlatformIT=8, DraftFlowIT=1, EvidenceFlowIT=3),
++    "desktop": dict(ApiTest=6, ChangeReportTest=6, ModelProbeTest=7, WorkbenchIT=6, RealWorkbenchIT=1),
++}
++
++
++def require(condition, message):
++    if not condition:
++        raise ValueError(message)
++
++
++def verify(root):
++    results = {}
++    branches = {}
++    for module, required in SUITES.items():
++        target = root / ("devcheck-" + module) / "target"
++        for kind in ("surefire", "failsafe"):
++            for path in sorted((target / (kind + "-reports")).glob("TEST-*.xml")):
++                suite = ET.parse(path).getroot()
++                name = suite.attrib["name"].split(".")[-1]
++                key = f"{module}/{kind}/{name}"
++                tests = suite.findall("testcase")
++                require(key not in results and len(tests) == int(suite.attrib["tests"]) > 0, key + " count")
++                for failure in ("skipped", "errors", "failures"):
++                    require(int(suite.attrib[failure]) == 0, key + " " + failure)
++                require(not suite.findall(".//skipped") and not suite.findall(".//failure")
++                        and not suite.findall(".//error"), key + " unsuccessful")
++                require(re.fullmatch(r"\w+", name), "invalid class name")
++                # Suppress parameters, paths, streams, JVM properties and environment.
++                results[key] = [re.match(r"\w*", t.attrib["name"])[0] for t in tests]
++        for name, floor in required.items():
++            kind = "failsafe" if name.endswith("IT") else "surefire"
++            key = f"{module}/{kind}/{name}"
++            require(len(results.get(key, [])) >= floor, key + " missing or reduced")
++        if module in ("ai", "core"):
++            report = ET.parse(target / "site/jacoco/jacoco.xml").getroot()
++            require(report.get("name") == "devcheck-" + module, "wrong coverage report")
++            b = report.find("counter[@type='BRANCH']")
++            require(b is not None, "missing BRANCH")
++            hit, miss = int(b.attrib["covered"]), int(b.attrib["missed"])
++            require(miss >= 0 and hit > 0 and hit * 5 >= (hit + miss) * 4, module + " BRANCH < 80%")
++            branches[module] = dict(covered=hit, missed=miss, percent=round(100 * hit / (hit + miss), 2))
++    return dict(tests=sum(map(len, results.values())), skipped=0, errors=0, failures=0,
++                branches=branches, suites=results)
++
++
++def probe():
++    # Mutate copies, never touch evidence or production test inputs.
++    with tempfile.TemporaryDirectory() as temp:
++        root = Path(temp)
++        for pattern in ("*-reports/TEST-*.xml", "site/jacoco/jacoco.xml"):
++            for path in Path().glob("devcheck-*/target/" + pattern):
++                (root / path.parent).mkdir(parents=True, exist_ok=True)
++                shutil.copyfile(path, root / path)
++        verify(root)
++        suite = next(root.glob("devcheck-desktop/target/failsafe-reports/TEST-*.RealWorkbenchIT.xml"))
++        saved = suite.read_bytes()
++        suite.unlink()
++        reject(root, "missing suite")
++        for attr, value in (("tests", "0"), ("skipped", "1")):
++            doc = ET.fromstring(saved)
++            doc.set(attr, value)
++            ET.ElementTree(doc).write(suite)
++            reject(root, attr + "=" + value)
++        suite.write_bytes(saved)
++        for module in ("ai", "core"):
++            xml = root / f"devcheck-{module}/target/site/jacoco/jacoco.xml"
++            original = xml.read_bytes()
++            xml.unlink()
++            reject(root, module + " missing XML")
++            doc = ET.fromstring(original)
++            doc.find("counter[@type='BRANCH']").attrib.update(covered="79", missed="21")
++            ET.ElementTree(doc).write(xml)
++            reject(root, module + " 79%")
++            xml.write_bytes(original)
++
++
++def reject(root, case):
++    try:
++        verify(root)
++    except (FileNotFoundError, ValueError):
++        print("Rejected:", case)
++        return
++    raise RuntimeError("Gate falsely accepted " + case)
++
++
++if __name__ == "__main__":
++    result = verify(Path("."))
++    probe()
++    dest = Path("target/quality")
++    dest.mkdir(parents=True, exist_ok=True)
++    (dest / "reports.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
++    print(result["tests"], "passed, no skips", result["branches"])
+diff --git a/devcheck-ai/src/test/java/edu/devcheck/ai/ProviderBoundaryTest.java b/devcheck-ai/src/test/java/edu/devcheck/ai/ProviderBoundaryTest.java
+new file mode 100644
+index 0000000..adbca4d
+--- /dev/null
++++ b/devcheck-ai/src/test/java/edu/devcheck/ai/ProviderBoundaryTest.java
+@@ -0,0 +1,61 @@
++package edu.devcheck.ai;
++
++import com.sun.net.httpserver.HttpServer;
++import org.junit.jupiter.api.Test;
++import java.io.IOException;
++import java.net.InetSocketAddress;
++import java.time.Instant;
++import java.util.List;
++import java.util.concurrent.atomic.AtomicReference;
++import static org.junit.jupiter.api.Assertions.*;
++
++class ProviderBoundaryTest {
++    @Test void rejectsInvalidDestinationsBeforeSending() {
++        assertThrows(IllegalArgumentException.class, () -> new ChatClient(null));
++        assertThrows(IllegalArgumentException.class, () -> new ChatClient("a\nb"));
++        for (int port : List.of(0, 65536))
++            assertThrows(IllegalArgumentException.class, () -> ChatClient.localTest(port));
++    }
++
++    @Test void neverExposeEchoedCredentialsOrOversizedReplies() throws Exception {
++        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
++        var reply = new AtomicReference<String>();
++        server.createContext("/chat/completions", request -> {
++            try (request) {
++                request.getRequestBody().readAllBytes();
++                var bytes = reply.get().getBytes(java.nio.charset.StandardCharsets.UTF_8);
++                request.sendResponseHeaders(200, bytes.length);
++                request.getResponseBody().write(bytes);
++            }
++        });
++        server.start();
++        try {
++            var client = ChatClient.localTest(server.getAddress().getPort());
++            var frame = "{\"choices\":[{\"message\":{\"content\":\"%s\"}}]}";
++            for (var body : List.of("{}", frame.formatted("test-only"), frame.formatted("x".repeat(270000)))) {
++                reply.set(body);
++                var error = assertThrows(IOException.class,
++                        () -> client.generate("a", "b", Instant.now().plusSeconds(5)));
++                assertFalse(error.getMessage().contains("test-only"));
++            }
++            reply.set(frame.formatted("ok"));
++            assertEquals("ok", client.generate("a", "b", Instant.now().plusSeconds(5)));
++        } finally {
++            server.stop(0);
++        }
++    }
++
++    @Test void rejectAmbiguousOrNonRunnableUnits() {
++        String path = "src/test/java/PriceTest.java";
++        String code = "class PriceTest { @org.junit.jupiter.api.Test void check() {} }";
++        for (var malformed : List.of(code + code, code.replace("class", "interface"),
++                code.replace("void", "String"), code.replace("{}", ";"),
++                code.replace("org.junit.jupiter.api.", ""), "package demo; " + code))
++            assertFalse(JUnitDraft.valid(path, malformed), malformed);
++        assertFalse(JUnitDraft.valid("src/test/java/" + "X".repeat(405) + "Test.java", code));
++        for (var type : List.of("TestPrice", "PriceTests", "PriceTestCase"))
++            assertTrue(JUnitDraft.valid("src/test/java/" + type + ".java",
++                    "import static org.junit.jupiter.api.Assertions.*; class Helper {} "
++                    + code.replace("class PriceTest", "class " + type)));
++    }
++}
+diff --git a/devcheck-desktop/pom.xml b/devcheck-desktop/pom.xml
+index c9f3cda..c01887c 100644
+--- a/devcheck-desktop/pom.xml
++++ b/devcheck-desktop/pom.xml
+@@ -52,0 +53,34 @@
++        <profile>
++            <id>integration</id>
++            <dependencies>
++                <dependency>
++                    <groupId>edu.devcheck</groupId>
++                    <artifactId>devcheck-it</artifactId>
++                    <version>${project.version}</version>
++                    <scope>test</scope>
++                </dependency>
++            </dependencies>
++            <build><plugins>
++            <plugin>
++                <groupId>org.codehaus.mojo</groupId>
++                <artifactId>build-helper-maven-plugin</artifactId>
++                <version>3.6.1</version>
++                <executions><execution>
++                    <id>real-desktop</id>
++                    <phase>generate-test-sources</phase>
++                    <goals><goal>add-test-source</goal></goals>
++                    <configuration><sources><source>src/it/java</source></sources></configuration>
++                </execution></executions>
++            </plugin>
++            <plugin>
++                <groupId>org.apache.maven.plugins</groupId>
++                <artifactId>maven-failsafe-plugin</artifactId>
++                <configuration>
++                    <reuseForks>false</reuseForks>
++                    <systemPropertyVariables><dc.maven.home>${maven.home}</dc.maven.home></systemPropertyVariables>
++                </configuration>
++                <executions><execution>
++                    <goals><goal>integration-test</goal><goal>verify</goal></goals>
++                </execution></executions>
++            </plugin></plugins></build>
++        </profile>
+diff --git a/devcheck-desktop/src/it/java/edu/devcheck/desktop/RealWorkbenchIT.java b/devcheck-desktop/src/it/java/edu/devcheck/desktop/RealWorkbenchIT.java
+new file mode 100644
+index 0000000..2a17418
+--- /dev/null
++++ b/devcheck-desktop/src/it/java/edu/devcheck/desktop/RealWorkbenchIT.java
+@@ -0,0 +1,59 @@
++package edu.devcheck.desktop;
++
++import com.sun.net.httpserver.HttpServer;
++import edu.devcheck.it.env.DevCheckRuntimeHarness;
++import org.junit.jupiter.api.Test;
++import org.junit.jupiter.api.io.TempDir;
++
++import java.net.InetSocketAddress;
++import java.nio.file.Path;
++import java.util.List;
++import java.util.Map;
++import java.util.concurrent.atomic.AtomicInteger;
++
++import static org.junit.jupiter.api.Assertions.assertEquals;
++
++/** Isolated JVM: a second JavaFX startup in the fixture JVM is unsupported. */
++class RealWorkbenchIT {
++    @Test void realWorkflow(@TempDir Path project) throws Exception {
++        System.setProperty("dc.real", "true");
++        System.setProperty("dc.draft.registered", "true");
++        var calls = new AtomicInteger();
++        var model = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
++        model.createContext("/chat/completions", exchange -> {
++            try (exchange) {
++                var json = Api.JSON;
++                var request = json.readTree(exchange.getRequestBody());
++                var data = json.readTree(request.at("/messages/1/content").asText());
++                var draft = Map.of("acId", "AC-PRICE-01", "snapshotId", data.path("snapshotId").asText(),
++                        "relativeTestPath", "src/test/java/demo/PriceTest.java",
++                        "sourceRefs", List.of(data.at("/sources/0/sourceId").asText()),
++                        "code", "package demo; import org.junit.jupiter.api.Test; class PriceTest { "
++                                + "@Test void rejectsNegative() { org.junit.jupiter.api.Assertions.assertThrows("
++                                + "IllegalArgumentException.class, () -> new Price(-1)); } }");
++                byte[] body = json.writeValueAsBytes(Map.of("choices", List.of(Map.of("message",
++                        Map.of("content", json.writeValueAsString(draft))))));
++                calls.incrementAndGet();
++                exchange.sendResponseHeaders(200, body.length);
++                exchange.getResponseBody().write(body);
++            }
++        });
++        model.start();
++        try (var server = new DevCheckRuntimeHarness()) {
++            server.ensurePostgresReady();
++            server.startWildFly(Map.of("devcheck.test.modelPort", String.valueOf(model.getAddress().getPort())));
++            WorkbenchIT.start();
++            var flow = new WorkbenchIT();
++            flow.dir = project;
++            try {
++                flow.workflow();
++                assertEquals(1, calls.get(), "cancelled request must not reach the model");
++            } finally {
++                flow.close();
++                WorkbenchIT.finish();
++            }
++        } finally {
++            model.stop(0);
++        }
++    }
++}
+diff --git a/pom.xml b/pom.xml
+index 755824a..cd2a2cf 100644
+--- a/pom.xml
++++ b/pom.xml
+@@ -85,0 +86,43 @@
++        <profile>
++            <id>coverage</id>
++            <properties><argLine>-javaagent:target/agent.jar=destfile=target/jacoco.exec,includes=edu.devcheck.*</argLine></properties>
++            <build>
++                <plugins>
++                    <!-- Relative agent paths also work in non-ASCII Windows checkouts. -->
++                    <plugin>
++                        <groupId>org.apache.maven.plugins</groupId>
++                        <artifactId>maven-dependency-plugin</artifactId>
++                        <version>3.8.1</version>
++                        <executions>
++                            <execution>
++                                <id>agent</id>
++                                <phase>process-test-classes</phase>
++                                <goals><goal>copy</goal></goals>
++                                <configuration>
++                                    <artifactItems><artifactItem>
++                                        <groupId>org.jacoco</groupId>
++                                        <artifactId>org.jacoco.agent</artifactId>
++                                        <classifier>runtime</classifier>
++                                        <version>0.8.14</version>
++                                        <outputDirectory>${project.build.directory}</outputDirectory>
++                                        <destFileName>agent.jar</destFileName>
++                                    </artifactItem></artifactItems>
++                                </configuration>
++                            </execution>
++                        </executions>
++                    </plugin>
++                    <plugin>
++                        <groupId>org.jacoco</groupId>
++                        <artifactId>jacoco-maven-plugin</artifactId>
++                        <version>0.8.14</version>
++                        <executions>
++                            <execution>
++                                <id>report</id>
++                                <phase>verify</phase>
++                                <goals><goal>report</goal></goals>
++                            </execution>
++                        </executions>
++                    </plugin>
++                </plugins>
++            </build>
++        </profile>

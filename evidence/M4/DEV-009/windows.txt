@@ -1,0 +1,15 @@
+[INFO] Tests run: 12, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 33, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 17, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 31, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 17, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 12, Failures: 0, Errors: 0, Skipped: 0
+DEV005-AC broken AC-REG 1 demo.PriceTest#rejectsNegative FAILED ["evidence-4cce8891-70d9-4309-8a1b-4a308f82b0e8"] ["TEST_FAILED"]
+DEV005-AC fixed AC-REG 1 demo.PriceTest#rejectsNegative VERIFIED ["evidence-c16b49fa-b9d8-4f34-881c-f99ce24743e5"] []
+[INFO] Tests run: 13, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 19, Failures: 0, Errors: 0, Skipped: 0
+REAL revision=2, mapping=2, history=2, sourceHash matched, run evaluated deterministically
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+[INFO] Finished at: 2026-12-15T08:28:45+08:00
+Exit 0

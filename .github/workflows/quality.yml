@@ -1,0 +1,54 @@
+name: DevCheck quality
+on:
+  pull_request:
+    branches: [main]
+    paths-ignore: ['docs/**', 'evidence/**', '*.md']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: devcheck_ci
+          POSTGRES_DB: devcheck_ci
+          POSTGRES_PASSWORD: disposable-ci
+        ports: ['5432/tcp']
+        options: >-
+          --health-cmd "pg_isready -U devcheck_ci -d devcheck_ci"
+          --health-interval 5s --health-timeout 3s --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - run: sudo apt-get update && sudo apt-get install -y xvfb xauth libgtk-3-0t64
+      - name: Resolve the pinned Maven distribution before running tests
+        run: |
+          if ! MVNW_VERBOSE=true ./mvnw -v; then
+            mirror=https://maven-central.storage-download.googleapis.com/maven2
+            mkdir -p ~/.m2
+            echo "<settings><mirrors><mirror><id>central-google</id><mirrorOf>central</mirrorOf><url>$mirror</url></mirror></mirrors></settings>" > ~/.m2/settings.xml
+            echo "MVNW_REPOURL=$mirror" >> "$GITHUB_ENV"
+            MVNW_REPOURL="$mirror" MVNW_VERBOSE=true ./mvnw -v
+          fi
+      - name: Exercise the real stack with loopback model doubles
+        env:
+          DEV_CHECK_DB_URL: jdbc:postgresql://127.0.0.1:${{ job.services.postgres.ports['5432'] }}/devcheck_ci
+          DEV_CHECK_DB_USER: devcheck_ci
+          DEV_CHECK_DB_PASSWORD: disposable-ci
+        run: xvfb-run -a -s "-screen 0 1920x1200x24" ./mvnw -B -ntp clean verify -Pcoverage,integration
+      - run: python3 ci/gate.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: quality-${{ github.sha }}
+          path: target/quality/reports.json
+          if-no-files-found: error
