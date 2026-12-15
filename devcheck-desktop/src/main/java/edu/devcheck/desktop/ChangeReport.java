@@ -76,8 +76,16 @@ final class ChangeReport {
             for (var change:report.path("changes")) {
                 if (!ids.contains(change.path("changeId").asText())) continue;
                 var boundary=ChangeNarrative.boundary(report,change);
-                if (boundary.isPresent() && !boundary.get().permits(refs,
-                        check.path("text").asText(),check.path("reason").asText())) return true;
+                if (boundary.isEmpty()) continue;
+                var text=check.path("text").asText();
+                var reason=check.path("reason").asText();
+                if (check.hasNonNull("overview")) {
+                    var overview=check.path("overview");
+                    if (!boundary.get().permitsOverview(refs,text,reason,overview.path("architecture").asText()))
+                        return true;
+                    for (var line:overview.path("functionality"))
+                        if (!boundary.get().permitsOverview(refs,line.asText())) return true;
+                } else if (!boundary.get().permits(refs,text,reason)) return true;
             }
         }
         return false;

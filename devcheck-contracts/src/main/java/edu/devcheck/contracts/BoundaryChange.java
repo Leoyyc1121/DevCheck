@@ -72,6 +72,19 @@ public record BoundaryChange(String baselineSourceId, String worktreeSourceId,
             + "|\\bfrom\\b.*\\bto\\b|\\b(?:changed|switched|went|moved)\\s+(?:to|from)\\b"
             + "|包含等|含等|不含|包括等|排除等|等号|收紧|放宽|改为|改成|变为|变成|现在|不再|原本|之前|从.+到");
 
+    // A full report also discusses other modules. Version words in those sections (e.g. 从总价改为明细)
+    // alone are not assertions about whether a comparison includes the exact boundary.
+    private static final Pattern COMPARISON_CLAIM = Pattern.compile(
+            "(?iu)[<>≥≤]|\\b(?:inclusive|exclusive|inclusively|exclusively)\\b"
+            + "|等号|大于等于|小于等于|(?:包?含|包括|排除)(?:了)?(?:相等|等于|边界|临界值|门槛值)"
+            + "|(?:相等|等于|边界|临界值|门槛值).{0,8}(?:被包含|被排除|不再包含|变为成立|变为不成立)");
+
+    public boolean permitsOverview(Collection<String> refs, String... sections) {
+        if (!refs.contains(baselineSourceId) || !refs.contains(worktreeSourceId)) return false;
+        for (String line : sections) if (COMPARISON_CLAIM.matcher(line).find()) return false;
+        return true;
+    }
+
     public boolean permits(Collection<String> refs, String text, String reason) {
         return refs.contains(baselineSourceId) && refs.contains(worktreeSourceId)
                 && !RESTATES_DIRECTION.matcher(text).find() && !RESTATES_DIRECTION.matcher(reason).find();

@@ -194,6 +194,9 @@ class ChangeAdviceTest {
         var limit=Instant.now().plusSeconds(30);
         assertEquals("当金额为五千分时，基准版本免运费，当前版本收取六百分运费。",model.advise(a,limit).checks().getFirst().overview().functionality().getFirst());
         assertEquals("当金额为五千分时，基准版本收取六百分运费，当前版本免运费。",model.advise(b,limit).checks().getFirst().overview().functionality().getFirst());
+        var mixed=reply.replace("未见结构变化。","结算从直接计算总金额改为委托明细组件处理。")
+                .replace("检查临界金额和附近金额。","从四千九百九十九分到五千零一分分别验证运费。");
+        assertEquals(1,new ModelTasks((x,y,z)->mixed).advise(a,limit).checks().size());
         assertEquals("UNVERIFIED_DIRECTION",new ModelTasks((x,y,z)->reply.replace("可能影响结算","原本不含等号"))
                 .advise(a,limit).unavailableReason());
     }

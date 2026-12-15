@@ -65,9 +65,16 @@ class ChangeReportTest {
         var bundle=check.putObject("overview").put("architecture","未见模块职责调整。");
         bundle.putArray("functionality").add("门槛订单的运费有变化。");
         assertTrue(ChangeReport.validSuggestions(report));
+        bundle.put("architecture","结算从直接计算总价改为返回完整明细。");
+        check.put("text","从四千九百九十九分到五千零一分分别验证运费。");
+        assertTrue(ChangeReport.validSuggestions(report));
+        bundle.put("architecture","原本不包含边界，变成包含边界。");
+        assertFalse(ChangeReport.validSuggestions(report));
+        bundle.put("architecture","结算改为返回明细。");
         bundle.withArray("functionality").add("额外猜测");
         assertFalse(ChangeReport.validSuggestions(report));
         check.remove("overview");
+        check.put("text","Check the shipping fee.");
         // Historical display uses only the saved sources, even after the actual file changes again.
         Files.writeString(file,source);
         assertEquals(direct,ChangeNarrative.describe(report,fact));

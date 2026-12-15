@@ -50,7 +50,7 @@ public final class ChangeAdvice {
             ifTrue 是进入判断分支的结果，ifFalse 是没进入的结果，两者不是新旧顺序。三个短语不带句号，禁止写新旧方向。
             architecture 是一到两句中文，解释组件分工、接口、存储或依赖有何变化。若无结构变化证据，说清本次可见范围。
             impact 是一句中文，指出可能影响哪个流程及用户风险。verification 是一句中文，指出应验证的具体场景和边界值。
-            后三项都用字符串，不再复述比较方向。每个字段单行，尽量在 55 字内。不要加标题、引用或其他字段。
+            后三项都用字符串，避免讲解等号、包含边界或运算符，直接说明实际业务和应测试的场景。每个字段单行，尽量在 55 字内。不要加标题、引用或其他字段。
             """;
 
     // Provide a small set of valid joins as hints. Never repair a missing or invalid citation in a reply.
@@ -214,9 +214,8 @@ public final class ChangeAdvice {
                 String yes = sentence(row.path("ifTrue"));
                 String no = sentence(row.path("ifFalse"));
                 require(!yes.equals(no));
-                for (var phrase : List.of(subject, yes, no, architecture, risk, verification)) {
-                    if (!equality.permits(change.sourceRefs, phrase, "")) return missing("UNVERIFIED_DIRECTION");
-                }
+                if (!equality.permitsOverview(change.sourceRefs, subject, yes, no, architecture, risk, verification))
+                    return missing("UNVERIFIED_DIRECTION");
                 // The model describes each branch. Only pinned Git sides determine the order.
                 summaries[index] = subject.replaceFirst("[，。；：、,]+$", "") + "，基准版本"
                         + (equality.includesEquality() ? no : yes).replaceFirst("[，。；：、,]+$", "")
